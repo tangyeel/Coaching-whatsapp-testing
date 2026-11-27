@@ -104,28 +104,25 @@ export default function DemoRequestSection({ preselectedPlan = "" }) {
       <div className="bg-sheet border border-rule-strong rounded-lg p-6 sm:p-10 shadow-sm">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           <div className="lg:col-span-5 space-y-5">
-            <span className="text-xs font-mono font-semibold uppercase tracking-wider text-stamp block">
-              Guided 15-Minute Walkthrough
-            </span>
-            <h2 className="font-serif text-3xl sm:text-4xl font-medium text-ink tracking-tight leading-tight">
-              Walk through your batch structure before switching
+            <h2 className="font-serif text-2xl sm:text-3xl font-medium text-ink tracking-tight leading-tight">
+              Rather see it first?
             </h2>
             <p className="text-sm text-ink-muted leading-relaxed">
-              Share your institute name and WhatsApp mobile number. We will confirm your Meta Business number readiness, preview Excel student import, and walk through fee autopilot rules.
+              Give us your institute name and mobile number. We will call at a time you pick and show a live roll-call.
             </p>
 
             <ul className="space-y-3 pt-2 text-sm text-ink">
               <li className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-stamp shrink-0 mt-1" />
-                <span>Live demonstration of Teacher Roll-Call &amp; Parent Auto-Desk</span>
+                <span>15 minutes, on the phone</span>
               </li>
               <li className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-stamp shrink-0 mt-1" />
-                <span>Meta WhatsApp Cloud API phone number &amp; OTP guidance</span>
+                <span>We help with your WhatsApp number setup</span>
               </li>
               <li className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-stamp shrink-0 mt-1" />
-                <span>Review custom fee receipt &amp; report card letterhead</span>
+                <span>No pressure, no card details</span>
               </li>
             </ul>
           </div>
@@ -341,7 +338,7 @@ export default function DemoRequestSection({ preselectedPlan = "" }) {
                   className="btn-folio w-full min-h-[48px] bg-stamp hover:bg-stamp-hover disabled:opacity-50 text-white font-semibold text-sm rounded-md flex items-center justify-center gap-2"
                 >
                   <Send className="w-4 h-4" />
-                  <span>{loading ? "Submitting Request..." : "Book 15-Min Walkthrough"}</span>
+                  <span>{loading ? "Sending..." : "Request a call"}</span>
                 </button>
               </form>
             )}

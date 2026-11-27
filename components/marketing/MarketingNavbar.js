@@ -45,31 +45,26 @@ export default function MarketingNavbar() {
             <div className="w-8 h-8 rounded-md bg-stamp flex items-center justify-center text-white font-serif text-lg font-medium tracking-tight">
               C
             </div>
-            <div className="flex items-baseline gap-2">
-              <span className="font-serif text-xl font-medium text-ink tracking-tight">
-                CoachingPulse
-              </span>
-              <span className="hidden sm:inline-block text-[11px] font-medium px-2 py-0.5 rounded bg-well text-ink-muted border border-rule">
-                WhatsApp OS
-              </span>
-            </div>
+            <span className="font-serif text-xl font-medium text-ink tracking-tight">
+              CoachingPulse
+            </span>
           </Link>
 
           <nav
             aria-label="Primary"
             className="hidden md:flex items-center gap-8 text-sm font-medium text-ink-muted"
           >
-            <Link href="/#workflows" className="hover:text-ink transition-colors py-2">
-              Workflows
+            <Link href="/#how" className="hover:text-ink transition-colors py-2">
+              How it works
             </Link>
-            <Link href="/#interactive-demo" className="hover:text-ink transition-colors py-2">
-              Live Preview
+            <Link href="/#features" className="hover:text-ink transition-colors py-2">
+              Features
             </Link>
-            <Link href="/pricing" className="hover:text-ink transition-colors py-2">
+            <Link href="/#pricing" className="hover:text-ink transition-colors py-2">
               Pricing
             </Link>
-            <Link href="/#demo" className="hover:text-ink transition-colors py-2">
-              Walkthrough
+            <Link href="/#faq" className="hover:text-ink transition-colors py-2">
+              FAQ
             </Link>
           </nav>
 
@@ -94,7 +89,7 @@ export default function MarketingNavbar() {
                   href="/signup"
                   className="btn-folio inline-flex items-center gap-2 px-4 min-h-[40px] rounded-md bg-stamp hover:bg-stamp-hover text-white text-sm font-medium"
                 >
-                  <span>Start 14-Day Free Trial</span>
+                  <span>Start free</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
               </>
@@ -131,32 +126,32 @@ export default function MarketingNavbar() {
             className="md:hidden fixed inset-x-0 top-16 z-50 bg-sheet border-b border-rule-strong shadow-xl px-4 pt-3 pb-6 space-y-1.5 max-h-[calc(100vh-4rem)] overflow-y-auto modal-fade"
           >
           <Link
-            href="/#workflows"
+            href="/#how"
             onClick={() => setMobileMenuOpen(false)}
             className="flex items-center min-h-[44px] px-3 rounded-md text-base font-medium text-ink hover:bg-well"
           >
-            Workflows
+            How it works
           </Link>
           <Link
-            href="/#interactive-demo"
+            href="/#features"
             onClick={() => setMobileMenuOpen(false)}
             className="flex items-center min-h-[44px] px-3 rounded-md text-base font-medium text-ink hover:bg-well"
           >
-            Live Preview
+            Features
           </Link>
           <Link
-            href="/pricing"
+            href="/#pricing"
             onClick={() => setMobileMenuOpen(false)}
             className="flex items-center min-h-[44px] px-3 rounded-md text-base font-medium text-ink hover:bg-well"
           >
             Pricing
           </Link>
           <Link
-            href="/#demo"
+            href="/#faq"
             onClick={() => setMobileMenuOpen(false)}
             className="flex items-center min-h-[44px] px-3 rounded-md text-base font-medium text-ink hover:bg-well"
           >
-            Book Walkthrough
+            FAQ
           </Link>
 
           <div className="pt-3 mt-2 border-t border-rule flex flex-col gap-2.5">
@@ -175,7 +170,7 @@ export default function MarketingNavbar() {
                   onClick={() => setMobileMenuOpen(false)}
                   className="btn-folio w-full min-h-[44px] flex items-center justify-center rounded-md bg-stamp text-white font-semibold text-sm"
                 >
-                  Start 14-Day Free Trial
+                  Start free for 14 days
                 </Link>
                 <Link
                   href="/login"

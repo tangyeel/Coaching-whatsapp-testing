@@ -14,15 +14,11 @@ export default function PricingSection({ onSelectPlan, compact = false }) {
     >
       {!compact && (
         <div className="max-w-3xl mb-10">
-          <span className="text-xs font-mono font-semibold uppercase tracking-wider text-stamp block mb-2">
-            Transparent INR Pricing
-          </span>
-          <h2 className="font-serif text-3xl sm:text-4xl font-medium text-ink tracking-tight">
-            Published institute rates with included monthly WhatsApp allowances
+          <h2 className="font-serif text-2xl sm:text-3xl font-medium text-ink tracking-tight">
+            Plain pricing, no setup fee.
           </h2>
-          <p className="mt-3 text-sm sm:text-base text-ink-muted leading-relaxed">
-            Every tier includes attendance roll-call, fee ledgers, faculty isolation, and two-slot academy branding.{" "}
-            {BRAND_FACTS.gstNote}.
+          <p className="mt-3 text-sm text-ink-muted leading-relaxed">
+            Every plan includes attendance, fee reminders and receipts. {BRAND_FACTS.gstNote}.
           </p>
         </div>
       )}
@@ -62,9 +58,7 @@ export default function PricingSection({ onSelectPlan, compact = false }) {
                   )}
                 </div>
 
-                <p className="text-xs text-ink-muted min-h-[36px] leading-relaxed">
-                  {plan.description}
-                </p>
+
 
                 <div className="my-5 py-4 border-y border-rule">
                   <div className="flex items-baseline gap-1 tnum">
@@ -105,12 +99,9 @@ export default function PricingSection({ onSelectPlan, compact = false }) {
         })}
       </div>
 
-      <div className="mt-8 p-4 bg-well/60 border border-rule rounded-md flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-ink-muted">
-        <span>
-          <strong>Subscription Checkout:</strong> UPI, NetBanking, Debit &amp; Credit Cards via Razorpay.
-        </span>
-        <span className="font-mono text-ink shrink-0">Zero setup fee</span>
-      </div>
+      <p className="mt-8 text-xs text-ink-muted text-center">
+        Pay by UPI, card or netbanking. {BRAND_FACTS.trialNote}.
+      </p>
     </section>
   );
 }
