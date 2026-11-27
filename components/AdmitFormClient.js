@@ -162,7 +162,7 @@ export default function AdmitFormClient({ slug }) {
   if (loading) {
     return (
       <div className="min-h-screen bg-paper paper-grain flex flex-col items-center justify-center p-6">
-        <div className="w-full max-w-2xl bg-sheet border border-rule rounded-lg p-8 space-y-4">
+        <div className="w-full max-w-2xl panel p-8 space-y-4">
           <div className="flex items-center gap-4">
             <div className="w-14 h-14 skeleton shrink-0" />
             <div className="space-y-2 flex-1">
@@ -182,7 +182,7 @@ export default function AdmitFormClient({ slug }) {
   if (!institute || loadError) {
     return (
       <div className="min-h-screen bg-paper paper-grain text-ink flex flex-col items-center justify-center p-6 text-center">
-        <div className="max-w-md w-full bg-sheet border border-rule rounded-lg p-8 space-y-4">
+        <div className="max-w-md w-full panel p-8 space-y-4">
           <div className="w-12 h-12 rounded-md bg-terracotta-soft text-terracotta border border-terracotta/20 flex items-center justify-center mx-auto">
             <AlertCircle className="w-6 h-6" />
           </div>
@@ -204,7 +204,7 @@ export default function AdmitFormClient({ slug }) {
       <main className="max-w-3xl mx-auto w-full flex-1 print-wrapper">
         {/* Elevated Official Correspondence Sheet */}
         <div
-          className={`bg-sheet border border-rule rounded-lg overflow-hidden shadow-sm ${
+          className={`panel overflow-hidden shadow-sm ${
             submissionRecord ? "printable-area print:overflow-visible" : ""
           }`}
         >

@@ -89,7 +89,7 @@ export default function BroadcastModal({
       aria-modal="true"
       aria-label="Broadcast WhatsApp Announcement"
     >
-      <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-lg overflow-hidden shadow-2xl">
+      <div className="panel-strong w-full max-w-lg overflow-hidden shadow-sheet-lg">
         <div className="flex items-center justify-between px-5 py-4 border-b border-rule bg-paper">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-md bg-stamp-soft text-stamp flex items-center justify-center border border-stamp/20">

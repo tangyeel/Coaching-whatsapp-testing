@@ -602,7 +602,7 @@ export default function TeacherPortal() {
         {/* Top Context Bar: Batch Selector + Date Picker + Explicit Holiday / No-Class Toggle */}
         <section
           aria-label="Classroom session context"
-          className="bg-sheet border border-rule rounded-lg p-4 sm:p-5 space-y-4"
+          className="panel p-4 sm:p-5 space-y-4"
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-rule pb-3">
             <div>
@@ -782,7 +782,7 @@ export default function TeacherPortal() {
             className="space-y-4 fade-in"
           >
             {isHoliday ? (
-              <div className="bg-sheet border border-rule rounded-lg p-6 sm:p-10 text-center space-y-3">
+              <div className="panel p-6 sm:p-10 text-center space-y-3">
                 <div className="w-11 h-11 rounded-full bg-ochre-soft text-ochre flex items-center justify-center mx-auto border border-ochre/20">
                   <CalendarOff className="w-5 h-5" />
                 </div>
@@ -795,7 +795,7 @@ export default function TeacherPortal() {
                 </p>
               </div>
             ) : (
-              <div className="bg-sheet border border-rule rounded-lg overflow-hidden">
+              <div className="panel overflow-hidden">
                 {/* Roll-Call Filter & Quick Reset Toolbar */}
                 <div className="p-3 sm:p-4 border-b border-rule bg-paper/60 space-y-3">
                   <div className="flex flex-col sm:flex-row gap-2.5 sm:items-center justify-between">
@@ -1022,7 +1022,7 @@ export default function TeacherPortal() {
             aria-labelledby="teacher-tab-marks"
             className="space-y-4 fade-in"
           >
-            <div className="bg-sheet border border-rule rounded-lg p-4 sm:p-6 space-y-5">
+            <div className="panel p-4 sm:p-6 space-y-5">
               {/* Assessment Selector & Toolbar */}
               <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-rule pb-5">
                 <div className="flex-1 min-w-0">
@@ -1297,7 +1297,7 @@ export default function TeacherPortal() {
                   if (e.target === e.currentTarget) setShowNewAssessment(false);
                 }}
               >
-                <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md p-5 sm:p-6 space-y-4 shadow-xl">
+                <div className="panel-strong w-full max-w-md p-5 sm:p-6 space-y-4 shadow-xl">
                   <div className="flex justify-between items-center border-b border-rule pb-3">
                     <h2
                       id="new-assessment-modal-title"
@@ -1423,7 +1423,7 @@ export default function TeacherPortal() {
             aria-labelledby="teacher-tab-students"
             className="space-y-4 fade-in"
           >
-            <div className="bg-sheet border border-rule rounded-lg p-4 sm:p-6 space-y-4">
+            <div className="panel p-4 sm:p-6 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-rule pb-4">
                 <div>
                   <h2 className="font-serif text-lg sm:text-xl font-medium text-ink">

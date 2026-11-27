@@ -101,7 +101,7 @@ export default function DemoRequestSection({ preselectedPlan = "" }) {
       id="demo"
       className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-rule"
     >
-      <div className="bg-sheet border border-rule-strong rounded-lg p-6 sm:p-10 shadow-sm">
+      <div className="panel-strong p-6 sm:p-10 shadow-sm">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
           <div className="lg:col-span-5 space-y-5">
             <h2 className="font-serif text-2xl sm:text-3xl font-medium text-ink tracking-tight leading-tight">

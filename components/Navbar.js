@@ -39,7 +39,7 @@ export default function Navbar({ profile, institute, fullWidth = false }) {
   const crestInk = getContrastInk(accentColor);
 
   return (
-    <nav className="border-b border-rule bg-sheet sticky top-0 z-30 no-print">
+    <nav className="border-b border-rule bg-sheet sticky top-0 z-30 no-print shadow-[0_1px_2px_rgba(13,18,36,0.04)]">
       <div className={`${fullWidth ? "w-full" : "max-w-7xl mx-auto"} px-4 sm:px-6 h-16 flex items-center justify-between gap-4`}>
         <div className="flex items-center gap-3 min-w-0">
           {institute?.logo_url && !isGlobal ? (
@@ -50,8 +50,10 @@ export default function Navbar({ profile, institute, fullWidth = false }) {
             />
           ) : (
             <div
-              className="w-9 h-9 rounded-md flex items-center justify-center font-serif font-semibold text-base shrink-0 border border-black/10"
-              style={{ backgroundColor: accentColor, color: crestInk }}
+              className={`w-9 h-9 rounded-lg flex items-center justify-center font-serif font-semibold text-base shrink-0 border border-black/10 ${
+                isGlobal ? "bg-gradient-to-br from-stamp-deep to-stamp shadow-glow" : ""
+              }`}
+              style={isGlobal ? undefined : { backgroundColor: accentColor, color: crestInk }}
             >
               {isGlobal ? (
                 <Shield className="w-4 h-4" />

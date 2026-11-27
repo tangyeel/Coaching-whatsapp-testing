@@ -83,7 +83,7 @@ export default function TermsOfServicePage() {
             <div className="space-y-6 text-sm sm:text-base text-ink leading-[1.65]">
               <section
                 id="section-1"
-                className="scroll-mt-24 bg-sheet border border-rule rounded-lg p-6 sm:p-8"
+                className="scroll-mt-24 panel p-6 sm:p-8"
               >
                 <h2 className="font-serif text-xl sm:text-2xl font-medium text-ink mb-3">
                   1. Acceptance of Terms
@@ -99,7 +99,7 @@ export default function TermsOfServicePage() {
 
               <section
                 id="section-2"
-                className="scroll-mt-24 bg-sheet border border-rule rounded-lg p-6 sm:p-8"
+                className="scroll-mt-24 panel p-6 sm:p-8"
               >
                 <h2 className="font-serif text-xl sm:text-2xl font-medium text-ink mb-3">
                   2. Acceptable Use &amp; Educational Scope
@@ -125,7 +125,7 @@ export default function TermsOfServicePage() {
 
               <section
                 id="section-3"
-                className="scroll-mt-24 bg-sheet border border-rule rounded-lg p-6 sm:p-8"
+                className="scroll-mt-24 panel p-6 sm:p-8"
               >
                 <h2 className="font-serif text-xl sm:text-2xl font-medium text-ink mb-3">
                   3. Subscription Plans, Quotas &amp; Billing
@@ -148,7 +148,7 @@ export default function TermsOfServicePage() {
 
               <section
                 id="section-4"
-                className="scroll-mt-24 bg-sheet border border-rule rounded-lg p-6 sm:p-8"
+                className="scroll-mt-24 panel p-6 sm:p-8"
               >
                 <h2 className="font-serif text-xl sm:text-2xl font-medium text-ink mb-3">
                   4. Disclaimer of Warranties &amp; WhatsApp Third-Party API
@@ -160,7 +160,7 @@ export default function TermsOfServicePage() {
 
               <section
                 id="section-5"
-                className="scroll-mt-24 bg-sheet border border-rule rounded-lg p-6 sm:p-8"
+                className="scroll-mt-24 panel p-6 sm:p-8"
               >
                 <h2 className="font-serif text-xl sm:text-2xl font-medium text-ink mb-3">
                   5. Governing Law &amp; Jurisdiction

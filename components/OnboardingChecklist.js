@@ -132,7 +132,7 @@ export default function OnboardingChecklist({
   }
 
   return (
-    <div className="p-5 sm:p-6 bg-sheet border border-rule rounded-lg space-y-4 fade-in">
+    <div className="p-5 sm:p-6 panel space-y-4 fade-in">
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">

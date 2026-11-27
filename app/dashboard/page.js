@@ -1108,7 +1108,7 @@ export default function InstituteAdminDashboard() {
 
               {/* 4 KPI Ledger Cards (Attio-style 3px semantic left borders) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                <div className="p-5 bg-sheet border border-rule border-l-[3px] border-l-stamp rounded-lg">
+                <div className="p-5 bg-sheet border border-rule border-l-[3px] border-l-stamp rounded-xl">
                   <div className="flex items-center justify-between text-ink-muted mb-2">
                     <span className="text-[11px] uppercase tracking-wider font-semibold">Total Students</span>
                     <Users className="w-4 h-4 text-stamp" />
@@ -1117,7 +1117,7 @@ export default function InstituteAdminDashboard() {
                   <div className="text-xs text-ink-muted mt-1 tnum">Across {totalBatches} active batches</div>
                 </div>
 
-                <div className="p-5 bg-sheet border border-rule border-l-[3px] border-l-ink rounded-lg">
+                <div className="p-5 bg-sheet border border-rule border-l-[3px] border-l-ink rounded-xl">
                   <div className="flex items-center justify-between text-ink-muted mb-2">
                     <span className="text-[11px] uppercase tracking-wider font-semibold">Total Batches</span>
                     <Layers className="w-4 h-4 text-ink-muted" />
@@ -1126,7 +1126,7 @@ export default function InstituteAdminDashboard() {
                   <div className="text-xs text-ink-muted mt-1 tnum">{totalTeachers} assigned teachers</div>
                 </div>
 
-                <div className="p-5 bg-sheet border border-rule border-l-[3px] border-l-stamp rounded-lg">
+                <div className="p-5 bg-sheet border border-rule border-l-[3px] border-l-stamp rounded-xl">
                   <div className="flex items-center justify-between text-ink-muted mb-2">
                     <span className="text-[11px] uppercase tracking-wider font-semibold">Fees Collected</span>
                     <IndianRupee className="w-4 h-4 text-stamp" />
@@ -1138,7 +1138,7 @@ export default function InstituteAdminDashboard() {
                 </div>
 
                 <div
-                  className={`p-5 bg-sheet border border-rule border-l-[3px] rounded-lg ${
+                  className={`p-5 bg-sheet border border-rule border-l-[3px] rounded-xl ${
                     totalRevenueDuePaise - totalRevenueCollectedPaise > 0
                       ? "border-l-ochre"
                       : "border-l-rule-strong"
@@ -1164,7 +1164,7 @@ export default function InstituteAdminDashboard() {
               </div>
 
               {/* Daily Operations Command Center */}
-              <div className="p-5 sm:p-6 bg-sheet border border-rule rounded-lg space-y-4">
+              <div className="p-5 sm:p-6 panel space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <h2 className="font-serif text-lg font-medium text-ink flex items-center gap-2">
@@ -1336,7 +1336,7 @@ export default function InstituteAdminDashboard() {
               </div>
 
               {/* Quick Actions Panel */}
-              <div className="p-5 sm:p-6 bg-sheet border border-rule rounded-lg space-y-4">
+              <div className="p-5 sm:p-6 panel space-y-4">
                 <h2 className="text-xs font-semibold text-ink-muted uppercase tracking-wider">
                   Quick Institute Actions
                 </h2>
@@ -1601,7 +1601,7 @@ export default function InstituteAdminDashboard() {
               {/* Mobile Stacked Cards (Attio 3px left-accent pattern) */}
               <div className="md:hidden space-y-3">
                 {paginatedStudents.length === 0 ? (
-                  <div className="bg-sheet border border-rule rounded-lg py-8 text-center text-ink-muted text-xs">
+                  <div className="panel py-8 text-center text-ink-muted text-xs">
                     No students found matching your criteria.
                   </div>
                 ) : (
@@ -1610,7 +1610,7 @@ export default function InstituteAdminDashboard() {
                     return (
                       <div
                         key={s.id}
-                        className={`bg-sheet border border-rule border-l-[3px] rounded-lg p-4 space-y-3 ${
+                        className={`bg-sheet border border-rule border-l-[3px] rounded-xl p-4 space-y-3 ${
                           isArchived ? "border-l-terracotta opacity-75" : "border-l-stamp"
                         }`}
                       >
@@ -1695,7 +1695,7 @@ export default function InstituteAdminDashboard() {
               </div>
 
               {/* Desktop Ledger Table */}
-              <div className="hidden md:block bg-sheet border border-rule rounded-lg overflow-hidden">
+              <div className="hidden md:block panel overflow-hidden">
                 <div className="overflow-x-auto max-h-[65vh]">
                   <table className="w-full text-left text-sm border-collapse">
                     <thead className="bg-well text-ink-muted text-[11px] uppercase tracking-wider font-semibold sticky top-0 z-10 border-b border-rule">
@@ -1844,7 +1844,7 @@ export default function InstituteAdminDashboard() {
 
               {/* Pagination Controls */}
               {sortedStudents.length > 0 && (
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 bg-sheet border border-rule rounded-lg text-xs text-ink-muted">
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 panel text-xs text-ink-muted">
                   <div className="tnum">
                     Showing{" "}
                     <span className="font-semibold text-ink">
@@ -1913,14 +1913,14 @@ export default function InstituteAdminDashboard() {
               {/* Mobile Stacked Cards */}
               <div className="md:hidden space-y-3">
                 {teachers.length === 0 ? (
-                  <div className="bg-sheet border border-rule rounded-lg py-8 text-center text-ink-muted text-xs px-4">
+                  <div className="panel py-8 text-center text-ink-muted text-xs px-4">
                     No faculty members registered yet. Tap &quot;Add Teacher Account&quot; to create credentials.
                   </div>
                 ) : (
                   teachers.map(t => (
                     <div
                       key={t.id}
-                      className="bg-sheet border border-rule border-l-[3px] border-l-stamp rounded-lg p-4 space-y-2.5"
+                      className="bg-sheet border border-rule border-l-[3px] border-l-stamp rounded-xl p-4 space-y-2.5"
                     >
                       <div className="font-serif text-base font-medium text-ink">{t.full_name}</div>
                       <div className="text-xs font-mono text-ink-muted break-all">{t.email}</div>
@@ -1947,7 +1947,7 @@ export default function InstituteAdminDashboard() {
               </div>
 
               {/* Desktop Table */}
-              <div className="hidden md:block bg-sheet border border-rule rounded-lg overflow-hidden">
+              <div className="hidden md:block panel overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm border-collapse">
                     <thead className="bg-well text-ink-muted text-[11px] uppercase tracking-wider font-semibold border-b border-rule">
@@ -2118,7 +2118,7 @@ export default function InstituteAdminDashboard() {
               {/* Mobile Stacked Fee Cards (Attio 3px semantic left accent) */}
               <div className="md:hidden space-y-3">
                 {filteredInvoices.length === 0 ? (
-                  <div className="bg-sheet border border-rule rounded-lg py-8 text-center text-ink-muted text-xs">
+                  <div className="panel py-8 text-center text-ink-muted text-xs">
                     No fee invoices found matching your filter criteria.
                   </div>
                 ) : (
@@ -2133,7 +2133,7 @@ export default function InstituteAdminDashboard() {
                     return (
                       <div
                         key={inv.id}
-                        className={`bg-sheet border border-rule border-l-[3px] ${leftBorder} rounded-lg p-4 space-y-3`}
+                        className={`bg-sheet border border-rule border-l-[3px] ${leftBorder} rounded-xl p-4 space-y-3`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div>
@@ -2224,7 +2224,7 @@ export default function InstituteAdminDashboard() {
               </div>
 
               {/* Desktop Ledger Table */}
-              <div className="hidden md:block bg-sheet border border-rule rounded-lg overflow-hidden">
+              <div className="hidden md:block panel overflow-hidden">
                 <div className="overflow-x-auto max-h-[65vh]">
                   <table className="w-full text-left text-sm border-collapse">
                     <thead className="bg-well text-ink-muted text-[11px] uppercase tracking-wider font-semibold sticky top-0 z-10 border-b border-rule">
@@ -2345,7 +2345,7 @@ export default function InstituteAdminDashboard() {
           {activeTab === "messages" && (
             <div className="space-y-6 fade-in">
               {/* Monthly Quota Governance Meter */}
-              <div className="p-5 sm:p-6 bg-sheet border border-rule rounded-lg space-y-4">
+              <div className="p-5 sm:p-6 panel space-y-4">
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-md bg-stamp-soft text-stamp border border-stamp/20 flex items-center justify-center shrink-0">
@@ -2445,14 +2445,14 @@ export default function InstituteAdminDashboard() {
               {/* Mobile Outbox Cards */}
               <div className="md:hidden space-y-3">
                 {messageJobs.length === 0 ? (
-                  <div className="bg-sheet border border-rule rounded-lg py-8 text-center text-ink-muted text-xs">
+                  <div className="panel py-8 text-center text-ink-muted text-xs">
                     No WhatsApp message jobs recorded yet.
                   </div>
                 ) : (
                   messageJobs.map(job => (
                     <div
                       key={job.id}
-                      className="bg-sheet border border-rule border-l-[3px] border-l-stamp rounded-lg p-4 space-y-2"
+                      className="bg-sheet border border-rule border-l-[3px] border-l-stamp rounded-xl p-4 space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-mono text-xs font-semibold text-stamp">
@@ -2478,7 +2478,7 @@ export default function InstituteAdminDashboard() {
               </div>
 
               {/* Desktop Outbox Table */}
-              <div className="hidden md:block bg-sheet border border-rule rounded-lg overflow-hidden">
+              <div className="hidden md:block panel overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm border-collapse">
                     <thead className="bg-well text-ink-muted text-[11px] uppercase tracking-wider font-semibold border-b border-rule">
@@ -2548,7 +2548,7 @@ export default function InstituteAdminDashboard() {
                 {/* Column 1: Basic Info & Automations */}
                 <div className="space-y-6">
                   {/* Card 1: Basic Info */}
-                  <div className="bg-sheet border border-rule rounded-lg p-5 sm:p-6 space-y-4">
+                  <div className="panel p-5 sm:p-6 space-y-4">
                     <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
                       <School className="w-4 h-4 text-stamp" />
                       <span>Basic Campus Information</span>
@@ -2635,7 +2635,7 @@ export default function InstituteAdminDashboard() {
                   </div>
 
                   {/* Card 2: Automations (Fee Reminder Autopilot) */}
-                  <div className="bg-sheet border border-rule rounded-lg p-5 sm:p-6 space-y-4">
+                  <div className="panel p-5 sm:p-6 space-y-4">
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2">
                         <Sparkles className="w-4 h-4 text-stamp" />
@@ -2688,7 +2688,7 @@ export default function InstituteAdminDashboard() {
                 {/* Column 2: 2-Slot White-Label Branding & WhatsApp Health */}
                 <div className="space-y-6">
                   {/* Card 3: 2-Slot White-Label Branding */}
-                  <div className="bg-sheet border border-rule rounded-lg p-5 sm:p-6 space-y-4">
+                  <div className="panel p-5 sm:p-6 space-y-4">
                     <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
                       <Palette className="w-4 h-4 text-stamp" />
                       <span>2-Slot White-Label Stationery</span>
@@ -2822,7 +2822,7 @@ export default function InstituteAdminDashboard() {
                   </div>
 
                   {/* Card 4: WhatsApp Connection Governance & Test Tool */}
-                  <div className="bg-sheet border border-rule rounded-lg p-5 sm:p-6 space-y-4">
+                  <div className="panel p-5 sm:p-6 space-y-4">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
                         <KeyRound className="w-4 h-4 text-stamp" />
@@ -2905,7 +2905,7 @@ export default function InstituteAdminDashboard() {
                   </div>
 
                   {/* Card 5: WhatsApp Template Approval Monitor */}
-                  <div className="bg-sheet border border-rule rounded-lg p-5 sm:p-6 space-y-4">
+                  <div className="panel p-5 sm:p-6 space-y-4">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
                         <MessageSquare className="w-4 h-4 text-stamp" />
@@ -2994,7 +2994,7 @@ export default function InstituteAdminDashboard() {
           aria-labelledby="archive-student-modal-title"
           className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
         >
-          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md p-6 space-y-4 shadow-2xl">
+          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
             <div className="w-11 h-11 rounded-md bg-ochre-soft text-ochre flex items-center justify-center border border-ochre/25">
               <Archive className="w-5 h-5" />
             </div>
@@ -3035,7 +3035,7 @@ export default function InstituteAdminDashboard() {
           aria-labelledby="archive-batch-modal-title"
           className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
         >
-          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md p-6 space-y-4 shadow-2xl">
+          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
             <div className="w-11 h-11 rounded-md bg-ochre-soft text-ochre flex items-center justify-center border border-ochre/25">
               <Archive className="w-5 h-5" />
             </div>
@@ -3075,7 +3075,7 @@ export default function InstituteAdminDashboard() {
           aria-labelledby="create-batch-modal-title"
           className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
         >
-          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md p-6 space-y-4 shadow-2xl">
+          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
             <div className="flex items-center justify-between border-b border-rule pb-3">
               <h3 id="create-batch-modal-title" className="font-serif text-lg font-medium text-ink">
                 Create New Batch
@@ -3144,7 +3144,7 @@ export default function InstituteAdminDashboard() {
           aria-labelledby="enroll-student-modal-title"
           className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
         >
-          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md p-6 space-y-4 shadow-2xl">
+          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
             <div className="flex items-center justify-between border-b border-rule pb-3">
               <h3 id="enroll-student-modal-title" className="font-serif text-lg font-medium text-ink">
                 Enroll New Student
@@ -3260,7 +3260,7 @@ export default function InstituteAdminDashboard() {
           aria-labelledby="create-teacher-modal-title"
           className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
         >
-          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md p-6 space-y-4 shadow-2xl">
+          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
             <div className="flex justify-between items-center border-b border-rule pb-3">
               <h3 id="create-teacher-modal-title" className="font-serif text-lg font-medium text-ink">
                 Create Teacher Account
@@ -3380,7 +3380,7 @@ export default function InstituteAdminDashboard() {
           aria-labelledby="assign-teacher-modal-title"
           className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
         >
-          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-sm p-6 space-y-4 shadow-2xl">
+          <div className="panel-strong w-full max-w-sm p-6 space-y-4 shadow-sheet-lg">
             <div className="flex items-center justify-between border-b border-rule pb-3">
               <h3 id="assign-teacher-modal-title" className="font-serif text-lg font-medium text-ink">
                 Assign Teacher to {selectedBatchForAssign.name}
@@ -3440,7 +3440,7 @@ export default function InstituteAdminDashboard() {
           aria-labelledby="issue-invoice-modal-title"
           className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
         >
-          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md p-6 space-y-4 shadow-2xl">
+          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
             <div className="flex items-center justify-between border-b border-rule pb-3">
               <h3 id="issue-invoice-modal-title" className="font-serif text-lg font-medium text-ink">
                 Issue Fee Invoice
@@ -3545,7 +3545,7 @@ export default function InstituteAdminDashboard() {
           aria-labelledby="record-payment-modal-title"
           className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
         >
-          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md p-6 space-y-4 shadow-2xl">
+          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
             <div className="flex items-center justify-between border-b border-rule pb-3">
               <h3 id="record-payment-modal-title" className="font-serif text-lg font-medium text-ink">
                 Record Fee Payment
@@ -3651,7 +3651,7 @@ export default function InstituteAdminDashboard() {
           aria-labelledby="bulk-invoice-modal-title"
           className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
         >
-          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md p-6 space-y-4 shadow-2xl">
+          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
             <div className="flex justify-between items-start border-b border-rule pb-3">
               <div>
                 <h3 id="bulk-invoice-modal-title" className="font-serif text-lg font-medium text-ink flex items-center gap-2">

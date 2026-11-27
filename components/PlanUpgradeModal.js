@@ -114,7 +114,7 @@ export default function PlanUpgradeModal({
       aria-modal="true"
       aria-label="Upgrade Institute Plan"
     >
-      <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-4xl overflow-hidden shadow-2xl max-h-[90vh] flex flex-col">
+      <div className="panel-strong w-full max-w-4xl overflow-hidden shadow-sheet-lg max-h-[90vh] flex flex-col">
         <div className="flex items-center justify-between px-6 py-4 border-b border-rule bg-paper shrink-0">
           <div>
             <h3 className="font-serif text-lg font-medium text-ink">

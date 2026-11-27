@@ -39,3 +39,9 @@ Built from the shipped tokens and components in `E:\Whatsapp_Production\school-p
 ## 5. Do and Do Not
 - **Do:** Keep visible marketing copy factual inside `lib/content.js` and `lib/plans.js`. Keep teacher views (`/teacher`) strictly isolated from financial data. Lazy-load heavy client bundles (`xlsx` dynamic import) on interaction.
 - **Do Not:** Reintroduce dark slate backgrounds (`bg-slate-950`), `backdrop-blur` panels, animated layout properties (`width`/`height`/`top`/`left`), U+2014 em dashes (`—`), or unverified metrics/testimonials.
+
+## 6. Portal Surfaces (`/dashboard`, `/admin`, `/teacher`, `/student`)
+- **One sheet language:** every in-app card uses the `.panel` (12px radius, `--rule` hairline, `shadow-sheet`) or `.panel-strong` (modal and emphasis surfaces, `shadow-sheet-lg`) component class from `app/globals.css`. Both live in `@layer components`, so a utility such as `hover:bg-well` or `border-l-[3px]` still overrides them.
+- **Never rebuild a card by hand:** `bg-white border rounded-lg shadow-2xl` is retired. Reach for `.panel`, add padding utilities, and keep the radius at `rounded-xl` so dashboards read as the same product as the marketing and auth pages.
+- **Section eyebrows:** `.panel-eyebrow` gives the mono, tracked-out indigo label used above serif section titles.
+- **Role chrome:** each portal keeps a single `h-16` `Navbar` with a 44px sign-out target and one role chip; `/student` keeps its own white-label letterhead because it is the public-facing record.

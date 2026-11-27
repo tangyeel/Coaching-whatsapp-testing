@@ -121,7 +121,7 @@ export default function StudentPortalPage() {
     return (
       <div className="min-h-screen bg-paper paper-grain p-4 sm:p-8">
         <div className="max-w-5xl mx-auto space-y-6">
-          <div className="bg-sheet border border-rule rounded-lg p-6 flex items-center justify-between">
+          <div className="panel p-6 flex items-center justify-between">
             <div className="flex items-center gap-4">
               <div className="w-12 h-12 skeleton" />
               <div className="space-y-2">
@@ -139,7 +139,7 @@ export default function StudentPortalPage() {
               </div>
             ))}
           </div>
-          <div className="bg-sheet border border-rule rounded-lg p-6 space-y-3">
+          <div className="panel p-6 space-y-3">
             <div className="h-5 w-48 skeleton" />
             <div className="h-12 w-full skeleton" />
             <div className="h-12 w-full skeleton" />
@@ -152,7 +152,7 @@ export default function StudentPortalPage() {
   if (errorMsg || !data) {
     return (
       <div className="min-h-screen bg-paper paper-grain text-ink flex flex-col items-center justify-center p-4 text-center">
-        <div className="max-w-md w-full bg-sheet border border-rule rounded-lg p-8 space-y-4 shadow-sm">
+        <div className="max-w-md w-full panel p-8 space-y-4 shadow-sm">
           <div className="w-12 h-12 rounded-md bg-terracotta-soft text-terracotta border border-terracotta/20 flex items-center justify-center mx-auto">
             <AlertCircle className="w-6 h-6" />
           </div>
@@ -296,7 +296,7 @@ export default function StudentPortalPage() {
         {/* 4-Tab Navigation Strip */}
         <nav
           aria-label="Student correspondence sections"
-          className="bg-sheet border border-rule rounded-lg p-1.5 grid grid-cols-2 sm:grid-cols-4 gap-1.5 no-print"
+          className="panel p-1.5 grid grid-cols-2 sm:grid-cols-4 gap-1.5 no-print"
         >
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -387,7 +387,7 @@ export default function StudentPortalPage() {
             {/* Two-Column Overview Correspondence Summaries */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {/* Recent Attendance Snapshot */}
-              <section className="bg-sheet border border-rule rounded-lg p-5 space-y-4">
+              <section className="panel p-5 space-y-4">
                 <div className="flex items-center justify-between border-b border-rule pb-3">
                   <div>
                     <h2 className="font-serif text-lg font-medium text-ink">Recent Attendance</h2>
@@ -442,7 +442,7 @@ export default function StudentPortalPage() {
               </section>
 
               {/* Fee & Report Card Snapshot */}
-              <section className="bg-sheet border border-rule rounded-lg p-5 space-y-4">
+              <section className="panel p-5 space-y-4">
                 <div className="flex items-center justify-between border-b border-rule pb-3">
                   <div>
                     <h2 className="font-serif text-lg font-medium text-ink">
@@ -534,7 +534,7 @@ export default function StudentPortalPage() {
 
         {/* TAB 2: ATTENDANCE */}
         {activeTab === "attendance" && (
-          <section className="bg-sheet border border-rule rounded-lg p-5 sm:p-6 space-y-5">
+          <section className="panel p-5 sm:p-6 space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-rule pb-4">
               <div>
                 <h2 className="font-serif text-xl font-medium text-ink">
@@ -637,7 +637,7 @@ export default function StudentPortalPage() {
         {activeTab === "report-card" && (
           <div className="space-y-4 print-wrapper">
             {/* Screen Print Action Bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-sheet border border-rule rounded-lg p-4 no-print">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 panel p-4 no-print">
               <div>
                 <h2 className="font-serif text-lg font-medium text-ink">
                   Official Academic Report Card
@@ -658,7 +658,7 @@ export default function StudentPortalPage() {
 
             {/* Printable Report Card Document */}
             <article
-              className={`bg-sheet border border-rule rounded-lg p-5 sm:p-9 text-ink ${
+              className={`panel p-5 sm:p-9 text-ink ${
                 !receiptModalState ? "printable-area" : ""
               }`}
             >
@@ -929,7 +929,7 @@ export default function StudentPortalPage() {
         {activeTab === "fees" && (
           <div className="space-y-5">
             {/* Gusto-Inspired Bold Amount Paid / Balance Due Callout */}
-            <section className="bg-sheet border border-rule rounded-lg p-5 sm:p-6">
+            <section className="panel p-5 sm:p-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-rule pb-4 mb-5">
                 <div>
                   <h2 className="font-serif text-xl font-medium text-ink">
@@ -1003,7 +1003,7 @@ export default function StudentPortalPage() {
             </section>
 
             {/* Invoices & Receipts List */}
-            <section className="bg-sheet border border-rule rounded-lg p-5 sm:p-6 space-y-4">
+            <section className="panel p-5 sm:p-6 space-y-4">
               <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
                 Issued Invoices &amp; Receipts
               </h3>

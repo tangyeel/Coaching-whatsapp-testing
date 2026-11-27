@@ -44,7 +44,7 @@ export default function StudentProfileModal({ isOpen, onClose, student }) {
       aria-modal="true"
       aria-label="Student Profile Dossier"
     >
-      <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-3xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
+      <div className="panel-strong w-full max-w-3xl overflow-hidden shadow-sheet-lg flex flex-col max-h-[90vh]">
         <div className="flex items-center justify-between px-6 py-4 border-b border-rule bg-paper">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-md bg-stamp-soft border border-stamp/20 text-stamp flex items-center justify-center font-serif font-medium text-lg">

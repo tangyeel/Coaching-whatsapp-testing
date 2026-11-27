@@ -142,6 +142,32 @@ body {
     0 18px 40px -28px rgba(13, 18, 36, 0.32);
 }
 
+/* ============================================================
+   Portal surfaces
+   One sheet language for every in-app card, matching the marketing
+   and auth pages: 12px radius, hairline rule, soft float shadow.
+   Declared in the components layer so utility classes still win.
+   ============================================================ */
+
+@layer components {
+  .panel {
+    @apply rounded-xl border border-rule bg-sheet shadow-sheet;
+  }
+
+  .panel-strong {
+    @apply rounded-xl border border-rule-strong bg-sheet shadow-sheet-lg;
+  }
+
+  .panel-tile {
+    @apply rounded-xl border border-rule bg-sheet p-5 shadow-sheet;
+  }
+
+  /* Section eyebrow: mono, tracked out, indigo */
+  .panel-eyebrow {
+    @apply font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-stamp;
+  }
+}
+
 /* Unified text control: 48px tall, mobile 16px to stop iOS zoom */
 .field-folio {
   width: 100%;

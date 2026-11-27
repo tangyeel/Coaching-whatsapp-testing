@@ -204,7 +204,7 @@ export default function PricingPage() {
             </div>
 
             {/* Desktop Hairline Ledger Table */}
-            <div className="hidden md:block bg-sheet border border-rule-strong rounded-lg overflow-hidden">
+            <div className="hidden md:block panel-strong overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
@@ -255,7 +255,7 @@ export default function PricingPage() {
               {PLAN_LIST.map((plan) => (
                 <div
                   key={plan.tier}
-                  className={`bg-sheet border rounded-lg p-5 space-y-3 border-l-[3px] ${
+                  className={`bg-sheet border rounded-xl p-5 space-y-3 border-l-[3px] ${
                     plan.highlight
                       ? "border-stamp border-l-stamp"
                       : "border-rule border-l-rule-strong"
@@ -281,7 +281,7 @@ export default function PricingPage() {
 
             {/* Payment Rails Strip */}
             <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-5">
-              <div className="bg-sheet border border-rule rounded-lg p-5 space-y-2">
+              <div className="panel p-5 space-y-2">
                 <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-stamp">
                   <Landmark className="w-4 h-4" />
                   <span>Razorpay UPI &amp; Cards</span>
@@ -289,7 +289,7 @@ export default function PricingPage() {
                 <h3 className="font-serif text-lg font-medium text-ink">{PAYMENT_RAILS[0].title}</h3>
                 <p className="text-xs text-ink-muted leading-relaxed">{PAYMENT_RAILS[0].detail}</p>
               </div>
-              <div className="bg-sheet border border-rule rounded-lg p-5 space-y-2">
+              <div className="panel p-5 space-y-2">
                 <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-stamp">
                   <ShieldCheck className="w-4 h-4" />
                   <span>30-Day Plan Billing</span>
@@ -297,7 +297,7 @@ export default function PricingPage() {
                 <h3 className="font-serif text-lg font-medium text-ink">{PAYMENT_RAILS[1].title}</h3>
                 <p className="text-xs text-ink-muted leading-relaxed">{PAYMENT_RAILS[1].detail}</p>
               </div>
-              <div className="bg-sheet border border-rule rounded-lg p-5 space-y-2">
+              <div className="panel p-5 space-y-2">
                 <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-stamp">
                   <FileCheck2 className="w-4 h-4" />
                   <span>Taxes &amp; Fee Recording</span>

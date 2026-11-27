@@ -146,7 +146,7 @@ export default function ExcelStudentImportModal({
       aria-modal="true"
       aria-labelledby="excel-import-title"
     >
-      <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-2xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
+      <div className="panel-strong w-full max-w-2xl overflow-hidden shadow-sheet-lg flex flex-col max-h-[90vh]">
         <div className="flex items-center justify-between px-5 py-4 border-b border-rule bg-paper">
           <div className="flex items-center gap-2">
             <FileSpreadsheet className="w-4 h-4 text-stamp" />

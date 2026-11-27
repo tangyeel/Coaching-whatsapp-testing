@@ -83,7 +83,7 @@ export default function ResetPasswordPage() {
           </p>
         </div>
 
-        <div className="bg-sheet border border-rule-strong rounded-lg p-6 sm:p-8 shadow-sm">
+        <div className="panel-strong p-6 sm:p-8 shadow-sm">
           {success ? (
             <div className="space-y-4 fade-in py-2">
               <div className="w-11 h-11 bg-stamp-soft text-stamp rounded-md flex items-center justify-center border border-stamp/20">

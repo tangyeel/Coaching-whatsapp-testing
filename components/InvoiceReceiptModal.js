@@ -38,7 +38,7 @@ export default function InvoiceReceiptModal({
       aria-modal="true"
       aria-labelledby="receipt-modal-title"
     >
-      <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-2xl overflow-hidden shadow-2xl relative print-wrapper">
+      <div className="panel-strong w-full max-w-2xl overflow-hidden shadow-sheet-lg relative print-wrapper">
         {/* Modal Controls */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-rule bg-paper no-print">
           <div className="flex items-center gap-2.5">

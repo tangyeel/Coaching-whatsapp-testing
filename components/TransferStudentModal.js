@@ -68,7 +68,7 @@ export default function TransferStudentModal({
       aria-modal="true"
       aria-label="Transfer Student"
     >
-      <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md overflow-hidden shadow-2xl">
+      <div className="panel-strong w-full max-w-md overflow-hidden shadow-sheet-lg">
         <div className="flex items-center justify-between px-5 py-4 border-b border-rule bg-paper">
           <div className="flex items-center gap-2 text-ink">
             <ArrowRightLeft className="w-4 h-4 text-ochre" />

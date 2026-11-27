@@ -28,7 +28,7 @@ export default function AttendanceAnalyticsView({ batches }) {
 
   if (loading) {
     return (
-      <div className="p-8 text-center bg-sheet border border-rule rounded-lg text-xs text-ink-muted">
+      <div className="p-8 text-center panel text-xs text-ink-muted">
         Loading 30-day attendance analytics...
       </div>
     );
@@ -73,7 +73,7 @@ export default function AttendanceAnalyticsView({ batches }) {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* 30-Day Trend Bars */}
-        <div className="lg:col-span-7 bg-sheet border border-rule rounded-lg p-5 sm:p-6 space-y-4">
+        <div className="lg:col-span-7 panel p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
               <Calendar className="w-4 h-4 text-stamp" />
@@ -126,7 +126,7 @@ export default function AttendanceAnalyticsView({ batches }) {
         </div>
 
         {/* Batch Health Comparison */}
-        <div className="lg:col-span-5 bg-sheet border border-rule rounded-lg p-5 sm:p-6 space-y-4">
+        <div className="lg:col-span-5 panel p-5 sm:p-6 space-y-4">
           <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
             <Users className="w-4 h-4 text-stamp" />
             <span>Batch Average Index</span>
@@ -166,7 +166,7 @@ export default function AttendanceAnalyticsView({ batches }) {
       </div>
 
       {/* At-Risk Absentee Ledger */}
-      <div className="bg-sheet border border-rule rounded-lg p-5 sm:p-6 space-y-4">
+      <div className="panel p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-ochre" />

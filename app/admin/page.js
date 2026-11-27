@@ -658,7 +658,7 @@ export default function GlobalAdminDashboard() {
 
         {/* Overview KPI Strip */}
         <section aria-label="Platform Overview" className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-          <div className="p-4 bg-sheet border border-rule rounded-lg col-span-2 sm:col-span-1">
+          <div className="p-4 panel col-span-2 sm:col-span-1">
             <div className="flex items-center justify-between text-ink-muted">
               <span className="text-[11px] uppercase tracking-wider font-medium">Active MRR</span>
               <IndianRupee className="w-3.5 h-3.5 text-stamp" />
@@ -671,7 +671,7 @@ export default function GlobalAdminDashboard() {
             </div>
           </div>
 
-          <div className="p-4 bg-sheet border border-rule rounded-lg">
+          <div className="p-4 panel">
             <div className="flex items-center justify-between text-ink-muted">
               <span className="text-[11px] uppercase tracking-wider font-medium">Institutes</span>
               <School className="w-3.5 h-3.5 text-ink-muted" />
@@ -682,7 +682,7 @@ export default function GlobalAdminDashboard() {
             </div>
           </div>
 
-          <div className="p-4 bg-sheet border border-rule rounded-lg">
+          <div className="p-4 panel">
             <div className="flex items-center justify-between text-ink-muted">
               <span className="text-[11px] uppercase tracking-wider font-medium">Students</span>
               <Users className="w-3.5 h-3.5 text-ink-muted" />
@@ -695,7 +695,7 @@ export default function GlobalAdminDashboard() {
             </div>
           </div>
 
-          <div className="p-4 bg-sheet border border-rule rounded-lg">
+          <div className="p-4 panel">
             <div className="flex items-center justify-between text-ink-muted">
               <span className="text-[11px] uppercase tracking-wider font-medium">WhatsApp (Mo)</span>
               <MessageSquare className="w-3.5 h-3.5 text-stamp" />
@@ -717,7 +717,7 @@ export default function GlobalAdminDashboard() {
             </div>
           </div>
 
-          <div className="p-4 bg-sheet border border-rule rounded-lg col-span-2 lg:col-span-1">
+          <div className="p-4 panel col-span-2 lg:col-span-1">
             <div className="flex items-center justify-between text-ink-muted">
               <span className="text-[11px] uppercase tracking-wider font-medium">Tenant Health</span>
               <Activity className={`w-3.5 h-3.5 ${dormantTenants > 0 ? "text-ochre" : "text-stamp"}`} />
@@ -808,7 +808,7 @@ export default function GlobalAdminDashboard() {
             className="space-y-4"
           >
             {/* Search + Status/Tier Filter Toolbar */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-sheet border border-rule rounded-lg p-3">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 panel p-3">
               <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1">
                 <div className="relative flex-1 max-w-sm">
                   <Search className="w-4 h-4 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -859,7 +859,7 @@ export default function GlobalAdminDashboard() {
             </div>
 
             {/* Desktop Hairline Ledger Table */}
-            <div className="hidden md:block bg-sheet border border-rule rounded-lg overflow-hidden">
+            <div className="hidden md:block panel overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead className="bg-well border-b border-rule text-[11px] uppercase tracking-wider font-medium text-ink-muted">
@@ -1101,7 +1101,7 @@ export default function GlobalAdminDashboard() {
             {/* Narrow Viewport Stacked Card Fallback (390px) */}
             <div className="md:hidden space-y-2.5">
               {filteredInstitutes.length === 0 ? (
-                <div className="bg-sheet border border-rule rounded-lg p-6 text-center text-xs text-ink-muted">
+                <div className="panel p-6 text-center text-xs text-ink-muted">
                   {institutes.length === 0
                     ? 'No institutes registered yet. Tap "Onboard Institute" to provision one.'
                     : "No institutes match the current search or filter."}
@@ -1130,7 +1130,7 @@ export default function GlobalAdminDashboard() {
                   return (
                     <div
                       key={inst.id}
-                      className={`bg-sheet border border-rule border-l-[3px] rounded-lg p-4 space-y-3 ${
+                      className={`bg-sheet border border-rule border-l-[3px] rounded-xl p-4 space-y-3 ${
                         inst.is_active ? "border-l-stamp" : "border-l-terracotta"
                       }`}
                     >
@@ -1288,13 +1288,13 @@ export default function GlobalAdminDashboard() {
             </div>
 
             {loadingAnalytics && !analytics ? (
-              <div className="bg-sheet border border-rule rounded-lg p-8 text-center text-xs text-ink-muted">
+              <div className="panel p-8 text-center text-xs text-ink-muted">
                 Loading analytics ledger...
               </div>
             ) : analytics ? (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 {/* Plan Tier Distribution */}
-                <div className="bg-sheet border border-rule rounded-lg p-5 space-y-4">
+                <div className="panel p-5 space-y-4">
                   <div className="flex items-center justify-between border-b border-rule pb-3">
                     <div>
                       <h3 className="text-sm font-medium text-ink">Active Plan Distribution</h3>
@@ -1340,7 +1340,7 @@ export default function GlobalAdminDashboard() {
                 </div>
 
                 {/* Zero-Message / Dormant Watchlist */}
-                <div className="bg-sheet border border-rule rounded-lg p-5 space-y-4">
+                <div className="panel p-5 space-y-4">
                   <div className="flex items-center justify-between border-b border-rule pb-3">
                     <div>
                       <h3 className="text-sm font-medium text-ink">Zero-Dispatch Watchlist</h3>
@@ -1380,7 +1380,7 @@ export default function GlobalAdminDashboard() {
                 </div>
 
                 {/* Recent Audit Events Snapshot */}
-                <div className="bg-sheet border border-rule rounded-lg p-5 space-y-3 lg:col-span-2">
+                <div className="panel p-5 space-y-3 lg:col-span-2">
                   <div className="flex items-center justify-between border-b border-rule pb-3">
                     <h3 className="text-sm font-medium text-ink">Recent Platform Events</h3>
                     <button
@@ -1425,7 +1425,7 @@ export default function GlobalAdminDashboard() {
                 </div>
               </div>
             ) : (
-              <div className="bg-sheet border border-rule rounded-lg p-6 text-xs text-ink-muted">
+              <div className="panel p-6 text-xs text-ink-muted">
                 Analytics data unavailable.
               </div>
             )}
@@ -1480,7 +1480,7 @@ export default function GlobalAdminDashboard() {
               </div>
             )}
 
-            <div className="bg-sheet border border-rule rounded-lg overflow-hidden">
+            <div className="panel overflow-hidden">
               {loadingDemos && demoRequests.length === 0 ? (
                 <div className="p-8 text-center text-xs text-ink-muted">Loading demo requests...</div>
               ) : demoRequests.length === 0 ? (
@@ -1631,7 +1631,7 @@ export default function GlobalAdminDashboard() {
               </div>
             )}
 
-            <div className="bg-sheet border border-rule rounded-lg overflow-hidden">
+            <div className="panel overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead className="bg-well border-b border-rule text-[11px] uppercase tracking-wider font-medium text-ink-muted">
@@ -1706,7 +1706,7 @@ export default function GlobalAdminDashboard() {
           aria-labelledby="quota-modal-title"
           className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 modal-fade"
         >
-          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md p-6 space-y-4 shadow-xl">
+          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-xl">
             <div className="flex justify-between items-start border-b border-rule pb-3">
               <div>
                 <h3 id="quota-modal-title" className="font-serif font-medium text-lg text-ink">
@@ -1799,7 +1799,7 @@ export default function GlobalAdminDashboard() {
           aria-labelledby="meta-modal-title"
           className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 modal-fade"
         >
-          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md p-6 space-y-4 shadow-xl">
+          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-xl">
             <div className="flex justify-between items-start border-b border-rule pb-3">
               <div>
                 <h3 id="meta-modal-title" className="font-serif font-medium text-lg text-ink">
@@ -1880,7 +1880,7 @@ export default function GlobalAdminDashboard() {
           aria-labelledby="onboard-modal-title"
           className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 overflow-y-auto modal-fade"
         >
-          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-lg p-6 space-y-4 my-8 shadow-xl">
+          <div className="panel-strong w-full max-w-lg p-6 space-y-4 my-8 shadow-xl">
             <div className="flex justify-between items-start border-b border-rule pb-3">
               <div>
                 <h3 id="onboard-modal-title" className="font-serif font-medium text-lg text-ink">
@@ -2126,7 +2126,7 @@ export default function GlobalAdminDashboard() {
           aria-labelledby="log-demo-modal-title"
           className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 modal-fade"
         >
-          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md p-6 space-y-4 shadow-xl">
+          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-xl">
             <div className="flex justify-between items-start border-b border-rule pb-3">
               <div>
                 <h3 id="log-demo-modal-title" className="font-serif font-medium text-lg text-ink">
@@ -2252,7 +2252,7 @@ export default function GlobalAdminDashboard() {
           aria-labelledby="suspend-modal-title"
           className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 modal-fade"
         >
-          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md p-6 space-y-4 shadow-xl">
+          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-xl">
             <div
               className={`w-11 h-11 rounded-lg flex items-center justify-center border ${
                 suspendModalInst.is_active

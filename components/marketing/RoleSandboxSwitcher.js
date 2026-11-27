@@ -184,7 +184,7 @@ export default function RoleSandboxSwitcher() {
   }
 
   return (
-    <div className="bg-sheet border border-rule-strong rounded-lg overflow-hidden shadow-sm">
+    <div className="panel-strong overflow-hidden shadow-sm">
       <div className="bg-paper border-b border-rule px-4 sm:px-6 pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
           <div>

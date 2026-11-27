@@ -47,7 +47,7 @@ export default function ReportCardModal({
       aria-modal="true"
       aria-labelledby="report-card-modal-title"
     >
-      <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-3xl overflow-hidden shadow-2xl relative print-wrapper">
+      <div className="panel-strong w-full max-w-3xl overflow-hidden shadow-sheet-lg relative print-wrapper">
         {/* Modal Controls */}
         <div className="flex items-center justify-between px-5 py-3 border-b border-rule bg-paper no-print">
           <div className="flex items-center gap-2">
