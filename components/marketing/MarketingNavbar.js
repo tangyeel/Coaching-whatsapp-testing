@@ -72,7 +72,7 @@ export default function MarketingNavbar() {
             {sessionUser ? (
               <Link
                 href="/dashboard"
-                className="btn-folio inline-flex items-center gap-2 px-4 min-h-[40px] rounded-md bg-stamp hover:bg-stamp-hover text-white text-sm font-medium"
+                className="btn-folio inline-flex items-center gap-2 px-4 min-h-[40px] rounded-md btn-solid text-sm font-medium"
               >
                 <span>Open Dashboard</span>
                 <ArrowRight className="w-4 h-4" />
@@ -87,7 +87,7 @@ export default function MarketingNavbar() {
                 </Link>
                 <Link
                   href="/signup"
-                  className="btn-folio inline-flex items-center gap-2 px-4 min-h-[40px] rounded-md bg-stamp hover:bg-stamp-hover text-white text-sm font-medium"
+                  className="btn-folio inline-flex items-center gap-2 px-4 min-h-[40px] rounded-md btn-solid text-sm font-medium"
                 >
                   <span>Start free</span>
                   <ArrowRight className="w-4 h-4" />

@@ -59,7 +59,7 @@ export default function AttendanceAnalyticsView({ batches }) {
             id="analytics-batch-filter"
             value={selectedBatchId}
             onChange={(e) => setSelectedBatchId(e.target.value)}
-            className="bg-sheet border border-rule rounded-md px-3 min-h-[38px] text-xs font-medium text-ink focus:outline-none focus:border-stamp"
+            className="panel px-3 min-h-[38px] text-xs font-medium text-ink focus:outline-none focus:border-stamp"
           >
             <option value="">All Batches</option>
             {(batches || []).map((b) => (

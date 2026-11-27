@@ -166,6 +166,23 @@ body {
   .panel-eyebrow {
     @apply font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-stamp;
   }
+
+  /* Primary commit button, shared by every in-app form and toolbar */
+  .btn-solid {
+    background-image: linear-gradient(100deg, #4f46e5 0%, #6d3be4 100%);
+    color: #ffffff;
+    box-shadow:
+      0 1px 2px rgba(13, 18, 36, 0.12),
+      0 10px 22px -16px rgba(79, 70, 229, 0.9);
+  }
+
+  .btn-solid:hover:not(:disabled) {
+    background-image: linear-gradient(100deg, #4338ca 0%, #5b2fd1 100%);
+  }
+
+  .btn-solid:disabled {
+    opacity: 0.55;
+  }
 }
 
 /* Unified text control: 48px tall, mobile 16px to stop iOS zoom */

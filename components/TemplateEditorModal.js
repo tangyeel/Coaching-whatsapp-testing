@@ -121,7 +121,7 @@ export default function TemplateEditorModal({ isOpen, onClose }) {
       aria-label="Customize WhatsApp Phrasing"
     >
       <div className="panel-strong w-full max-w-4xl overflow-hidden shadow-sheet-lg max-h-[90vh] flex flex-col">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-rule bg-paper shrink-0">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-rule bg-paper shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-md bg-stamp-soft text-stamp flex items-center justify-center border border-stamp/20">
               <MessageSquare className="w-4 h-4" />
@@ -231,7 +231,7 @@ export default function TemplateEditorModal({ isOpen, onClose }) {
                       rows={4}
                       value={editedBody}
                       onChange={(e) => setEditedBody(e.target.value)}
-                      className="w-full bg-sheet border border-rule rounded-md p-3 text-sm font-mono text-ink focus:outline-none focus:border-stamp resize-none leading-relaxed"
+                      className="w-full panel p-3 text-sm font-mono text-ink focus:outline-none focus:border-stamp resize-none leading-relaxed"
                     />
                   </div>
 

@@ -722,7 +722,7 @@ export default function TeacherPortal() {
         <div
           role="tablist"
           aria-label="Faculty clipboard modes"
-          className="grid grid-cols-3 gap-1 bg-well p-1 rounded-lg border border-rule"
+          className="grid grid-cols-3 gap-1 bg-well p-1 rounded-xl border border-rule"
         >
           {(() => {
             const tabs = [
@@ -759,8 +759,8 @@ export default function TeacherPortal() {
                   }}
                   className={`min-h-[44px] flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-2 py-1.5 rounded-md text-[11px] sm:text-xs font-medium leading-tight text-center ${
                     isActive
-                      ? "bg-sheet text-stamp border border-rule-strong font-semibold shadow-sm"
-                      : "text-ink-muted hover:text-ink border border-transparent"
+                      ? "bg-stamp text-white border border-stamp font-semibold shadow-glow"
+                      : "text-ink-muted hover:text-ink hover:bg-sheet/70 border border-transparent"
                   }`}
                 >
                   <TabIcon className="w-3.5 h-3.5 shrink-0" />
@@ -1401,7 +1401,7 @@ export default function TeacherPortal() {
                       </button>
                       <button
                         type="submit"
-                        className="flex-1 min-h-[44px] py-2 bg-stamp hover:bg-stamp-hover text-white rounded-md text-xs font-semibold"
+                        className="flex-1 min-h-[44px] py-2 btn-solid rounded-md text-xs font-semibold"
                       >
                         Create
                       </button>

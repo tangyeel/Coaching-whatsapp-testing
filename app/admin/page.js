@@ -612,7 +612,7 @@ export default function GlobalAdminDashboard() {
         {/* Header Bar */}
         <header className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 pb-5 border-b border-rule">
           <div>
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.12em] text-ink-muted">
+            <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-stamp">
               <ShieldCheck className="w-3.5 h-3.5 text-stamp" />
               <span>Global Operator Ledger · Multi-Tenant RLS</span>
             </div>
@@ -648,7 +648,7 @@ export default function GlobalAdminDashboard() {
                 setOnboardError("");
                 setShowOnboardModal(true);
               }}
-              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white text-xs font-medium rounded-lg border border-stamp"
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 min-h-[44px] btn-solid text-xs font-medium rounded-lg border border-stamp"
             >
               <Plus className="w-4 h-4" />
               <span>Onboard Institute</span>
@@ -747,7 +747,7 @@ export default function GlobalAdminDashboard() {
             role="tablist"
             aria-label="Admin Console Views"
             onKeyDown={handleTabListKeyDown}
-            className="inline-flex items-center gap-1 p-1 bg-well border border-rule rounded-lg overflow-x-auto max-w-full"
+            className="inline-flex items-center gap-1 p-1 bg-well border border-rule rounded-xl overflow-x-auto max-w-full"
           >
             {TABS.map((tab) => {
               const Icon = tab.icon;
@@ -767,7 +767,7 @@ export default function GlobalAdminDashboard() {
                   onClick={() => setActiveTab(tab.id)}
                   className={`inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-md text-xs font-medium whitespace-nowrap ${
                     isActive
-                      ? "bg-ink text-paper"
+                      ? "bg-stamp text-white shadow-glow"
                       : "text-ink-muted hover:text-ink hover:bg-paper/60"
                   }`}
                 >
@@ -776,7 +776,7 @@ export default function GlobalAdminDashboard() {
                   {tab.id === "tenants" && (
                     <span
                       className={`px-1.5 py-0.5 rounded text-[10px] font-mono tnum ${
-                        isActive ? "bg-paper/15 text-paper" : "bg-sheet text-ink-muted border border-rule"
+                        isActive ? "bg-white/20 text-white" : "bg-sheet text-ink-muted border border-rule"
                       }`}
                     >
                       {institutes.length}
@@ -847,7 +847,7 @@ export default function GlobalAdminDashboard() {
                       onClick={() => setStatusFilter(f.id)}
                       className={`px-3 min-h-[44px] rounded-md text-xs font-medium border ${
                         active
-                          ? "bg-ink text-paper border-ink"
+                          ? "bg-stamp text-white border-stamp"
                           : "bg-paper text-ink-muted border-rule hover:border-rule-strong hover:text-ink"
                       }`}
                     >
@@ -1465,7 +1465,7 @@ export default function GlobalAdminDashboard() {
                     setDemoForm(EMPTY_DEMO_FORM);
                     setShowLogDemoModal(true);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white rounded-md text-xs font-medium"
+                  className="inline-flex items-center gap-1.5 px-3 min-h-[44px] btn-solid rounded-md text-xs font-medium"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Log Demo Lead</span>
@@ -1781,7 +1781,7 @@ export default function GlobalAdminDashboard() {
                 <button
                   type="submit"
                   disabled={savingQuota}
-                  className="flex-1 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white rounded-lg text-xs font-medium disabled:opacity-50"
+                  className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-medium disabled:opacity-50"
                 >
                   {savingQuota ? "Saving..." : "Save Quota"}
                 </button>
@@ -1862,7 +1862,7 @@ export default function GlobalAdminDashboard() {
                 <button
                   type="submit"
                   disabled={savingMeta}
-                  className="flex-1 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white rounded-lg text-xs font-medium disabled:opacity-50"
+                  className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-medium disabled:opacity-50"
                 >
                   {savingMeta ? "Saving..." : "Save Credentials"}
                 </button>
@@ -2108,7 +2108,7 @@ export default function GlobalAdminDashboard() {
                 <button
                   type="submit"
                   disabled={onboarding}
-                  className="flex-1 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white rounded-lg text-xs font-medium disabled:opacity-50"
+                  className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-medium disabled:opacity-50"
                 >
                   {onboarding ? "Provisioning..." : "Provision Institute"}
                 </button>
@@ -2234,7 +2234,7 @@ export default function GlobalAdminDashboard() {
                 <button
                   type="submit"
                   disabled={savingDemo}
-                  className="flex-1 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white rounded-lg text-xs font-medium disabled:opacity-50"
+                  className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-medium disabled:opacity-50"
                 >
                   {savingDemo ? "Saving..." : "Save Lead"}
                 </button>

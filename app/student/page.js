@@ -133,7 +133,7 @@ export default function StudentPortalPage() {
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[0, 1, 2, 3].map((idx) => (
-              <div key={idx} className="bg-sheet border border-rule rounded-md p-4 space-y-2">
+              <div key={idx} className="panel p-4 space-y-2">
                 <div className="h-3 w-20 skeleton" />
                 <div className="h-7 w-16 skeleton" />
               </div>
@@ -162,7 +162,7 @@ export default function StudentPortalPage() {
           </p>
           <button
             onClick={handleSignOut}
-            className="mt-2 inline-flex items-center justify-center px-5 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white text-xs font-semibold rounded-md"
+            className="mt-2 inline-flex items-center justify-center px-5 min-h-[44px] btn-solid text-xs font-semibold rounded-md"
           >
             Sign Out &amp; Return to Login
           </button>
@@ -309,7 +309,7 @@ export default function StudentPortalPage() {
                 aria-current={isActive ? "page" : undefined}
                 className={`flex items-center justify-center gap-2 px-3 min-h-[44px] rounded-md text-xs font-semibold ${
                   isActive
-                    ? "bg-stamp text-white"
+                    ? "bg-stamp text-white shadow-glow"
                     : "text-ink-muted hover:text-ink hover:bg-paper"
                 }`}
               >
@@ -325,7 +325,7 @@ export default function StudentPortalPage() {
           <div className="space-y-6">
             {/* 4 Tabular KPI Ledger Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-              <div className="bg-sheet border border-rule rounded-md p-4">
+              <div className="panel p-4">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
                   Attendance Rate
                 </span>
@@ -341,7 +341,7 @@ export default function StudentPortalPage() {
                 </div>
               </div>
 
-              <div className="bg-sheet border border-rule rounded-md p-4">
+              <div className="panel p-4">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
                   Fee Balance Due
                 </span>
@@ -359,7 +359,7 @@ export default function StudentPortalPage() {
                 </div>
               </div>
 
-              <div className="bg-sheet border border-rule rounded-md p-4">
+              <div className="panel p-4">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
                   Aggregate Score
                 </span>
@@ -371,7 +371,7 @@ export default function StudentPortalPage() {
                 </div>
               </div>
 
-              <div className="bg-sheet border border-rule rounded-md p-4">
+              <div className="panel p-4">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
                   Roll Number
                 </span>
@@ -649,7 +649,7 @@ export default function StudentPortalPage() {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center justify-center gap-2 px-4 min-h-[44px] rounded-md bg-stamp hover:bg-stamp-hover text-white text-xs font-semibold shrink-0"
+                className="inline-flex items-center justify-center gap-2 px-4 min-h-[44px] rounded-md btn-solid text-xs font-semibold shrink-0"
               >
                 <Printer className="w-4 h-4" />
                 <span>Print / Save PDF</span>

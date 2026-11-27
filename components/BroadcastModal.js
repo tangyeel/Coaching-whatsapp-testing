@@ -149,7 +149,7 @@ export default function BroadcastModal({
                 <select
                   value={selectedBatchId}
                   onChange={(e) => setSelectedBatchId(e.target.value)}
-                  className="w-full bg-sheet border border-rule rounded-md px-3 min-h-[44px] text-base sm:text-sm text-ink focus:outline-none focus:border-stamp"
+                  className="w-full panel px-3 min-h-[44px] text-base sm:text-sm text-ink focus:outline-none focus:border-stamp"
                 >
                   <option value="">All Batches (Entire Institute)</option>
                   {(batches || []).map((b) => (
@@ -188,7 +188,7 @@ export default function BroadcastModal({
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
                   placeholder="e.g. Saturday Mock Test Schedule"
-                  className="w-full bg-sheet border border-rule rounded-md px-3 min-h-[44px] text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
+                  className="w-full panel px-3 min-h-[44px] text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
                 />
               </div>
 
@@ -208,7 +208,7 @@ export default function BroadcastModal({
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   placeholder="Write your notice to parents clearly..."
-                  className="w-full bg-sheet border border-rule rounded-md p-3 text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp resize-none"
+                  className="w-full panel p-3 text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp resize-none"
                 />
               </div>
 

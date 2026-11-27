@@ -120,13 +120,13 @@ export default function InteractiveFeeCalculator({ onSelectRecommendedPlan }) {
             </div>
 
             <div className="grid grid-cols-2 gap-4 text-xs tnum">
-              <div className="p-3 bg-sheet border border-rule rounded-md">
+              <div className="p-3 panel">
                 <span className="text-ink-muted block">Estimated Monthly Dispatch</span>
                 <span className="font-mono font-bold text-ink text-base mt-0.5 block">
                   ~{estimatedMonthlyMsgs.toLocaleString("en-IN")} msgs
                 </span>
               </div>
-              <div className="p-3 bg-sheet border border-rule rounded-md">
+              <div className="p-3 panel">
                 <span className="text-ink-muted block">Plan Included Allowance</span>
                 <span className="font-mono font-bold text-stamp text-base mt-0.5 block">
                   {recommended.quota.toLocaleString("en-IN")} msgs/mo
@@ -146,7 +146,7 @@ export default function InteractiveFeeCalculator({ onSelectRecommendedPlan }) {
             <Link
               href={signupHref}
               onClick={() => onSelectRecommendedPlan && onSelectRecommendedPlan(recommended.label)}
-              className="btn-folio w-full min-h-[46px] px-4 rounded-md bg-stamp hover:bg-stamp-hover text-white font-semibold text-xs sm:text-sm flex items-center justify-center gap-2"
+              className="btn-folio w-full min-h-[46px] px-4 rounded-md btn-solid font-semibold text-xs sm:text-sm flex items-center justify-center gap-2"
             >
               <span>
                 {recommended.tier === "enterprise"

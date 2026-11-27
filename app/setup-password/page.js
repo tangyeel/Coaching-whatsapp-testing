@@ -127,7 +127,7 @@ export default function SetupPasswordPage() {
               </div>
               <Link
                 href="/"
-                className="btn-folio w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md bg-stamp hover:bg-stamp-hover text-white text-xs sm:text-sm font-semibold"
+                className="btn-folio w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md btn-solid text-xs sm:text-sm font-semibold"
               >
                 <span>Open Portal</span>
                 <ArrowRight className="w-4 h-4" />

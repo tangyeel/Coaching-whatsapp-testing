@@ -93,7 +93,7 @@ export default function PricingSection({ onSelectPlan, compact = false }) {
                 onClick={() => onSelectPlan && onSelectPlan(plan.label)}
                 className={`btn-folio w-full min-h-[44px] px-4 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 ${
                   isHighlighted
-                    ? "bg-stamp hover:bg-stamp-hover text-white"
+                    ? "btn-solid"
                     : "bg-paper hover:bg-well text-ink border border-rule-strong"
                 }`}
               >

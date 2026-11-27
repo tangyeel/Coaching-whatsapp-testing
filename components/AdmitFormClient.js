@@ -379,7 +379,7 @@ export default function AdmitFormClient({ slug }) {
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex items-center justify-center gap-2 px-5 min-h-[44px] rounded-md bg-stamp hover:bg-stamp-hover text-white text-sm font-semibold"
+                  className="inline-flex items-center justify-center gap-2 px-5 min-h-[44px] rounded-md btn-solid text-sm font-semibold"
                 >
                   <Printer className="w-4 h-4" />
                   <span>Print Acknowledgement</span>
@@ -431,7 +431,7 @@ export default function AdmitFormClient({ slug }) {
                       value={formData.student_name}
                       onChange={(e) => setFormData({ ...formData, student_name: e.target.value })}
                       placeholder="e.g. Ananya Roy"
-                      className="w-full min-h-[44px] px-3 py-2 bg-sheet border border-rule rounded-md text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp focus:ring-1 focus:ring-stamp/20"
+                      className="w-full min-h-[44px] px-3 py-2 panel text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp focus:ring-1 focus:ring-stamp/20"
                     />
                   </div>
 
@@ -445,7 +445,7 @@ export default function AdmitFormClient({ slug }) {
                       type="date"
                       value={formData.student_dob}
                       onChange={(e) => setFormData({ ...formData, student_dob: e.target.value })}
-                      className="w-full min-h-[44px] px-3 py-2 bg-sheet border border-rule rounded-md text-base sm:text-sm text-ink tnum focus:outline-none focus:border-stamp focus:ring-1 focus:ring-stamp/20"
+                      className="w-full min-h-[44px] px-3 py-2 panel text-base sm:text-sm text-ink tnum focus:outline-none focus:border-stamp focus:ring-1 focus:ring-stamp/20"
                     />
                   </div>
                 </div>
@@ -462,7 +462,7 @@ export default function AdmitFormClient({ slug }) {
                     value={formData.address}
                     onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                     placeholder="House number, street, locality, city"
-                    className="w-full min-h-[44px] px-3 py-2 bg-sheet border border-rule rounded-md text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp focus:ring-1 focus:ring-stamp/20"
+                    className="w-full min-h-[44px] px-3 py-2 panel text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp focus:ring-1 focus:ring-stamp/20"
                   />
                 </div>
               </fieldset>
@@ -491,7 +491,7 @@ export default function AdmitFormClient({ slug }) {
                       value={formData.parent_name}
                       onChange={(e) => setFormData({ ...formData, parent_name: e.target.value })}
                       placeholder="e.g. Subhash Roy"
-                      className="w-full min-h-[44px] px-3 py-2 bg-sheet border border-rule rounded-md text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp focus:ring-1 focus:ring-stamp/20"
+                      className="w-full min-h-[44px] px-3 py-2 panel text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp focus:ring-1 focus:ring-stamp/20"
                     />
                   </div>
 
@@ -537,7 +537,7 @@ export default function AdmitFormClient({ slug }) {
                     value={formData.parent_email}
                     onChange={(e) => setFormData({ ...formData, parent_email: e.target.value })}
                     placeholder="parent@example.com"
-                    className="w-full min-h-[44px] px-3 py-2 bg-sheet border border-rule rounded-md text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp focus:ring-1 focus:ring-stamp/20"
+                    className="w-full min-h-[44px] px-3 py-2 panel text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp focus:ring-1 focus:ring-stamp/20"
                   />
                 </div>
               </fieldset>
@@ -562,7 +562,7 @@ export default function AdmitFormClient({ slug }) {
                     name="batch_id"
                     value={formData.batch_id}
                     onChange={(e) => setFormData({ ...formData, batch_id: e.target.value })}
-                    className="w-full min-h-[44px] px-3 py-2 bg-sheet border border-rule rounded-md text-base sm:text-sm text-ink focus:outline-none focus:border-stamp focus:ring-1 focus:ring-stamp/20"
+                    className="w-full min-h-[44px] px-3 py-2 panel text-base sm:text-sm text-ink focus:outline-none focus:border-stamp focus:ring-1 focus:ring-stamp/20"
                   >
                     <option value="">General Enrollment (Counselor will assign)</option>
                     {batches.map((b) => (
@@ -585,7 +585,7 @@ export default function AdmitFormClient({ slug }) {
                     value={formData.notes}
                     onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                     placeholder="e.g. Current class/school, target exam, preferred morning or evening batch timing"
-                    className="w-full px-3 py-2.5 bg-sheet border border-rule rounded-md text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp focus:ring-1 focus:ring-stamp/20 resize-y"
+                    className="w-full px-3 py-2.5 panel text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp focus:ring-1 focus:ring-stamp/20 resize-y"
                   />
                 </div>
               </fieldset>
@@ -607,7 +607,7 @@ export default function AdmitFormClient({ slug }) {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full sm:w-auto min-h-[48px] px-6 py-2.5 rounded-md bg-stamp hover:bg-stamp-hover text-white font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50 shrink-0"
+                  className="w-full sm:w-auto min-h-[48px] px-6 py-2.5 rounded-md btn-solid font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50 shrink-0"
                 >
                   {submitting ? (
                     <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />

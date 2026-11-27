@@ -172,7 +172,7 @@ export default function ExcelStudentImportModal({
               id="excel-target-batch"
               value={targetBatchId}
               onChange={(e) => setTargetBatchId(e.target.value)}
-              className="w-full bg-sheet border border-rule rounded-md px-3 min-h-[44px] text-base sm:text-sm text-ink focus:outline-none focus:border-stamp"
+              className="w-full panel px-3 min-h-[44px] text-base sm:text-sm text-ink focus:outline-none focus:border-stamp"
             >
               <option value="">Select destination batch...</option>
               {batches.map((b) => (

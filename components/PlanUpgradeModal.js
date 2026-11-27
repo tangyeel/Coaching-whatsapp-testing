@@ -115,7 +115,7 @@ export default function PlanUpgradeModal({
       aria-label="Upgrade Institute Plan"
     >
       <div className="panel-strong w-full max-w-4xl overflow-hidden shadow-sheet-lg max-h-[90vh] flex flex-col">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-rule bg-paper shrink-0">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-rule bg-paper shrink-0">
           <div>
             <h3 className="font-serif text-lg font-medium text-ink">
               Select Plan &amp; Monthly WhatsApp Allowance

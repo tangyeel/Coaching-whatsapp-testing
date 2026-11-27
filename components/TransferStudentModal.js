@@ -113,7 +113,7 @@ export default function TransferStudentModal({
               value={targetBatchId}
               onChange={(e) => setTargetBatchId(e.target.value)}
               required
-              className="w-full bg-sheet border border-rule rounded-md px-3 min-h-[44px] text-base sm:text-sm text-ink focus:outline-none focus:border-stamp"
+              className="w-full panel px-3 min-h-[44px] text-base sm:text-sm text-ink focus:outline-none focus:border-stamp"
             >
               <option value="">Select target batch...</option>
               {availableBatches.map((b) => (
@@ -131,7 +131,7 @@ export default function TransferStudentModal({
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="e.g. Requested morning schedule change"
-              className="w-full bg-sheet border border-rule rounded-md px-3 min-h-[44px] text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
+              className="w-full panel px-3 min-h-[44px] text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
             />
           </div>
 

@@ -40,7 +40,7 @@ export default function InvoiceReceiptModal({
     >
       <div className="panel-strong w-full max-w-2xl overflow-hidden shadow-sheet-lg relative print-wrapper">
         {/* Modal Controls */}
-        <div className="flex items-center justify-between px-5 py-3 border-b border-rule bg-paper no-print">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-rule bg-paper no-print">
           <div className="flex items-center gap-2.5">
             <h2 id="receipt-modal-title" className="text-sm font-semibold text-ink">
               {isReceipt ? "Official Payment Receipt" : "Fee Invoice"}
@@ -52,7 +52,7 @@ export default function InvoiceReceiptModal({
           <div className="flex items-center gap-2">
             <button
               onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] sm:min-h-[38px] rounded-md bg-stamp hover:bg-stamp-hover text-white text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] sm:min-h-[38px] rounded-md btn-solid text-xs font-semibold"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print / Save PDF</span>

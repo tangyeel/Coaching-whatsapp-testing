@@ -143,7 +143,7 @@ export default function DemoRequestSection({ preselectedPlan = "" }) {
                 <div className="flex flex-wrap gap-3 pt-2">
                   <Link
                     href="/signup"
-                    className="btn-folio inline-flex items-center gap-2 px-5 min-h-[44px] rounded-md bg-stamp hover:bg-stamp-hover text-white text-xs sm:text-sm font-semibold"
+                    className="btn-folio inline-flex items-center gap-2 px-5 min-h-[44px] rounded-md btn-solid text-xs sm:text-sm font-semibold"
                   >
                     <span>Start 14-Day Trial Now</span>
                     <ArrowRight className="w-4 h-4" />
@@ -305,7 +305,7 @@ export default function DemoRequestSection({ preselectedPlan = "" }) {
                           setFormData((p) => ({ ...p, contact_email: e.target.value }))
                         }
                         placeholder="Work email (optional)"
-                        className="w-full bg-sheet border border-rule rounded-md px-3 min-h-[44px] text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
+                        className="w-full panel px-3 min-h-[44px] text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
                       />
                       <input
                         id="demo-notes"
@@ -316,7 +316,7 @@ export default function DemoRequestSection({ preselectedPlan = "" }) {
                           setFormData((p) => ({ ...p, notes: e.target.value }))
                         }
                         placeholder="Batch focus or timeline note"
-                        className="w-full bg-sheet border border-rule rounded-md px-3 min-h-[44px] text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
+                        className="w-full panel px-3 min-h-[44px] text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
                       />
                     </div>
                   )}

@@ -45,7 +45,7 @@ export default function StudentProfileModal({ isOpen, onClose, student }) {
       aria-label="Student Profile Dossier"
     >
       <div className="panel-strong w-full max-w-3xl overflow-hidden shadow-sheet-lg flex flex-col max-h-[90vh]">
-        <div className="flex items-center justify-between px-6 py-4 border-b border-rule bg-paper">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-rule bg-paper">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-md bg-stamp-soft border border-stamp/20 text-stamp flex items-center justify-center font-serif font-medium text-lg">
               {student.full_name?.charAt(0) || "S"}
@@ -67,7 +67,7 @@ export default function StudentProfileModal({ isOpen, onClose, student }) {
           </button>
         </div>
 
-        <div className="flex border-b border-rule px-6 gap-6 bg-paper text-xs">
+        <div className="flex border-b border-rule px-5 gap-6 bg-paper text-xs">
           {[
             { id: "overview", label: "Student Details", icon: User },
             { id: "fees", label: `Fees Ledger (${invoices.length})`, icon: Receipt },

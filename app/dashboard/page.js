@@ -1054,7 +1054,7 @@ export default function InstituteAdminDashboard() {
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 bg-well/80 p-1 rounded-lg border border-rule overflow-x-auto">
+            <div className="flex items-center gap-1.5 bg-well p-1 rounded-xl border border-rule overflow-x-auto">
               {navItems.map((tab) => {
                 const TabIcon = tab.icon;
                 const isActive = activeTab === tab.id;
@@ -1066,7 +1066,7 @@ export default function InstituteAdminDashboard() {
                     aria-current={isActive ? "page" : undefined}
                     className={`flex items-center gap-1.5 px-3 min-h-[44px] text-xs rounded-md whitespace-nowrap ${
                       isActive
-                        ? "bg-sheet text-ink font-semibold border border-rule shadow-sm"
+                        ? "bg-stamp text-white font-semibold border border-stamp shadow-glow"
                         : "text-ink-muted hover:text-ink font-medium"
                     }`}
                   >
@@ -1344,7 +1344,7 @@ export default function InstituteAdminDashboard() {
                   <button
                     type="button"
                     onClick={() => setShowNewStudentModal(true)}
-                    className="inline-flex items-center gap-2 px-4 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white text-xs font-semibold rounded-md"
+                    className="inline-flex items-center gap-2 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-md"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Enroll Student</span>
@@ -1426,7 +1426,7 @@ export default function InstituteAdminDashboard() {
                   <button
                     type="button"
                     onClick={() => setShowNewBatchModal(true)}
-                    className="inline-flex items-center gap-1.5 px-4 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white text-xs font-semibold rounded-md"
+                    className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-md"
                   >
                     <Plus className="w-4 h-4" />
                     <span>New Batch</span>
@@ -1544,7 +1544,7 @@ export default function InstituteAdminDashboard() {
                   <button
                     type="button"
                     onClick={() => setShowNewStudentModal(true)}
-                    className="inline-flex items-center gap-1.5 px-4 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white text-xs font-semibold rounded-md"
+                    className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-md"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Enroll Student</span>
@@ -1903,7 +1903,7 @@ export default function InstituteAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowNewTeacherModal(true)}
-                  className="inline-flex items-center gap-1.5 px-4 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white text-xs font-semibold rounded-md"
+                  className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-md"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Add Teacher Account</span>
@@ -2039,7 +2039,7 @@ export default function InstituteAdminDashboard() {
                   <button
                     type="button"
                     onClick={() => setShowNewInvoiceModal(true)}
-                    className="inline-flex items-center gap-1.5 px-4 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white text-xs font-semibold rounded-md"
+                    className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-md"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Issue Fee Invoice</span>
@@ -2199,7 +2199,7 @@ export default function InstituteAdminDashboard() {
                                   });
                                   setShowPaymentModal(true);
                                 }}
-                                className="px-3 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white text-xs font-semibold rounded-md"
+                                className="px-3 min-h-[44px] btn-solid text-xs font-semibold rounded-md"
                               >
                                 Collect
                               </button>
@@ -2303,7 +2303,7 @@ export default function InstituteAdminDashboard() {
                                         });
                                         setShowPaymentModal(true);
                                       }}
-                                      className="px-3 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white text-xs font-semibold rounded-md inline-flex items-center justify-center"
+                                      className="px-3 min-h-[44px] btn-solid text-xs font-semibold rounded-md inline-flex items-center justify-center"
                                     >
                                       Collect
                                     </button>
@@ -2435,7 +2435,7 @@ export default function InstituteAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowBroadcastModal(true)}
-                  className="inline-flex items-center gap-1.5 px-4 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white text-xs font-semibold rounded-md"
+                  className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-md"
                 >
                   <Send className="w-4 h-4" />
                   <span>New Announcement Broadcast</span>
@@ -3126,7 +3126,7 @@ export default function InstituteAdminDashboard() {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white rounded-md text-xs font-semibold"
+                  className="flex-1 min-h-[44px] btn-solid rounded-md text-xs font-semibold"
                 >
                   Create Batch
                 </button>
@@ -3242,7 +3242,7 @@ export default function InstituteAdminDashboard() {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white rounded-md text-xs font-semibold"
+                  className="flex-1 min-h-[44px] btn-solid rounded-md text-xs font-semibold"
                 >
                   Enroll Student
                 </button>
@@ -3422,7 +3422,7 @@ export default function InstituteAdminDashboard() {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white rounded-md text-xs font-semibold"
+                  className="flex-1 min-h-[44px] btn-solid rounded-md text-xs font-semibold"
                 >
                   Confirm Assign
                 </button>
@@ -3527,7 +3527,7 @@ export default function InstituteAdminDashboard() {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white rounded-md text-xs font-semibold"
+                  className="flex-1 min-h-[44px] btn-solid rounded-md text-xs font-semibold"
                 >
                   Generate Invoice
                 </button>
@@ -3633,7 +3633,7 @@ export default function InstituteAdminDashboard() {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white rounded-md text-xs font-semibold"
+                  className="flex-1 min-h-[44px] btn-solid rounded-md text-xs font-semibold"
                 >
                   Confirm Payment
                 </button>
