@@ -1,18 +1,43 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
-import { GraduationCap, Lock, Mail, AlertCircle, ArrowRight } from "lucide-react";
+import AuthShell from "@/components/auth/AuthShell";
+import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail } from "lucide-react";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  function validateField(name, value) {
+    if (name === "email") {
+      return EMAIL_RE.test(value.trim()) ? "" : "Enter a valid email address.";
+    }
+    if (name === "password") {
+      return value.length > 0 ? "" : "Enter your password.";
+    }
+    return "";
+  }
+
   async function handleLogin(e) {
     e.preventDefault();
+    const nextErrors = {
+      email: validateField("email", email),
+      password: validateField("password", password),
+    };
+    setFieldErrors(nextErrors);
+    if (Object.values(nextErrors).some(Boolean)) {
+      return;
+    }
+
     setLoading(true);
     setError("");
 
@@ -56,82 +81,165 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-950 px-4 relative overflow-hidden">
-      {/* Background glow effects */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-96 h-96 bg-blue-600/10 rounded-full blur-3xl pointer-events-none" />
-
-      <div className="w-full max-w-md relative z-10 fade-in">
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-blue-600 text-white shadow-lg shadow-blue-500/25 mb-4">
-            <GraduationCap className="w-8 h-8" />
-          </div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">School Portal</h1>
-          <p className="text-slate-400 text-sm mt-1">Sign in with your institute or staff credentials</p>
-        </div>
-
-        <div className="bg-slate-900/90 border border-slate-800 rounded-2xl p-6 sm:p-8 backdrop-blur-xl shadow-2xl">
-          <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">Email Address</label>
-              <div className="relative">
-                <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="email"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  placeholder="admin@coaching.com"
-                  required
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1.5">Password</label>
-              <div className="relative">
-                <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="password"
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  required
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 transition-colors"
-                />
-              </div>
-            </div>
-
-            {error && (
-              <div className="flex items-center gap-2 p-3 text-xs text-rose-400 bg-rose-500/10 border border-rose-500/20 rounded-xl">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{error}</span>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-800 text-white font-medium rounded-xl text-sm transition-all shadow-lg shadow-blue-600/20 cursor-pointer disabled:cursor-not-allowed"
-            >
-              {loading ? (
-                <>
-                  <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                  <span>Verifying account...</span>
-                </>
-              ) : (
-                <>
-                  <span>Sign In</span>
-                  <ArrowRight className="w-4 h-4" />
-                </>
-              )}
-            </button>
-          </form>
-        </div>
-
-        <p className="text-center text-xs text-slate-500 mt-6">
-          Multi-Tenant Academic Portal &bull; Standardized WhatsApp Cloud API
+    <AuthShell backHref="/" backLabel="Back to CoachingPulse">
+      <div className="mb-7">
+        <span className="auth-eyebrow block font-mono text-stamp">Staff &amp; faculty access</span>
+        <h1 className="mt-2 font-serif text-[30px] font-medium leading-[1.15] tracking-[-0.02em] text-ink sm:text-[34px]">
+          Sign in to your workspace
+        </h1>
+        <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
+          Institute owners, teachers and staff sign in here. We route you to the right portal
+          automatically.
         </p>
       </div>
-    </div>
+
+      <div className="sheet-card p-5 sm:p-7">
+        <form onSubmit={handleLogin} noValidate className="space-y-4">
+          {/* Email */}
+          <div className="space-y-1.5">
+            <label htmlFor="login-email" className="block text-xs font-semibold text-ink">
+              Email address
+            </label>
+            <div className="relative">
+              <Mail
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-subtle"
+                aria-hidden="true"
+              />
+              <input
+                id="login-email"
+                name="email"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (fieldErrors.email) {
+                    setFieldErrors((prev) => ({ ...prev, email: "" }));
+                  }
+                }}
+                onBlur={() =>
+                  setFieldErrors((prev) => ({ ...prev, email: validateField("email", email) }))
+                }
+                placeholder="director@institute.in"
+                required
+                aria-invalid={Boolean(fieldErrors.email)}
+                aria-describedby={fieldErrors.email ? "login-email-error" : undefined}
+                className="field-folio pl-10 pr-3"
+              />
+            </div>
+            {fieldErrors.email && (
+              <p id="login-email-error" className="text-xs font-medium text-terracotta" role="alert">
+                {fieldErrors.email}
+              </p>
+            )}
+          </div>
+
+          {/* Password */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="login-password" className="block text-xs font-semibold text-ink">
+                Password
+              </label>
+              <Link
+                href="/forgot-password"
+                className="text-xs font-medium text-stamp underline-offset-4 hover:text-stamp-hover hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
+            <div className="relative flex items-center">
+              <Lock
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-subtle"
+                aria-hidden="true"
+              />
+              <input
+                id="login-password"
+                name="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => {
+                  setPassword(e.target.value);
+                  if (fieldErrors.password) {
+                    setFieldErrors((prev) => ({ ...prev, password: "" }));
+                  }
+                }}
+                onBlur={() =>
+                  setFieldErrors((prev) => ({
+                    ...prev,
+                    password: validateField("password", password),
+                  }))
+                }
+                placeholder="Enter your password"
+                required
+                aria-invalid={Boolean(fieldErrors.password)}
+                aria-describedby={fieldErrors.password ? "login-password-error" : undefined}
+                className="field-folio pl-10 pr-12"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="absolute right-1 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-ink-muted hover:text-ink"
+              >
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <Eye className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+            {fieldErrors.password && (
+              <p
+                id="login-password-error"
+                className="text-xs font-medium text-terracotta"
+                role="alert"
+              >
+                {fieldErrors.password}
+              </p>
+            )}
+          </div>
+
+          {error && (
+            <div
+              className="flex items-start gap-2 rounded-lg border border-terracotta/25 bg-terracotta-soft p-3 text-xs leading-relaxed text-terracotta"
+              role="alert"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <button type="submit" disabled={loading} className="btn-folio-primary mt-1">
+            {loading ? (
+              <>
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                <span>Verifying account</span>
+              </>
+            ) : (
+              <>
+                <span>Sign In</span>
+                <ArrowRight className="btn-arrow h-4 w-4" aria-hidden="true" />
+              </>
+            )}
+          </button>
+        </form>
+      </div>
+
+      <div className="mt-5 rounded-lg border border-rule bg-well/60 px-4 py-3.5 text-center text-xs text-ink-muted">
+        New coaching centre?{" "}
+        <Link
+          href="/signup"
+          className="font-semibold text-stamp underline underline-offset-4 hover:text-stamp-hover"
+        >
+          Start your 14-day trial
+        </Link>
+      </div>
+
+      <p className="mt-4 text-center text-[11px] leading-relaxed text-ink-subtle">
+        Need help signing in? Contact your institute administrator.
+      </p>
+    </AuthShell>
   );
 }

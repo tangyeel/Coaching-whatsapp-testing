@@ -1,10 +1,15 @@
 "use client";
 import { useState } from "react";
-import { Sparkles, X, CheckCircle2, AlertCircle, Zap, ShieldCheck } from "lucide-react";
+import { X, CheckCircle2, AlertCircle, Zap, ShieldCheck } from "lucide-react";
 import { PLAN_LIST } from "@/lib/plans";
 import { toast } from "@/components/Toast";
 
-export default function PlanUpgradeModal({ isOpen, onClose, currentTier, onUpgradeSuccess }) {
+export default function PlanUpgradeModal({
+  isOpen,
+  onClose,
+  currentTier,
+  onUpgradeSuccess,
+}) {
   const [selectedTier, setSelectedTier] = useState("growth");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
@@ -16,7 +21,6 @@ export default function PlanUpgradeModal({ isOpen, onClose, currentTier, onUpgra
     setErrorMsg("");
 
     try {
-      // 1. Create order
       const res = await fetch("/api/payments/create-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -28,9 +32,7 @@ export default function PlanUpgradeModal({ isOpen, onClose, currentTier, onUpgra
         throw new Error(orderData.error || "Failed to initialize order");
       }
 
-      // If mock mode (development or demo)
       if (orderData.mock || !window.Razorpay) {
-        // Attempt to load Razorpay script if not already on window
         if (!window.Razorpay) {
           const script = document.createElement("script");
           script.src = "https://checkout.razorpay.com/v1/checkout.js";
@@ -38,7 +40,6 @@ export default function PlanUpgradeModal({ isOpen, onClose, currentTier, onUpgra
           document.body.appendChild(script);
         }
 
-        // Complete via verification API
         const verifyRes = await fetch("/api/payments/verify", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -61,12 +62,11 @@ export default function PlanUpgradeModal({ isOpen, onClose, currentTier, onUpgra
         return;
       }
 
-      // Live Razorpay Checkout
       const options = {
         key: orderData.key_id,
         amount: orderData.amount,
         currency: orderData.currency,
-        name: "CoachingPulse Platform",
+        name: "CoachingPulse",
         description: `Upgrade to ${orderData.plan_name}`,
         order_id: orderData.order_id,
         handler: async function (response) {
@@ -94,7 +94,7 @@ export default function PlanUpgradeModal({ isOpen, onClose, currentTier, onUpgra
           }
         },
         theme: {
-          color: "#2563eb",
+          color: "#1F4E3D",
         },
       };
 
@@ -108,109 +108,116 @@ export default function PlanUpgradeModal({ isOpen, onClose, currentTier, onUpgra
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 fade-in">
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl w-full max-w-4xl p-6 sm:p-8 space-y-6 relative overflow-hidden shadow-2xl max-h-[90vh] overflow-y-auto">
-        <div className="flex items-center justify-between pb-4 border-b border-slate-800">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center text-white shadow-lg shadow-blue-500/20">
-              <Sparkles className="w-5 h-5 text-amber-300" />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-white">Upgrade Institute Plan & Message Quota</h3>
-              <p className="text-xs text-slate-400">Expand your monthly WhatsApp allowances and unlock pro features</p>
-            </div>
+    <div
+      className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 modal-fade"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Upgrade Institute Plan"
+    >
+      <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-4xl overflow-hidden shadow-2xl max-h-[90vh] flex flex-col">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-rule bg-paper shrink-0">
+          <div>
+            <h3 className="font-serif text-lg font-medium text-ink">
+              Select Plan &amp; Monthly WhatsApp Allowance
+            </h3>
+            <p className="text-xs text-ink-muted">
+              Applicable taxes (18% GST) apply per plan. Instant Razorpay plan activation.
+            </p>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+            aria-label="Close upgrade modal"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-well"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Plan Cards */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {PLAN_LIST.map((plan) => {
-            const isCurrent = currentTier === plan.tier;
-            const isSelected = selectedTier === plan.tier;
+        <div className="p-6 space-y-6 overflow-y-auto flex-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {PLAN_LIST.map((plan) => {
+              const isCurrent = currentTier === plan.tier;
+              const isSelected = selectedTier === plan.tier;
 
-            return (
-              <div
-                key={plan.tier}
-                onClick={() => !isCurrent && setSelectedTier(plan.tier)}
-                className={`p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between ${
-                  isSelected
-                    ? "bg-blue-600/10 border-blue-500 shadow-md shadow-blue-900/30"
-                    : isCurrent
-                    ? "bg-slate-950/60 border-slate-800 opacity-60 cursor-not-allowed"
-                    : "bg-slate-950/40 border-slate-800/80 hover:border-slate-700"
-                }`}
-              >
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="font-bold text-sm text-white">{plan.label}</span>
-                    {isCurrent && (
-                      <span className="text-[9px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 uppercase font-semibold">
-                        Current
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-xl font-extrabold text-white font-mono">
-                    ₹{plan.price_inr.toLocaleString("en-IN")}
-                    <span className="text-xs text-slate-400 font-sans font-normal">/mo</span>
-                  </div>
-                  <div className="text-xs text-blue-400 font-medium mt-1">
-                    {plan.quota.toLocaleString("en-IN")} msgs / month
+              return (
+                <button
+                  type="button"
+                  key={plan.tier}
+                  disabled={isCurrent}
+                  onClick={() => !isCurrent && setSelectedTier(plan.tier)}
+                  className={`p-4 rounded-md border text-left flex flex-col justify-between ${
+                    isSelected
+                      ? "bg-stamp-soft/60 border-stamp ring-1 ring-stamp"
+                      : isCurrent
+                      ? "bg-well border-rule opacity-60 cursor-not-allowed"
+                      : "bg-paper border-rule hover:border-rule-strong"
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="font-semibold text-sm text-ink">{plan.label}</span>
+                      {isCurrent && (
+                        <span className="text-[10px] px-2 py-0.5 rounded bg-sheet border border-rule text-ink-muted font-mono uppercase">
+                          Current
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-xl font-bold text-ink tnum">
+                      ₹{plan.price_inr.toLocaleString("en-IN")}
+                      <span className="text-xs text-ink-muted font-normal">/mo</span>
+                    </div>
+                    <div className="text-xs text-stamp font-medium mt-1 tnum">
+                      {plan.quota.toLocaleString("en-IN")} WhatsApp msgs / mo
+                    </div>
+
+                    <ul className="mt-4 space-y-1.5 text-[11px] text-ink-muted">
+                      {plan.features.slice(0, 4).map((f, i) => (
+                        <li key={i} className="flex items-start gap-1.5">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-stamp shrink-0 mt-0.5" />
+                          <span>{f}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
 
-                  <ul className="mt-4 space-y-1.5 text-[11px] text-slate-300">
-                    {plan.features.slice(0, 4).map((f, i) => (
-                      <li key={i} className="flex items-start gap-1.5">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-                        <span>{f}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                  <div className="pt-3 mt-4 border-t border-rule">
+                    <span
+                      className={`block w-full py-1.5 rounded text-center text-xs font-semibold ${
+                        isSelected
+                          ? "bg-stamp text-white"
+                          : isCurrent
+                          ? "text-ink-subtle"
+                          : "bg-sheet border border-rule text-ink"
+                      }`}
+                    >
+                      {isCurrent ? "Active Plan" : isSelected ? "Selected" : "Choose Tier"}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
 
-                <div className="pt-4 mt-4 border-t border-slate-800/60">
-                  <span
-                    className={`block w-full py-1.5 rounded-lg text-center text-xs font-semibold ${
-                      isSelected
-                        ? "bg-blue-600 text-white"
-                        : isCurrent
-                        ? "text-slate-500"
-                        : "bg-slate-800 text-slate-300"
-                    }`}
-                  >
-                    {isCurrent ? "Active Plan" : isSelected ? "Selected" : "Select"}
-                  </span>
-                </div>
-              </div>
-            );
-          })}
+          {errorMsg && (
+            <div className="flex items-center gap-2 p-3 bg-terracotta-soft border border-terracotta/25 rounded-md text-terracotta text-xs">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
         </div>
 
-        {errorMsg && (
-          <div className="flex items-center gap-2 p-3 bg-rose-500/10 border border-rose-500/20 rounded-xl text-rose-400 text-xs">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{errorMsg}</span>
-          </div>
-        )}
-
-        {/* Footer Actions */}
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 pt-4 border-t border-slate-800">
-          <div className="flex items-center gap-2 text-xs text-slate-400">
-            <ShieldCheck className="w-4 h-4 text-emerald-400" />
-            <span>Secured via Razorpay &bull; Instant quota activation &bull; Cancel anytime</span>
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-6 py-4 border-t border-rule bg-paper shrink-0">
+          <div className="flex items-center gap-2 text-xs text-ink-muted">
+            <ShieldCheck className="w-4 h-4 text-stamp shrink-0" />
+            <span>UPI, NetBanking &amp; Cards via Razorpay · Cancel anytime</span>
           </div>
 
-          <div className="flex items-center gap-3 w-full sm:w-auto">
+          <div className="flex items-center gap-2.5 w-full sm:w-auto">
             <button
               type="button"
               onClick={onClose}
               disabled={loading}
-              className="px-4 py-2.5 text-xs text-slate-400 hover:text-white transition-colors"
+              className="px-4 min-h-[44px] text-xs font-semibold text-ink-muted hover:text-ink rounded-md border border-rule bg-sheet"
             >
               Cancel
             </button>
@@ -218,19 +225,10 @@ export default function PlanUpgradeModal({ isOpen, onClose, currentTier, onUpgra
               type="button"
               onClick={handleProceedPayment}
               disabled={loading || selectedTier === currentTier}
-              className="flex-1 sm:flex-none px-6 py-2.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 disabled:bg-slate-800 text-white font-semibold text-xs rounded-xl shadow-lg shadow-blue-600/25 flex items-center justify-center gap-2 transition-all disabled:opacity-50"
+              className="flex-1 sm:flex-none px-6 min-h-[44px] bg-stamp hover:bg-stamp-hover disabled:opacity-50 text-white font-semibold text-xs rounded-md flex items-center justify-center gap-2"
             >
-              {loading ? (
-                <>
-                  <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  <span>Preparing Checkout...</span>
-                </>
-              ) : (
-                <>
-                  <Zap className="w-3.5 h-3.5" />
-                  <span>Activate Selected Plan</span>
-                </>
-              )}
+              <Zap className="w-3.5 h-3.5" />
+              <span>{loading ? "Preparing Checkout..." : "Activate Selected Plan"}</span>
             </button>
           </div>
         </div>

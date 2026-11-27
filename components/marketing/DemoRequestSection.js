@@ -1,8 +1,12 @@
 "use client";
-import { useState } from "react";
-import { Sparkles, CheckCircle2, AlertCircle, Phone, Building2, User, Mail, Send } from "lucide-react";
+import { useState, useEffect } from "react";
+import Link from "next/link";
+import { CheckCircle2, AlertCircle, Send, ChevronDown, ArrowRight } from "lucide-react";
+import PhoneInputIN, { isValidIndianMobile } from "@/components/ui/PhoneInputIN";
 
-export default function DemoRequestSection({ preselectedPlan }) {
+const STUDENT_BANDS = ["Under 50", "50-200", "200-500", "500+"];
+
+export default function DemoRequestSection({ preselectedPlan = "" }) {
   const [formData, setFormData] = useState({
     institute_name: "",
     contact_name: "",
@@ -12,223 +16,332 @@ export default function DemoRequestSection({ preselectedPlan }) {
     notes: preselectedPlan ? `Interested in ${preselectedPlan} plan` : "",
   });
 
+  const [showOptional, setShowOptional] = useState(Boolean(preselectedPlan));
+  const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const [errorMsg, setErrorMsg] = useState("");
+  const [submitError, setSubmitError] = useState("");
+
+  useEffect(() => {
+    let urlPlan = "";
+    try {
+      const searchParams = new URLSearchParams(window.location.search);
+      urlPlan = searchParams.get("plan") || "";
+      if (!urlPlan && window.location.hash.includes("?plan=")) {
+        urlPlan = new URLSearchParams(window.location.hash.split("?")[1]).get("plan") || "";
+      }
+    } catch {}
+    const planLabel = preselectedPlan || urlPlan;
+    if (planLabel) {
+      setShowOptional(true);
+      setFormData((prev) => ({
+        ...prev,
+        notes: `Interested in ${planLabel} plan`,
+      }));
+    }
+  }, [preselectedPlan]);
+
+  function validateField(name, val) {
+    if (name === "institute_name") {
+      return val.trim().length >= 2 ? "" : "Enter your institute or tuition name.";
+    }
+    if (name === "contact_name") {
+      return val.trim().length >= 2 ? "" : "Enter your full name.";
+    }
+    if (name === "contact_phone") {
+      return isValidIndianMobile(val)
+        ? ""
+        : "Enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.";
+    }
+    return "";
+  }
 
   async function handleSubmit(e) {
     e.preventDefault();
+    const nextErrors = {
+      institute_name: validateField("institute_name", formData.institute_name),
+      contact_name: validateField("contact_name", formData.contact_name),
+      contact_phone: validateField("contact_phone", formData.contact_phone),
+    };
+    setErrors(nextErrors);
+
+    if (Object.values(nextErrors).some(Boolean)) {
+      return;
+    }
+
     setLoading(true);
-    setErrorMsg("");
+    setSubmitError("");
 
     try {
+      const payload = {
+        ...formData,
+        contact_phone: `+91${formData.contact_phone}`,
+      };
       const res = await fetch("/api/demo-requests", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify(payload),
       });
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data?.error || "Failed to submit demo request.");
+        throw new Error(data?.error || "Failed to submit walkthrough request.");
       }
 
       setSubmitted(true);
     } catch (err) {
-      setErrorMsg(err.message || "An unexpected error occurred. Please try again.");
+      setSubmitError(err.message || "Unable to submit request right now. Please try again.");
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <section id="demo" className="py-20 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto">
-      <div className="bg-gradient-to-br from-slate-900 via-slate-900/90 to-blue-950/40 border border-slate-800 rounded-3xl p-8 sm:p-12 shadow-2xl relative overflow-hidden">
-        {/* Glow backdrop */}
-        <div className="absolute top-0 right-0 w-96 h-96 bg-blue-500/10 rounded-full blur-3xl pointer-events-none" />
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-          {/* Left Column: Pitch */}
-          <div className="lg:col-span-5 space-y-6">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/20 text-blue-400 text-xs font-semibold uppercase tracking-wider">
-              <Sparkles className="w-3.5 h-3.5 text-blue-400" />
-              Get Onboarded In 24 Hours
-            </div>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight leading-tight">
-              Ready to automate your coaching communications?
+    <section
+      id="demo"
+      className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-rule"
+    >
+      <div className="bg-sheet border border-rule-strong rounded-lg p-6 sm:p-10 shadow-sm">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+          <div className="lg:col-span-5 space-y-5">
+            <span className="text-xs font-mono font-semibold uppercase tracking-wider text-stamp block">
+              Guided 15-Minute Walkthrough
+            </span>
+            <h2 className="font-serif text-3xl sm:text-4xl font-medium text-ink tracking-tight leading-tight">
+              Walk through your batch structure before switching
             </h2>
-            <p className="text-slate-400 text-sm sm:text-base leading-relaxed">
-              Book a 15-minute live walkthrough or start testing with your own phone number. Our team configures your WhatsApp Meta templates and gets you live without technical friction.
+            <p className="text-sm text-ink-muted leading-relaxed">
+              Share your institute name and WhatsApp mobile number. We will confirm your Meta Business number readiness, preview Excel student import, and walk through fee autopilot rules.
             </p>
 
-            <div className="space-y-3 pt-2">
-              <div className="flex items-center gap-3 text-sm text-slate-300">
-                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-                <span>Zero setup fee for pilot partner institutes</span>
-              </div>
-              <div className="flex items-center gap-3 text-sm text-slate-300">
-                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-                <span>End-to-end Meta WhatsApp Business API registration support</span>
-              </div>
-              <div className="flex items-center gap-3 text-sm text-slate-300">
-                <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
-                <span>Bulk student roster Excel import in 2 clicks</span>
-              </div>
-            </div>
+            <ul className="space-y-3 pt-2 text-sm text-ink">
+              <li className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-stamp shrink-0 mt-1" />
+                <span>Live demonstration of Teacher Roll-Call &amp; Parent Auto-Desk</span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-stamp shrink-0 mt-1" />
+                <span>Meta WhatsApp Cloud API phone number &amp; OTP guidance</span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-stamp shrink-0 mt-1" />
+                <span>Review custom fee receipt &amp; report card letterhead</span>
+              </li>
+            </ul>
           </div>
 
-          {/* Right Column: Form */}
-          <div className="lg:col-span-7 bg-slate-950/70 border border-slate-800 rounded-2xl p-6 sm:p-8">
+          <div className="lg:col-span-7 bg-paper border border-rule rounded-lg p-5 sm:p-7">
             {submitted ? (
-              <div className="text-center py-8 space-y-4">
-                <div className="w-14 h-14 bg-emerald-500/10 text-emerald-400 rounded-full flex items-center justify-center mx-auto border border-emerald-500/20">
-                  <CheckCircle2 className="w-8 h-8" />
+              <div className="py-6 space-y-4">
+                <div className="w-11 h-11 rounded-md bg-stamp-soft text-stamp flex items-center justify-center border border-stamp/20">
+                  <CheckCircle2 className="w-6 h-6" />
                 </div>
-                <h3 className="text-xl font-bold text-white">Demo Request Received!</h3>
-                <p className="text-slate-400 text-sm max-w-md mx-auto leading-relaxed">
-                  Thank you, <strong>{formData.contact_name}</strong>! Our platform onboarding specialist will reach out on{" "}
-                  <strong>{formData.contact_phone}</strong> to guide you through your setup.
+                <h3 className="font-serif text-2xl font-medium text-ink">
+                  Walkthrough request recorded for {formData.institute_name}
+                </h3>
+                <p className="text-sm text-ink-muted leading-relaxed tnum">
+                  We have logged your mobile number <strong>+91 {formData.contact_phone}</strong>{" "}
+                  ({formData.student_count_estimate} students). Want to explore the workspace right now?
                 </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSubmitted(false);
-                    setFormData({
-                      institute_name: "",
-                      contact_name: "",
-                      contact_phone: "",
-                      contact_email: "",
-                      student_count_estimate: "50-200",
-                      notes: "",
-                    });
-                  }}
-                  className="mt-4 px-4 py-2 text-xs text-slate-400 hover:text-white underline"
-                >
-                  Submit another inquiry
-                </button>
+                <div className="flex flex-wrap gap-3 pt-2">
+                  <Link
+                    href="/signup"
+                    className="btn-folio inline-flex items-center gap-2 px-5 min-h-[44px] rounded-md bg-stamp hover:bg-stamp-hover text-white text-xs sm:text-sm font-semibold"
+                  >
+                    <span>Start 14-Day Trial Now</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setSubmitted(false)}
+                    className="px-4 min-h-[44px] rounded-md border border-rule bg-sheet text-xs font-semibold text-ink hover:bg-well"
+                  >
+                    Submit Another Request
+                  </button>
+                </div>
               </div>
             ) : (
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} noValidate className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-                      Institute Name *
+                  <div className="space-y-1.5">
+                    <label htmlFor="demo-institute" className="block text-xs font-semibold text-ink">
+                      Institute / Coaching Name *
                     </label>
-                    <div className="relative">
-                      <Building2 className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
-                      <input
-                        type="text"
-                        required
-                        value={formData.institute_name}
-                        onChange={(e) => setFormData({ ...formData, institute_name: e.target.value })}
-                        placeholder="e.g. Apex Physics Classes"
-                        className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500 transition-colors"
-                      />
-                    </div>
+                    <input
+                      id="demo-institute"
+                      type="text"
+                      autoComplete="organization"
+                      required
+                      value={formData.institute_name}
+                      onChange={(e) =>
+                        setFormData((p) => ({ ...p, institute_name: e.target.value }))
+                      }
+                      onBlur={() =>
+                        setErrors((e) => ({
+                          ...e,
+                          institute_name: validateField("institute_name", formData.institute_name),
+                        }))
+                      }
+                      placeholder="e.g. Sankalp Science Academy"
+                      className={`w-full bg-sheet border rounded-md px-3 min-h-[44px] text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none ${
+                        errors.institute_name
+                          ? "border-terracotta"
+                          : "border-rule focus:border-stamp"
+                      }`}
+                    />
+                    {errors.institute_name && (
+                      <p className="text-xs text-terracotta" role="alert">
+                        {errors.institute_name}
+                      </p>
+                    )}
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
+                  <div className="space-y-1.5">
+                    <label htmlFor="demo-contact-name" className="block text-xs font-semibold text-ink">
                       Your Full Name *
                     </label>
-                    <div className="relative">
-                      <User className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
-                      <input
-                        type="text"
-                        required
-                        value={formData.contact_name}
-                        onChange={(e) => setFormData({ ...formData, contact_name: e.target.value })}
-                        placeholder="e.g. Rajesh Sharma"
-                        className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500 transition-colors"
-                      />
-                    </div>
+                    <input
+                      id="demo-contact-name"
+                      type="text"
+                      autoComplete="name"
+                      required
+                      value={formData.contact_name}
+                      onChange={(e) =>
+                        setFormData((p) => ({ ...p, contact_name: e.target.value }))
+                      }
+                      onBlur={() =>
+                        setErrors((e) => ({
+                          ...e,
+                          contact_name: validateField("contact_name", formData.contact_name),
+                        }))
+                      }
+                      placeholder="e.g. Rajesh Sharma"
+                      className={`w-full bg-sheet border rounded-md px-3 min-h-[44px] text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none ${
+                        errors.contact_name
+                          ? "border-terracotta"
+                          : "border-rule focus:border-stamp"
+                      }`}
+                    />
+                    {errors.contact_name && (
+                      <p className="text-xs text-terracotta" role="alert">
+                        {errors.contact_name}
+                      </p>
+                    )}
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-                      WhatsApp Mobile Number *
-                    </label>
-                    <div className="relative">
-                      <Phone className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
-                      <input
-                        type="tel"
-                        required
-                        value={formData.contact_phone}
-                        onChange={(e) => setFormData({ ...formData, contact_phone: e.target.value })}
-                        placeholder="+91 98765 43210"
-                        className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500 transition-colors"
-                      />
-                    </div>
-                  </div>
+                <PhoneInputIN
+                  id="demo-phone"
+                  name="contact_phone"
+                  required
+                  value={formData.contact_phone}
+                  onChange={(digits) =>
+                    setFormData((p) => ({ ...p, contact_phone: digits }))
+                  }
+                  onBlurValidate={(digits) =>
+                    setErrors((e) => ({
+                      ...e,
+                      contact_phone: validateField("contact_phone", digits),
+                    }))
+                  }
+                  error={errors.contact_phone}
+                  helperText="Used only to share your walkthrough link and a sample WhatsApp alert. No spam calls."
+                />
 
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-                      Email Address (Optional)
-                    </label>
-                    <div className="relative">
-                      <Mail className="w-4 h-4 text-slate-500 absolute left-3 top-3" />
-                      <input
-                        type="email"
-                        value={formData.contact_email}
-                        onChange={(e) => setFormData({ ...formData, contact_email: e.target.value })}
-                        placeholder="admin@apexclasses.com"
-                        className="w-full bg-slate-900 border border-slate-800 rounded-xl pl-9 pr-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500 transition-colors"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-                    Estimated Student Strength
-                  </label>
-                  <select
-                    value={formData.student_count_estimate}
-                    onChange={(e) => setFormData({ ...formData, student_count_estimate: e.target.value })}
-                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500 transition-colors"
+                <div className="space-y-1.5">
+                  <span id="demo-student-band-label" className="block text-xs font-semibold text-ink">
+                    Approximate Active Students
+                  </span>
+                  <div
+                    role="group"
+                    aria-labelledby="demo-student-band-label"
+                    className="grid grid-cols-2 sm:grid-cols-4 gap-2"
                   >
-                    <option value="Under 50">Under 50 students (Starter)</option>
-                    <option value="50-200">50 – 200 students (Growth)</option>
-                    <option value="200-500">200 – 500 students (Pro)</option>
-                    <option value="500+">500+ students (Enterprise / Multi-Branch)</option>
-                  </select>
+                    {STUDENT_BANDS.map((band) => {
+                      const active = formData.student_count_estimate === band;
+                      return (
+                        <button
+                          key={band}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() =>
+                            setFormData((p) => ({ ...p, student_count_estimate: band }))
+                          }
+                          className={`min-h-[44px] px-2 rounded-md border text-xs font-semibold tnum ${
+                            active
+                              ? "bg-stamp text-white border-stamp"
+                              : "bg-sheet text-ink border-rule hover:bg-well"
+                          }`}
+                        >
+                          {band}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-1.5">
-                    Specific requirements or questions
-                  </label>
-                  <textarea
-                    rows={2}
-                    value={formData.notes}
-                    onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                    placeholder="e.g. Need auto-fee reminders and biometric integration questions"
-                    className="w-full bg-slate-900 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500 transition-colors resize-none"
-                  />
+                  <button
+                    type="button"
+                    aria-expanded={showOptional}
+                    onClick={() => setShowOptional((v) => !v)}
+                    className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[32px] text-xs font-medium text-ink-muted hover:text-ink"
+                  >
+                    <ChevronDown
+                      className={`w-3.5 h-3.5 transition-transform ${
+                        showOptional ? "rotate-180" : ""
+                      }`}
+                    />
+                    <span>Add work email or specific question (optional)</span>
+                  </button>
+
+                  {showOptional && (
+                    <div className="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-rule animate-fade-in">
+                      <input
+                        id="demo-contact-email"
+                        type="email"
+                        inputMode="email"
+                        autoComplete="email"
+                        aria-label="Work email (optional)"
+                        value={formData.contact_email}
+                        onChange={(e) =>
+                          setFormData((p) => ({ ...p, contact_email: e.target.value }))
+                        }
+                        placeholder="Work email (optional)"
+                        className="w-full bg-sheet border border-rule rounded-md px-3 min-h-[44px] text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
+                      />
+                      <input
+                        id="demo-notes"
+                        type="text"
+                        aria-label="Batch focus or timeline note (optional)"
+                        value={formData.notes}
+                        onChange={(e) =>
+                          setFormData((p) => ({ ...p, notes: e.target.value }))
+                        }
+                        placeholder="Batch focus or timeline note"
+                        className="w-full bg-sheet border border-rule rounded-md px-3 min-h-[44px] text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
+                      />
+                    </div>
+                  )}
                 </div>
 
-                {errorMsg && (
-                  <div className="flex items-center gap-2 p-3 bg-red-500/10 border border-red-500/20 rounded-xl text-red-400 text-xs">
+                {submitError && (
+                  <div
+                    className="p-3 bg-terracotta-soft border border-terracotta/25 rounded-md text-xs text-terracotta flex items-center gap-2"
+                    role="alert"
+                  >
                     <AlertCircle className="w-4 h-4 shrink-0" />
-                    <span>{errorMsg}</span>
+                    <span>{submitError}</span>
                   </div>
                 )}
 
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold text-sm shadow-lg shadow-blue-600/30 flex items-center justify-center gap-2 transition-all disabled:opacity-50"
+                  className="btn-folio w-full min-h-[48px] bg-stamp hover:bg-stamp-hover disabled:opacity-50 text-white font-semibold text-sm rounded-md flex items-center justify-center gap-2"
                 >
-                  {loading ? (
-                    <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  ) : (
-                    <>
-                      <span>Submit Request & Talk to Specialist</span>
-                      <Send className="w-4 h-4" />
-                    </>
-                  )}
+                  <Send className="w-4 h-4" />
+                  <span>{loading ? "Submitting Request..." : "Book 15-Min Walkthrough"}</span>
                 </button>
               </form>
             )}

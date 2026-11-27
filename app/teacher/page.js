@@ -1,15 +1,26 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import * as XLSX from "xlsx";
 import { createClient } from "@/lib/supabase/client";
 import Navbar from "@/components/Navbar";
 import ReportCardModal from "@/components/ReportCardModal";
 import { toast } from "@/components/Toast";
 import {
-  Calendar, Check, X, Send, Award, FileText,
-  Users, AlertCircle, Sparkles, CheckCircle2, Plus, UploadCloud,
-  Download, TrendingUp, BarChart2
+  Calendar,
+  CalendarOff,
+  Check,
+  X,
+  Send,
+  Award,
+  FileText,
+  Users,
+  AlertCircle,
+  CheckCircle2,
+  Plus,
+  UploadCloud,
+  Download,
+  Search,
+  Filter,
 } from "lucide-react";
 
 export default function TeacherPortal() {
@@ -35,6 +46,10 @@ export default function TeacherPortal() {
   const [sendingAlerts, setSendingAlerts] = useState(false);
   const [attMessage, setAttMessage] = useState("");
 
+  // Roll-call & Roster filters
+  const [searchQuery, setSearchQuery] = useState("");
+  const [absentOnly, setAbsentOnly] = useState(false);
+
   // Marks State
   const [assessments, setAssessments] = useState([]);
   const [selectedAssessmentId, setSelectedAssessmentId] = useState("");
@@ -51,21 +66,45 @@ export default function TeacherPortal() {
     date: new Date().toISOString().split("T")[0],
   });
 
+  // Tab refs for Left/Right arrow-key navigation
+  const tabRefs = useRef({});
+
   // Report Card Modal State
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [selectedStudentForReport, setSelectedStudentForReport] = useState(null);
   const [studentReportData, setStudentReportData] = useState({ stats: null, results: [] });
 
+  // Close open modals on Escape
+  useEffect(() => {
+    if (!showNewAssessment && !reportModalOpen) return;
+    function handleKeyDown(e) {
+      if (e.key === "Escape") {
+        if (showNewAssessment) setShowNewAssessment(false);
+        if (reportModalOpen) setReportModalOpen(false);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showNewAssessment, reportModalOpen]);
+
   useEffect(() => {
     async function init() {
       const supabase = createClient();
-      const { data: { session } } = await supabase.auth.getSession();
-      if (!session) { router.replace("/login"); return; }
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) {
+        router.replace("/login");
+        return;
+      }
 
       const res = await fetch("/api/auth/profile", {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
-      if (!res.ok) { router.replace("/login"); return; }
+      if (!res.ok) {
+        router.replace("/login");
+        return;
+      }
 
       const data = await res.json();
       setProfile(data.profile);
@@ -90,9 +129,14 @@ export default function TeacherPortal() {
     }
   }
 
-  // When selected batch changes, fetch its students and assessments
+  // When selected batch changes, fetch its students, assessments, and date attendance
   useEffect(() => {
     if (!selectedBatchId) return;
+    setAttendance({});
+    setAttMessage("");
+    setMarksMessage("");
+    setSearchQuery("");
+    setAbsentOnly(false);
     fetchStudents(selectedBatchId);
     fetchAssessments(selectedBatchId);
     fetchAttendanceForDate(selectedBatchId, attDate);
@@ -101,6 +145,7 @@ export default function TeacherPortal() {
   // When date changes, refresh attendance session for that date
   useEffect(() => {
     if (selectedBatchId && attDate) {
+      setAttMessage("");
       fetchAttendanceForDate(selectedBatchId, attDate);
     }
   }, [attDate]);
@@ -111,10 +156,14 @@ export default function TeacherPortal() {
       const json = await res.json();
       if (json.data) {
         setStudents(json.data);
-        // Default attendance state to all present if empty
-        const initial = {};
-        json.data.forEach(s => { initial[s.id] = "present"; });
-        setAttendance(initial);
+        // Default attendance state to all present while preserving any already-loaded session records
+        setAttendance((prev) => {
+          const initial = {};
+          json.data.forEach((s) => {
+            initial[s.id] = prev[s.id] || "present";
+          });
+          return initial;
+        });
       }
     } catch (err) {
       console.error("Students error:", err);
@@ -130,12 +179,27 @@ export default function TeacherPortal() {
         setHolidayTitle(json.data.holiday_title || "");
         if (json.data.records) {
           const map = {};
-          json.data.records.forEach(r => { map[r.student_id] = r.status; });
-          setAttendance(prev => ({ ...prev, ...map }));
+          json.data.records.forEach((r) => {
+            map[r.student_id] = r.status;
+          });
+          setAttendance((prev) => {
+            const next = {};
+            Object.keys(prev).forEach((id) => {
+              next[id] = "present";
+            });
+            return { ...next, ...map };
+          });
         }
       } else {
         setIsHoliday(false);
         setHolidayTitle("");
+        setAttendance((prev) => {
+          const reset = {};
+          Object.keys(prev).forEach((id) => {
+            reset[id] = "present";
+          });
+          return reset;
+        });
       }
     } catch (err) {
       console.error("Attendance fetch error:", err);
@@ -168,7 +232,9 @@ export default function TeacherPortal() {
       const json = await res.json();
       if (json.results) {
         const scores = {};
-        json.results.forEach(r => { scores[r.student_id] = r.marks_obtained; });
+        json.results.forEach((r) => {
+          scores[r.student_id] = r.marks_obtained;
+        });
         setMarksState(scores);
       }
     } catch (err) {
@@ -179,12 +245,15 @@ export default function TeacherPortal() {
   // --- Attendance Actions ---
   function markAllPresent() {
     const updated = {};
-    students.forEach(s => { updated[s.id] = "present"; });
+    students.forEach((s) => {
+      updated[s.id] = "present";
+    });
     setAttendance(updated);
+    setAbsentOnly(false);
   }
 
   function toggleAttendance(studentId) {
-    setAttendance(prev => ({
+    setAttendance((prev) => ({
       ...prev,
       [studentId]: prev[studentId] === "absent" ? "present" : "absent",
     }));
@@ -194,7 +263,7 @@ export default function TeacherPortal() {
     setSavingAtt(true);
     setAttMessage("");
     try {
-      const records = students.map(s => ({
+      const records = students.map((s) => ({
         student_id: s.id,
         status: attendance[s.id] || "present",
       }));
@@ -213,19 +282,22 @@ export default function TeacherPortal() {
 
       const json = await res.json();
       if (json.success) {
-        setAttMessage(isHoliday ? "✔ Marked as holiday" : "✔ Attendance saved successfully");
+        setAttMessage(isHoliday ? "Marked as holiday" : "Attendance saved");
+        toast.success(isHoliday ? "Date marked as holiday." : "Attendance saved successfully.");
       } else {
-        setAttMessage(`✘ Failed: ${json.error}`);
+        setAttMessage(`Failed: ${json.error}`);
+        toast.error(`Failed: ${json.error}`);
       }
     } catch (err) {
-      setAttMessage(`✘ Error: ${err.message}`);
+      setAttMessage(`Error: ${err.message}`);
+      toast.error(`Error: ${err.message}`);
     } finally {
       setSavingAtt(false);
     }
   }
 
   async function handleSendAbsenceAlerts() {
-    const absents = students.filter(s => attendance[s.id] === "absent");
+    const absents = students.filter((s) => attendance[s.id] === "absent");
     if (absents.length === 0) {
       toast.info("No students marked absent.");
       return;
@@ -237,8 +309,8 @@ export default function TeacherPortal() {
 
     setSendingAlerts(true);
     try {
-      const currentBatchName = batches.find(b => b.id === selectedBatchId)?.name || "Class";
-      const recipients = absents.map(s => ({
+      const currentBatchName = batches.find((b) => b.id === selectedBatchId)?.name || "Class";
+      const recipients = absents.map((s) => ({
         student_id: s.id,
         student_name: s.full_name,
         guardian_phone: s.guardian_phone,
@@ -257,7 +329,9 @@ export default function TeacherPortal() {
 
       const json = await res.json();
       if (json.success) {
-        toast.success(`Dispatched absence alerts: ${json.successCount} sent, ${json.failedCount} failed.`);
+        toast.success(
+          `Dispatched absence alerts: ${json.successCount} sent, ${json.failedCount} failed.`
+        );
       } else {
         toast.error(`Failed to dispatch: ${json.error}`);
       }
@@ -274,8 +348,9 @@ export default function TeacherPortal() {
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = evt => {
+    reader.onload = async (evt) => {
       try {
+        const XLSX = await import("xlsx");
         const wb = XLSX.read(evt.target?.result, { type: "array" });
         const sheet = wb.Sheets[wb.SheetNames[0]];
         const rawJson = XLSX.utils.sheet_to_json(sheet);
@@ -288,9 +363,9 @@ export default function TeacherPortal() {
         const newScores = { ...marksState };
         let matchedCount = 0;
 
-        rawJson.forEach(row => {
+        rawJson.forEach((row) => {
           const lower = {};
-          Object.keys(row).forEach(k => {
+          Object.keys(row).forEach((k) => {
             lower[k.toLowerCase().replace(/[^a-z0-9]/g, "")] = row[k];
           });
 
@@ -300,7 +375,7 @@ export default function TeacherPortal() {
 
           if (scoreVal === undefined) return;
 
-          const matchedStudent = students.find(s => {
+          const matchedStudent = students.find((s) => {
             if (rollVal && s.roll_no && String(s.roll_no).trim() === rollVal) return true;
             if (nameVal && s.full_name?.toLowerCase().trim() === nameVal) return true;
             return false;
@@ -313,7 +388,7 @@ export default function TeacherPortal() {
         });
 
         setMarksState(newScores);
-        toast.success(`✔ Auto-filled scores for ${matchedCount} students from Excel`);
+        toast.success(`Auto-filled scores for ${matchedCount} students from Excel`);
       } catch (err) {
         toast.error("Failed to parse marks Excel: " + err.message);
       }
@@ -321,38 +396,43 @@ export default function TeacherPortal() {
     reader.readAsArrayBuffer(file);
   }
 
-  function handleExportMarksExcel() {
-    const curAssessment = assessments.find(a => a.id === selectedAssessmentId);
+  async function handleExportMarksExcel() {
+    const curAssessment = assessments.find((a) => a.id === selectedAssessmentId);
     if (!curAssessment) return;
 
-    const rows = students.map(s => {
-      const score = marksState[s.id] ?? "";
-      const max = curAssessment.max_marks;
-      let grade = "—";
-      if (score !== "") {
-        const pct = (Number(score) / max) * 100;
-        if (pct >= 90) grade = "A+";
-        else if (pct >= 80) grade = "A";
-        else if (pct >= 70) grade = "B+";
-        else if (pct >= 60) grade = "B";
-        else if (pct >= 50) grade = "C";
-        else if (pct >= 35) grade = "D";
-        else grade = "F";
-      }
-      return {
-        "Roll No": s.roll_no || "",
-        "Student Name": s.full_name,
-        "Guardian Phone": s.guardian_phone,
-        "Marks Obtained": score,
-        "Max Marks": max,
-        "Grade": grade,
-      };
-    });
+    try {
+      const XLSX = await import("xlsx");
+      const rows = students.map((s) => {
+        const score = marksState[s.id] ?? "";
+        const max = curAssessment.max_marks;
+        let grade = "-";
+        if (score !== "") {
+          const pct = (Number(score) / max) * 100;
+          if (pct >= 90) grade = "A+";
+          else if (pct >= 80) grade = "A";
+          else if (pct >= 70) grade = "B+";
+          else if (pct >= 60) grade = "B";
+          else if (pct >= 50) grade = "C";
+          else if (pct >= 35) grade = "D";
+          else grade = "F";
+        }
+        return {
+          "Roll No": s.roll_no || "",
+          "Student Name": s.full_name,
+          "Guardian Phone": s.guardian_phone,
+          "Marks Obtained": score,
+          "Max Marks": max,
+          Grade: grade,
+        };
+      });
 
-    const ws = XLSX.utils.json_to_sheet(rows);
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Scores");
-    XLSX.writeFile(wb, `${curAssessment.title.replace(/[^a-z0-9]/gi, "_")}_Scores.xlsx`);
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Scores");
+      XLSX.writeFile(wb, `${curAssessment.title.replace(/[^a-z0-9]/gi, "_")}_Scores.xlsx`);
+    } catch (err) {
+      toast.error("Failed to export marks Excel: " + err.message);
+    }
   }
 
   async function handleCreateAssessment(e) {
@@ -398,14 +478,14 @@ export default function TeacherPortal() {
 
       const json = await res.json();
       if (json.success) {
-        setMarksMessage("✔ Marks saved successfully");
+        setMarksMessage("Marks saved successfully");
         toast.success("Marks saved successfully!");
       } else {
-        setMarksMessage(`✘ ${json.error}`);
+        setMarksMessage(`Failed: ${json.error}`);
         toast.error(`Failed to save marks: ${json.error}`);
       }
     } catch (err) {
-      setMarksMessage(`✘ Error: ${err.message}`);
+      setMarksMessage(`Error: ${err.message}`);
       toast.error(`Error: ${err.message}`);
     } finally {
       setSavingMarks(false);
@@ -413,10 +493,12 @@ export default function TeacherPortal() {
   }
 
   async function handleSendMarksAlerts() {
-    const assessment = assessments.find(a => a.id === selectedAssessmentId);
+    const assessment = assessments.find((a) => a.id === selectedAssessmentId);
     if (!assessment) return;
 
-    const scoredStudents = students.filter(s => marksState[s.id] !== undefined && marksState[s.id] !== "");
+    const scoredStudents = students.filter(
+      (s) => marksState[s.id] !== undefined && marksState[s.id] !== ""
+    );
     if (scoredStudents.length === 0) {
       toast.info("No marks entered to dispatch.");
       return;
@@ -428,7 +510,7 @@ export default function TeacherPortal() {
 
     setSendingMarks(true);
     try {
-      const recipients = scoredStudents.map(s => ({
+      const recipients = scoredStudents.map((s) => ({
         student_id: s.id,
         student_name: s.full_name,
         guardian_phone: s.guardian_phone,
@@ -464,10 +546,9 @@ export default function TeacherPortal() {
   async function openReportCard(student) {
     setSelectedStudentForReport(student);
     try {
-      // Mock / quick stats calculation
       setStudentReportData({
         stats: { total: 45, holidays: 5, present: 38 },
-        results: assessments.map(a => ({
+        results: assessments.map((a) => ({
           id: a.id,
           marks_obtained: marksState[student.id] || 78,
           grade: "A",
@@ -480,194 +561,450 @@ export default function TeacherPortal() {
     }
   }
 
+  // Derived roll-call counts and filtered student lists
+  const absentCount = students.filter((s) => attendance[s.id] === "absent").length;
+  const presentCount = Math.max(0, students.length - absentCount);
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  const filteredRollCallStudents = students.filter((s) => {
+    const matchesSearch =
+      !normalizedQuery ||
+      s.full_name?.toLowerCase().includes(normalizedQuery) ||
+      String(s.roll_no || "").toLowerCase().includes(normalizedQuery);
+    const matchesAbsent = !absentOnly || attendance[s.id] === "absent";
+    return matchesSearch && matchesAbsent;
+  });
+
+  const filteredRosterStudents = students.filter((s) => {
+    if (!normalizedQuery) return true;
+    return (
+      s.full_name?.toLowerCase().includes(normalizedQuery) ||
+      String(s.roll_no || "").toLowerCase().includes(normalizedQuery)
+    );
+  });
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-screen bg-paper flex flex-col items-center justify-center gap-3 px-4">
+        <div className="w-7 h-7 border-2 border-stamp border-t-transparent rounded-full animate-spin" />
+        <p className="text-xs font-medium text-ink-muted tracking-wide">
+          Loading faculty clipboard...
+        </p>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div className="min-h-screen bg-paper text-ink flex flex-col">
       <Navbar profile={profile} institute={institute} />
 
-      <main className="max-w-6xl mx-auto px-4 py-8 space-y-6">
-        {/* Top Control Bar: Batch Selector & Tabs */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-slate-900 border border-slate-800 p-4 rounded-2xl">
-          <div className="flex items-center gap-3">
-            <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">Assigned Batch:</span>
-            <select
-              value={selectedBatchId}
-              onChange={e => setSelectedBatchId(e.target.value)}
-              className="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-sm font-medium text-white focus:outline-none focus:border-emerald-500"
-            >
-              {batches.map(b => (
-                <option key={b.id} value={b.id}>
-                  {b.name} ({b.academic_year || "2026-2027"})
-                </option>
-              ))}
-            </select>
-            <span className="text-xs text-slate-500 hidden md:inline">
-              ({students.length} students enrolled)
-            </span>
+      <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 pt-5 pb-8 space-y-5">
+        {/* Top Context Bar: Batch Selector + Date Picker + Explicit Holiday / No-Class Toggle */}
+        <section
+          aria-label="Classroom session context"
+          className="bg-sheet border border-rule rounded-lg p-4 sm:p-5 space-y-4"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-rule pb-3">
+            <div>
+              <span className="font-mono text-[11px] uppercase tracking-wider text-stamp font-medium block">
+                Faculty Clipboard
+              </span>
+              <h1 className="font-serif text-xl sm:text-2xl font-medium text-ink tracking-tight">
+                {profile?.full_name ? `${profile.full_name}'s Classroom` : "Classroom Register"}
+              </h1>
+            </div>
+            <div className="inline-flex items-center gap-2 self-start sm:self-auto px-2.5 py-1 rounded bg-well border border-rule text-xs font-medium text-ink-muted tnum">
+              <Users className="w-3.5 h-3.5 text-stamp" />
+              <span>{students.length} students enrolled</span>
+            </div>
           </div>
 
-          <div className="flex gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 w-full sm:w-auto">
-            {[
-              { id: "attendance", label: "Attendance Tick", icon: Calendar },
-              { id: "marks", label: "Marks Entry", icon: Award },
-              { id: "students", label: "Report Cards", icon: FileText },
-            ].map(tab => {
+          {batches.length === 0 ? (
+            <div className="py-4 px-4 rounded-md bg-well border border-rule text-xs text-ink-muted">
+              No batches are assigned to your faculty profile yet. Ask your institute director to
+              assign your batch schedule.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+              {/* Batch Selector */}
+              <div className="md:col-span-5">
+                <label
+                  htmlFor="teacher-batch-select"
+                  className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted mb-1.5"
+                >
+                  Batch
+                </label>
+                <select
+                  id="teacher-batch-select"
+                  value={selectedBatchId}
+                  onChange={(e) => setSelectedBatchId(e.target.value)}
+                  className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-md px-3 py-2 text-base sm:text-sm font-medium text-ink focus:outline-none focus:border-stamp"
+                >
+                  {batches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name} ({b.academic_year || "2026-2027"})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {/* Date Picker */}
+              <div className="md:col-span-4">
+                <label
+                  htmlFor="teacher-session-date"
+                  className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted mb-1.5"
+                >
+                  Roll-Call Date
+                </label>
+                <input
+                  id="teacher-session-date"
+                  type="date"
+                  value={attDate}
+                  onChange={(e) => setAttDate(e.target.value)}
+                  className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-md px-3 py-2 text-base sm:text-sm font-medium text-ink tnum focus:outline-none focus:border-stamp"
+                />
+              </div>
+
+              {/* Explicit Holiday / No-Class Toggle */}
+              <div className="md:col-span-3">
+                <span className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted mb-1.5">
+                  Session Status
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={isHoliday}
+                  onClick={() => setIsHoliday((prev) => !prev)}
+                  className={`w-full min-h-[44px] px-3 py-2 rounded-md border text-sm font-medium flex items-center justify-between gap-2 ${
+                    isHoliday
+                      ? "bg-ochre-soft border-ochre/40 text-ochre"
+                      : "bg-paper border-rule-strong text-ink hover:bg-well"
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-1.5 truncate">
+                    <CalendarOff className="w-4 h-4 shrink-0" />
+                    <span className="truncate">Holiday / No Class</span>
+                  </span>
+                  <span
+                    className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                      isHoliday ? "bg-ochre justify-end" : "bg-rule-strong justify-start"
+                    }`}
+                  >
+                    <span className="w-4 h-4 rounded-full bg-sheet shadow-sm" />
+                  </span>
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Holiday Note Input (Visible when Holiday / No Class is enabled) */}
+          {isHoliday && batches.length > 0 && (
+            <div className="pt-1">
+              <label
+                htmlFor="holiday-title-input"
+                className="block text-[11px] font-semibold uppercase tracking-wider text-ochre mb-1.5"
+              >
+                Holiday / Cancellation Note
+              </label>
+              <input
+                id="holiday-title-input"
+                type="text"
+                value={holidayTitle}
+                onChange={(e) => setHolidayTitle(e.target.value)}
+                placeholder="e.g. Festival Holiday or Scheduled Break"
+                className="w-full min-h-[44px] bg-ochre-soft/40 border border-ochre/40 rounded-md px-3 py-2 text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-ochre"
+              />
+            </div>
+          )}
+        </section>
+
+        {/* 3 Crisp Mode Tabs */}
+        <div
+          role="tablist"
+          aria-label="Faculty clipboard modes"
+          className="grid grid-cols-3 gap-1 bg-well p-1 rounded-lg border border-rule"
+        >
+          {(() => {
+            const tabs = [
+              { id: "attendance", label: "Roll-Call Attendance", icon: Calendar },
+              { id: "marks", label: "Marks & Upload", icon: Award },
+              { id: "students", label: "Batch Roster", icon: FileText },
+            ];
+            return tabs.map((tab, index) => {
               const TabIcon = tab.icon;
+              const isActive = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
+                  ref={(el) => {
+                    tabRefs.current[tab.id] = el;
+                  }}
+                  id={`teacher-tab-${tab.id}`}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  aria-controls={`teacher-panel-${tab.id}`}
+                  tabIndex={isActive ? 0 : -1}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-all ${
-                    activeTab === tab.id
-                      ? "bg-emerald-600 text-white shadow-md shadow-emerald-900/30 font-semibold"
-                      : "text-slate-400 hover:text-white"
+                  onKeyDown={(e) => {
+                    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+                    e.preventDefault();
+                    const nextIdx =
+                      e.key === "ArrowRight"
+                        ? (index + 1) % tabs.length
+                        : (index - 1 + tabs.length) % tabs.length;
+                    const nextTab = tabs[nextIdx];
+                    setActiveTab(nextTab.id);
+                    tabRefs.current[nextTab.id]?.focus();
+                  }}
+                  className={`min-h-[44px] flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-2 py-1.5 rounded-md text-[11px] sm:text-xs font-medium leading-tight text-center ${
+                    isActive
+                      ? "bg-sheet text-stamp border border-rule-strong font-semibold shadow-sm"
+                      : "text-ink-muted hover:text-ink border border-transparent"
                   }`}
                 >
-                  <TabIcon className="w-3.5 h-3.5" />
+                  <TabIcon className="w-3.5 h-3.5 shrink-0" />
                   <span>{tab.label}</span>
                 </button>
               );
-            })}
-          </div>
+            });
+          })()}
         </div>
 
         {/* ============================================================ */}
-        {/* TAB 1: ATTENDANCE TICKING GRID (ONE-CLICK TICK & HOLIDAYS)    */}
+        {/* TAB 1: ROLL-CALL ATTENDANCE (PRESENT-BY-DEFAULT CLIPBOARD)    */}
         {/* ============================================================ */}
         {activeTab === "attendance" && (
-          <div className="space-y-4 fade-in">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-6">
-              {/* Controls Header */}
-              <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-slate-800 pb-5">
-                <div className="flex flex-wrap items-center gap-4">
-                  <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">
-                      Session Date
-                    </label>
-                    <input
-                      type="date"
-                      value={attDate}
-                      onChange={e => setAttDate(e.target.value)}
-                      className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-sm font-medium text-white focus:outline-none focus:border-emerald-500"
-                    />
-                  </div>
-
-                  {/* One-Click Holiday Switch */}
-                  <div className="pt-4 flex items-center gap-3">
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={isHoliday}
-                        onChange={e => setIsHoliday(e.target.checked)}
-                        className="w-4 h-4 rounded border-slate-700 bg-slate-800 text-amber-500 focus:ring-0"
-                      />
-                      <span className="text-xs font-semibold text-amber-400">Mark Date as Holiday</span>
-                    </label>
-                    {isHoliday && (
-                      <input
-                        type="text"
-                        value={holidayTitle}
-                        onChange={e => setHolidayTitle(e.target.value)}
-                        placeholder="e.g. Festival Holiday / Break"
-                        className="bg-slate-950 border border-amber-500/40 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none w-48"
-                      />
-                    )}
-                  </div>
+          <div
+            role="tabpanel"
+            id="teacher-panel-attendance"
+            aria-labelledby="teacher-tab-attendance"
+            className="space-y-4 fade-in"
+          >
+            {isHoliday ? (
+              <div className="bg-sheet border border-rule rounded-lg p-6 sm:p-10 text-center space-y-3">
+                <div className="w-11 h-11 rounded-full bg-ochre-soft text-ochre flex items-center justify-center mx-auto border border-ochre/20">
+                  <CalendarOff className="w-5 h-5" />
                 </div>
-
-                {!isHoliday && (
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={markAllPresent}
-                      className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-lg border border-slate-700 transition-colors"
-                    >
-                      Mark All Present
-                    </button>
-                    <span className="text-xs text-slate-500 font-mono">
-                      {students.filter(s => attendance[s.id] === "absent").length} Absent
-                    </span>
-                  </div>
-                )}
+                <h2 className="font-serif text-lg font-medium text-ink">
+                  {holidayTitle || "Holiday / No Class Marked"}
+                </h2>
+                <p className="text-xs sm:text-sm text-ink-muted max-w-md mx-auto leading-relaxed">
+                  This session date will be excluded from active class counts in student attendance
+                  percentage calculations. Save below to record this holiday.
+                </p>
               </div>
+            ) : (
+              <div className="bg-sheet border border-rule rounded-lg overflow-hidden">
+                {/* Roll-Call Filter & Quick Reset Toolbar */}
+                <div className="p-3 sm:p-4 border-b border-rule bg-paper/60 space-y-3">
+                  <div className="flex flex-col sm:flex-row gap-2.5 sm:items-center justify-between">
+                    {/* Quick Name Filter */}
+                    <div className="relative flex-1">
+                      <Search className="w-4 h-4 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="search"
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        placeholder="Filter by student name or roll no..."
+                        aria-label="Filter students by name or roll number"
+                        className="w-full min-h-[44px] bg-sheet border border-rule-strong rounded-md pl-9 pr-11 py-2 text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
+                      />
+                      {searchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setSearchQuery("")}
+                          aria-label="Clear search filter"
+                          className="absolute right-0 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-ink-subtle hover:text-ink rounded"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
 
-              {/* Ticking Grid */}
-              {isHoliday ? (
-                <div className="py-12 text-center bg-amber-500/5 border border-amber-500/20 rounded-xl space-y-2">
-                  <AlertCircle className="w-8 h-8 text-amber-400 mx-auto" />
-                  <h4 className="text-sm font-semibold text-amber-300">
-                    {holidayTitle || "Holiday Marked"}
-                  </h4>
-                  <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                    This date will be automatically excluded from active class counts in attendance % calculations.
+                    {/* Absent Only Filter Pill + Mark All Present */}
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        aria-pressed={absentOnly}
+                        onClick={() => setAbsentOnly((prev) => !prev)}
+                        className={`flex-1 sm:flex-initial min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md border text-xs font-semibold tnum ${
+                          absentOnly
+                            ? "bg-terracotta text-white border-terracotta"
+                            : "bg-sheet text-ink border-rule-strong hover:bg-well"
+                        }`}
+                      >
+                        <Filter className="w-3.5 h-3.5" />
+                        <span>Absent Only ({absentCount})</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={markAllPresent}
+                        disabled={students.length === 0 || absentCount === 0}
+                        className="flex-1 sm:flex-initial min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md border border-rule-strong bg-sheet hover:bg-well disabled:opacity-45 text-ink text-xs font-medium"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5 text-stamp" />
+                        <span>All Present</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <p className="text-[11px] text-ink-muted">
+                    Present-by-default roster: tap any student row to toggle Present / Absent.
                   </p>
                 </div>
-              ) : (
-                <div className="border border-slate-800 rounded-xl overflow-hidden">
-                  <table className="w-full text-left text-sm">
-                    <thead className="bg-slate-950/70 text-slate-400 text-[10px] uppercase tracking-wider font-semibold">
-                      <tr>
-                        <th className="py-2.5 px-4">Roll</th>
-                        <th className="py-2.5 px-4">Student Name</th>
-                        <th className="py-2.5 px-4">Guardian Phone</th>
-                        <th className="py-2.5 px-4 text-center">Status (Tick to Toggle)</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-800/60">
-                      {students.map(s => {
-                        const isAbsent = attendance[s.id] === "absent";
-                        return (
-                          <tr key={s.id} className="hover:bg-slate-800/30 transition-colors">
-                            <td className="py-2.5 px-4 font-mono text-xs text-slate-500">{s.roll_no || "—"}</td>
-                            <td className="py-2.5 px-4 font-medium text-slate-200">{s.full_name}</td>
-                            <td className="py-2.5 px-4 font-mono text-xs text-slate-400">{s.guardian_phone}</td>
-                            <td className="py-2.5 px-4 text-center">
-                              <button
-                                onClick={() => toggleAttendance(s.id)}
-                                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold uppercase transition-all shadow-sm ${
-                                  isAbsent
-                                    ? "bg-rose-500 text-white shadow-rose-900/40"
-                                    : "bg-emerald-600 text-white shadow-emerald-900/30"
-                                }`}
-                              >
-                                {isAbsent ? <X className="w-3.5 h-3.5" /> : <Check className="w-3.5 h-3.5" />}
-                                <span>{isAbsent ? "Absent" : "Present"}</span>
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
 
-              {/* Action Buttons */}
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
-                <span className="text-xs font-medium text-emerald-400">{attMessage}</span>
-                <div className="flex items-center gap-3 w-full sm:w-auto">
+                {/* Student Rows (>=48px touch targets) */}
+                {students.length === 0 ? (
+                  <div className="py-12 px-4 text-center text-xs sm:text-sm text-ink-muted">
+                    No students enrolled in this batch yet.
+                  </div>
+                ) : filteredRollCallStudents.length === 0 ? (
+                  <div className="py-10 px-4 text-center space-y-2.5">
+                    <p className="text-xs sm:text-sm text-ink-muted">
+                      No students match the current filter.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery("");
+                        setAbsentOnly(false);
+                      }}
+                      className="min-h-[44px] px-4 py-2 rounded-md bg-well border border-rule-strong text-xs font-medium text-ink hover:bg-paper"
+                    >
+                      Reset Filters
+                    </button>
+                  </div>
+                ) : (
+                  <ul className="divide-y divide-rule" role="list" aria-label="Student roll-call list">
+                    {filteredRollCallStudents.map((s) => {
+                      const isAbsent = attendance[s.id] === "absent";
+                      return (
+                        <li key={s.id}>
+                          <button
+                            type="button"
+                            onClick={() => toggleAttendance(s.id)}
+                            aria-pressed={isAbsent}
+                            aria-label={`${s.full_name}, currently ${
+                              isAbsent ? "Absent" : "Present"
+                            }. Tap to toggle.`}
+                            className={`w-full min-h-[56px] px-3.5 sm:px-5 py-2.5 flex items-center justify-between gap-3 text-left border-l-[3px] ${
+                              isAbsent
+                                ? "border-l-terracotta bg-terracotta-soft/35 hover:bg-terracotta-soft/50"
+                                : "border-l-stamp bg-sheet hover:bg-paper"
+                            }`}
+                          >
+                            <div className="min-w-0 flex items-center gap-3">
+                              <span className="font-mono text-xs text-ink-muted tnum w-10 shrink-0">
+                                {s.roll_no ? `#${s.roll_no}` : "-"}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="text-sm sm:text-[15px] font-medium text-ink truncate">
+                                  {s.full_name}
+                                </div>
+                                <div className="font-mono text-[11px] text-ink-muted tnum truncate">
+                                  {s.guardian_phone}
+                                </div>
+                              </div>
+                            </div>
+
+                            <span
+                              className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold uppercase tracking-wide border transition-colors ${
+                                isAbsent
+                                  ? "bg-terracotta text-white border-terracotta"
+                                  : "bg-stamp-soft text-stamp border-stamp/25"
+                              }`}
+                            >
+                              {isAbsent ? (
+                                <X className="w-3.5 h-3.5" />
+                              ) : (
+                                <Check className="w-3.5 h-3.5" />
+                              )}
+                              <span>{isAbsent ? "Absent" : "Present"}</span>
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            )}
+
+            {/* Sticky Bottom Thumb-Zone Submit Bar */}
+            <div
+              className="sticky bottom-0 z-20 -mx-4 sm:mx-0 bg-sheet border-t sm:border border-rule-strong sm:rounded-lg px-4 pt-3 shadow-[0_-4px_16px_rgba(24,23,21,0.06)] sm:shadow-sm"
+              style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}
+            >
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                {/* Live Counts & Status */}
+                <div className="flex items-center justify-between sm:justify-start gap-3">
+                  {isHoliday ? (
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ochre">
+                      <CalendarOff className="w-3.5 h-3.5" />
+                      <span>Holiday session selected</span>
+                    </span>
+                  ) : (
+                    <div className="flex items-center gap-2 text-xs font-medium tnum">
+                      <span className="px-2 py-0.5 rounded bg-stamp-soft text-stamp font-semibold">
+                        {presentCount} Present
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded font-semibold ${
+                          absentCount > 0
+                            ? "bg-terracotta-soft text-terracotta"
+                            : "bg-well text-ink-muted"
+                        }`}
+                      >
+                        {absentCount} Absent
+                      </span>
+                    </div>
+                  )}
+
+                  {attMessage && (
+                    <span
+                      className={`text-xs font-medium ${
+                        attMessage.startsWith("Failed") || attMessage.startsWith("Error")
+                          ? "text-terracotta"
+                          : "text-stamp"
+                      }`}
+                    >
+                      {attMessage}
+                    </span>
+                  )}
+                </div>
+
+                {/* Primary Thumb-Zone Actions */}
+                <div className="flex items-center gap-2 w-full sm:w-auto">
                   {!isHoliday && (
                     <button
+                      type="button"
                       onClick={handleSendAbsenceAlerts}
-                      disabled={sendingAlerts || students.filter(s => attendance[s.id] === "absent").length === 0}
-                      className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-rose-600 hover:bg-rose-500 disabled:bg-slate-800 text-white text-xs font-semibold rounded-xl transition-all shadow-lg shadow-rose-900/20"
+                      disabled={sendingAlerts || absentCount === 0}
+                      className="flex-1 sm:flex-initial min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md bg-terracotta hover:opacity-90 disabled:bg-well disabled:text-ink-subtle disabled:border disabled:border-rule text-white text-xs font-semibold"
                     >
-                      <Send className="w-3.5 h-3.5" />
-                      <span>{sendingAlerts ? "Sending Alerts..." : "Send Absence WhatsApp Alerts"}</span>
+                      <Send className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">
+                        {sendingAlerts ? "Sending..." : "Send Absent Alerts"}
+                      </span>
                     </button>
                   )}
+
                   <button
+                    type="button"
                     onClick={handleSaveAttendance}
-                    disabled={savingAtt}
-                    className="flex-1 sm:flex-initial px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 text-white text-xs font-semibold rounded-xl transition-all shadow-lg shadow-emerald-900/20"
+                    disabled={savingAtt || batches.length === 0}
+                    className="flex-1 sm:flex-initial min-h-[44px] inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-md bg-stamp hover:bg-stamp-hover disabled:opacity-50 text-white text-xs font-semibold"
                   >
-                    {savingAtt ? "Saving Records..." : "Save Attendance"}
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                    <span>
+                      {savingAtt
+                        ? "Saving..."
+                        : isHoliday
+                        ? "Save Holiday"
+                        : "Save Attendance"}
+                    </span>
                   </button>
                 </div>
               </div>
@@ -676,39 +1013,55 @@ export default function TeacherPortal() {
         )}
 
         {/* ============================================================ */}
-        {/* TAB 2: MARKS & ASSESSMENT SCORING                             */}
+        {/* TAB 2: MARKS & ASSESSMENT SCORING (.XLSX UPLOAD & ENTRY)      */}
         {/* ============================================================ */}
         {activeTab === "marks" && (
-          <div className="space-y-4 fade-in">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-6">
-              {/* Assessment Selector & New Assessment Button */}
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-800 pb-5">
-                <div className="flex items-center gap-3">
-                  <label className="text-xs font-semibold uppercase tracking-wider text-slate-400">Select Test:</label>
+          <div
+            role="tabpanel"
+            id="teacher-panel-marks"
+            aria-labelledby="teacher-tab-marks"
+            className="space-y-4 fade-in"
+          >
+            <div className="bg-sheet border border-rule rounded-lg p-4 sm:p-6 space-y-5">
+              {/* Assessment Selector & Toolbar */}
+              <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-rule pb-5">
+                <div className="flex-1 min-w-0">
+                  <label
+                    htmlFor="assessment-select"
+                    className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted mb-1.5"
+                  >
+                    Assessment / Test
+                  </label>
                   <select
+                    id="assessment-select"
                     value={selectedAssessmentId}
-                    onChange={e => {
+                    onChange={(e) => {
                       setSelectedAssessmentId(e.target.value);
                       fetchAssessmentResults(e.target.value);
                     }}
-                    className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-sm text-white focus:outline-none focus:border-blue-500 font-medium"
+                    className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-md px-3 py-2 text-base sm:text-sm text-ink font-medium focus:outline-none focus:border-stamp"
                   >
-                    {assessments.map(a => (
-                      <option key={a.id} value={a.id}>
-                        {a.title} ({a.subject} &bull; Max: {a.max_marks})
-                      </option>
-                    ))}
+                    {assessments.length === 0 ? (
+                      <option value="">No assessments created yet</option>
+                    ) : (
+                      assessments.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.title} ({a.subject} | Max: {a.max_marks})
+                        </option>
+                      ))
+                    )}
                   </select>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
                   <button
+                    type="button"
                     onClick={() => excelMarksInputRef.current?.click()}
                     disabled={!selectedAssessmentId}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700 transition-colors"
+                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-paper hover:bg-well disabled:opacity-45 text-ink text-xs font-semibold rounded-md border border-rule-strong"
                   >
-                    <UploadCloud className="w-3.5 h-3.5" />
-                    <span>Import Scores (Excel)</span>
+                    <UploadCloud className="w-3.5 h-3.5 text-stamp" />
+                    <span>Import .xlsx</span>
                   </button>
                   <input
                     ref={excelMarksInputRef}
@@ -717,17 +1070,22 @@ export default function TeacherPortal() {
                     onChange={handleExcelMarksUpload}
                     className="hidden"
                   />
+
                   <button
+                    type="button"
                     onClick={handleExportMarksExcel}
                     disabled={!selectedAssessmentId}
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 disabled:opacity-40 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700 transition-colors"
+                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-paper hover:bg-well disabled:opacity-45 text-ink text-xs font-semibold rounded-md border border-rule-strong"
                   >
-                    <Download className="w-3.5 h-3.5" />
-                    <span>Export (.xlsx)</span>
+                    <Download className="w-3.5 h-3.5 text-ink-muted" />
+                    <span>Export .xlsx</span>
                   </button>
+
                   <button
+                    type="button"
                     onClick={() => setShowNewAssessment(true)}
-                    className="flex items-center gap-1 px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-xl transition-colors"
+                    disabled={batches.length === 0}
+                    className="col-span-2 sm:col-span-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-stamp hover:bg-stamp-hover disabled:opacity-45 text-white text-xs font-semibold rounded-md"
                   >
                     <Plus className="w-3.5 h-3.5" />
                     <span>New Assessment</span>
@@ -735,177 +1093,316 @@ export default function TeacherPortal() {
                 </div>
               </div>
 
-              {/* Assessment Table & Analytics */}
-              {selectedAssessmentId ? (() => {
-                const curAssessment = assessments.find(a => a.id === selectedAssessmentId);
-                const enteredScores = Object.values(marksState).filter(v => v !== "" && v !== undefined).map(Number);
-                const avgScore = enteredScores.length > 0 ? (enteredScores.reduce((a, b) => a + b, 0) / enteredScores.length).toFixed(1) : 0;
-                const maxScore = enteredScores.length > 0 ? Math.max(...enteredScores) : 0;
-                const minScore = enteredScores.length > 0 ? Math.min(...enteredScores) : 0;
-                const passCount = enteredScores.filter(s => s >= ((curAssessment?.max_marks || 100) * 0.35)).length;
-                const passRate = enteredScores.length > 0 ? Math.round((passCount / enteredScores.length) * 100) : 0;
+              {/* Assessment Summary Cards & Scoring Ledger */}
+              {selectedAssessmentId ? (
+                (() => {
+                  const curAssessment = assessments.find((a) => a.id === selectedAssessmentId);
+                  const enteredScores = Object.values(marksState)
+                    .filter((v) => v !== "" && v !== undefined)
+                    .map(Number);
+                  const avgScore =
+                    enteredScores.length > 0
+                      ? (
+                          enteredScores.reduce((a, b) => a + b, 0) / enteredScores.length
+                        ).toFixed(1)
+                      : 0;
+                  const maxScore = enteredScores.length > 0 ? Math.max(...enteredScores) : 0;
+                  const minScore = enteredScores.length > 0 ? Math.min(...enteredScores) : 0;
+                  const passCount = enteredScores.filter(
+                    (s) => s >= (curAssessment?.max_marks || 100) * 0.35
+                  ).length;
+                  const passRate =
+                    enteredScores.length > 0
+                      ? Math.round((passCount / enteredScores.length) * 100)
+                      : 0;
 
-                return (
-                  <>
-                    {/* Performance Analytics Cards */}
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl">
-                        <span className="text-[10px] font-semibold uppercase text-slate-500 block">Class Average</span>
-                        <div className="text-lg font-bold font-mono text-blue-400 mt-0.5">
-                          {avgScore} <span className="text-xs text-slate-500 font-normal">/ {curAssessment?.max_marks}</span>
+                  return (
+                    <>
+                      {/* Performance Ledger Cards */}
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        <div className="p-3.5 bg-paper border border-rule rounded-md">
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted block">
+                            Class Average
+                          </span>
+                          <div className="text-xl font-bold font-mono text-ink tnum mt-1">
+                            {avgScore}{" "}
+                            <span className="text-xs text-ink-muted font-normal">
+                              / {curAssessment?.max_marks}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="p-3.5 bg-paper border border-rule rounded-md">
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted block">
+                            Highest Score
+                          </span>
+                          <div className="text-xl font-bold font-mono text-stamp tnum mt-1">
+                            {maxScore}
+                          </div>
+                        </div>
+                        <div className="p-3.5 bg-paper border border-rule rounded-md">
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted block">
+                            Lowest Score
+                          </span>
+                          <div className="text-xl font-bold font-mono text-ochre tnum mt-1">
+                            {minScore}
+                          </div>
+                        </div>
+                        <div className="p-3.5 bg-paper border border-rule rounded-md">
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted block">
+                            Pass Rate (&gt;=35%)
+                          </span>
+                          <div className="text-xl font-bold font-mono text-ink tnum mt-1">
+                            {passRate}%
+                          </div>
                         </div>
                       </div>
-                      <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl">
-                        <span className="text-[10px] font-semibold uppercase text-slate-500 block">Highest Score</span>
-                        <div className="text-lg font-bold font-mono text-emerald-400 mt-0.5">
-                          {maxScore}
-                        </div>
-                      </div>
-                      <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl">
-                        <span className="text-[10px] font-semibold uppercase text-slate-500 block">Lowest Score</span>
-                        <div className="text-lg font-bold font-mono text-amber-400 mt-0.5">
-                          {minScore}
-                        </div>
-                      </div>
-                      <div className="p-3 bg-slate-950 border border-slate-800 rounded-xl">
-                        <span className="text-[10px] font-semibold uppercase text-slate-500 block">Pass Rate (≥35%)</span>
-                        <div className="text-lg font-bold font-mono text-purple-400 mt-0.5">
-                          {passRate}%
-                        </div>
-                      </div>
-                    </div>
 
-                    <div className="border border-slate-800 rounded-xl overflow-hidden">
-                      <table className="w-full text-left text-sm">
-                        <thead className="bg-slate-950/70 text-slate-400 text-[10px] uppercase tracking-wider font-semibold">
-                          <tr>
-                            <th className="py-2.5 px-4">Roll</th>
-                            <th className="py-2.5 px-4">Student Name</th>
-                            <th className="py-2.5 px-4 text-right">Max Marks</th>
-                            <th className="py-2.5 px-4 text-center">Marks Obtained</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-800/60">
-                          {students.map(s => {
-                            const maxMarks = curAssessment?.max_marks || 100;
-                            return (
-                            <tr key={s.id} className="hover:bg-slate-800/30">
-                              <td className="py-2.5 px-4 font-mono text-xs text-slate-500">{s.roll_no || "—"}</td>
-                              <td className="py-2.5 px-4 font-medium text-slate-200">{s.full_name}</td>
-                              <td className="py-2.5 px-4 text-right font-mono text-xs text-slate-400">{maxMarks}</td>
-                              <td className="py-2.5 px-4 text-center">
-                                <input
-                                  type="number"
-                                  min="0"
-                                  max={maxMarks}
-                                  value={marksState[s.id] ?? ""}
-                                  onChange={e => {
-                                    const val = e.target.value;
-                                    setMarksState(prev => ({ ...prev, [s.id]: val }));
-                                  }}
-                                  placeholder="0"
-                                  className="w-20 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 text-center font-mono font-bold text-sm text-white focus:outline-none focus:border-blue-500"
-                                />
-                              </td>
-                            </tr>
+                      {/* Mobile Stacked Score Cards (390px Ergonomics) */}
+                      <div className="md:hidden border border-rule rounded-md divide-y divide-rule overflow-hidden">
+                        {students.map((s) => {
+                          const maxMarks = curAssessment?.max_marks || 100;
+                          return (
+                            <div
+                              key={s.id}
+                              className="p-3.5 bg-sheet flex items-center justify-between gap-3 min-h-[60px]"
+                            >
+                              <div className="min-w-0">
+                                <div className="text-sm font-medium text-ink truncate">
+                                  {s.full_name}
+                                </div>
+                                <div className="font-mono text-[11px] text-ink-muted tnum mt-0.5">
+                                  Roll {s.roll_no ? `#${s.roll_no}` : "-"} | Max {maxMarks}
+                                </div>
+                              </div>
+                              <input
+                                type="number"
+                                inputMode="decimal"
+                                min="0"
+                                max={maxMarks}
+                                aria-label={`Marks for ${s.full_name} out of ${maxMarks}`}
+                                value={marksState[s.id] ?? ""}
+                                onChange={(e) => {
+                                  const val = e.target.value;
+                                  setMarksState((prev) => ({ ...prev, [s.id]: val }));
+                                }}
+                                placeholder="0"
+                                className="w-24 min-h-[44px] bg-paper border border-rule-strong rounded-md px-2.5 py-2 text-center font-mono font-semibold text-base text-ink tnum focus:outline-none focus:border-stamp shrink-0"
+                              />
+                            </div>
                           );
                         })}
-                      </tbody>
-                    </table>
-                  </div>
+                      </div>
 
-                  <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2">
-                    <span className="text-xs font-medium text-blue-400">{marksMessage}</span>
-                    <div className="flex items-center gap-3 w-full sm:w-auto">
-                      <button
-                        onClick={handleSendMarksAlerts}
-                        disabled={sendingMarks}
-                        className="flex items-center justify-center gap-1.5 px-4 py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-800 text-white text-xs font-semibold rounded-xl transition-all shadow-lg shadow-blue-900/20"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                        <span>{sendingMarks ? "Dispatching..." : "Send WhatsApp Marks Updates"}</span>
-                      </button>
-                      <button
-                        onClick={handleSaveMarks}
-                        disabled={savingMarks}
-                        className="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 text-white text-xs font-semibold rounded-xl transition-all shadow-lg shadow-emerald-900/20"
-                      >
-                        {savingMarks ? "Saving..." : "Save Scores"}
-                      </button>
-                    </div>
-                  </div>
-                </>
-              ); })() : (
-                <div className="py-12 text-center text-slate-500 text-xs">
-                  No assessments created yet for this batch. Click "New Assessment" to begin.
+                      {/* Desktop Hairline Marks Ledger Table */}
+                      <div className="hidden md:block border border-rule rounded-md overflow-hidden">
+                        <table className="w-full text-left text-sm">
+                          <thead className="bg-well text-ink-muted text-[10px] uppercase tracking-wider font-semibold border-b border-rule">
+                            <tr>
+                              <th className="py-2.5 px-4">Roll</th>
+                              <th className="py-2.5 px-4">Student Name</th>
+                              <th className="py-2.5 px-4 text-right">Max Marks</th>
+                              <th className="py-2.5 px-4 text-right">Marks Obtained</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-rule">
+                            {students.map((s) => {
+                              const maxMarks = curAssessment?.max_marks || 100;
+                              return (
+                                <tr key={s.id} className="hover:bg-paper/70 transition-colors">
+                                  <td className="py-2.5 px-4 font-mono text-xs text-ink-muted tnum">
+                                    {s.roll_no || "-"}
+                                  </td>
+                                  <td className="py-2.5 px-4 font-medium text-ink">{s.full_name}</td>
+                                  <td className="py-2.5 px-4 text-right font-mono text-xs text-ink-muted tnum">
+                                    {maxMarks}
+                                  </td>
+                                  <td className="py-2.5 px-4 text-right">
+                                    <input
+                                      type="number"
+                                      min="0"
+                                      max={maxMarks}
+                                      aria-label={`Marks for ${s.full_name} out of ${maxMarks}`}
+                                      value={marksState[s.id] ?? ""}
+                                      onChange={(e) => {
+                                        const val = e.target.value;
+                                        setMarksState((prev) => ({ ...prev, [s.id]: val }));
+                                      }}
+                                      placeholder="0"
+                                      className="w-24 min-h-[40px] bg-paper border border-rule-strong rounded-md px-2.5 py-1 text-right font-mono font-semibold text-sm text-ink tnum focus:outline-none focus:border-stamp"
+                                    />
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      {/* Marks Save & Dispatch Footer */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
+                        <span
+                          className={`text-xs font-medium ${
+                            marksMessage.startsWith("Failed") || marksMessage.startsWith("Error")
+                              ? "text-terracotta"
+                              : "text-stamp"
+                          }`}
+                        >
+                          {marksMessage}
+                        </span>
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
+                          <button
+                            type="button"
+                            onClick={handleSendMarksAlerts}
+                            disabled={sendingMarks}
+                            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-ink hover:bg-ink/90 disabled:opacity-45 text-white text-xs font-semibold rounded-md"
+                          >
+                            <Send className="w-3.5 h-3.5" />
+                            <span>
+                              {sendingMarks ? "Dispatching..." : "Send WhatsApp Marks Updates"}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={handleSaveMarks}
+                            disabled={savingMarks}
+                            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-5 py-2 bg-stamp hover:bg-stamp-hover disabled:opacity-45 text-white text-xs font-semibold rounded-md"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>{savingMarks ? "Saving..." : "Save Scores"}</span>
+                          </button>
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()
+              ) : (
+                <div className="py-12 text-center space-y-2">
+                  <Award className="w-7 h-7 text-ink-subtle mx-auto" />
+                  <p className="text-xs sm:text-sm text-ink-muted">
+                    No assessments created yet for this batch. Click &quot;New Assessment&quot; to
+                    begin.
+                  </p>
                 </div>
               )}
             </div>
 
             {/* Modal: New Assessment */}
             {showNewAssessment && (
-              <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 fade-in">
-                <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 space-y-4">
-                  <div className="flex justify-between items-center border-b border-slate-800 pb-3">
-                    <h3 className="font-semibold text-sm text-white">Create Assessment</h3>
-                    <button onClick={() => setShowNewAssessment(false)} className="text-slate-400 hover:text-white">
+              <div
+                className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 modal-fade"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="new-assessment-modal-title"
+                onClick={(e) => {
+                  if (e.target === e.currentTarget) setShowNewAssessment(false);
+                }}
+              >
+                <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md p-5 sm:p-6 space-y-4 shadow-xl">
+                  <div className="flex justify-between items-center border-b border-rule pb-3">
+                    <h2
+                      id="new-assessment-modal-title"
+                      className="font-serif text-lg font-medium text-ink"
+                    >
+                      Create Assessment
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => setShowNewAssessment(false)}
+                      aria-label="Close modal"
+                      className="min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center text-ink-muted hover:text-ink rounded-md hover:bg-well"
+                    >
                       <X className="w-4 h-4" />
                     </button>
                   </div>
-                  <form onSubmit={handleCreateAssessment} className="space-y-3">
+                  <form onSubmit={handleCreateAssessment} className="space-y-3.5">
                     <div>
-                      <label className="block text-xs text-slate-400 mb-1">Test Title</label>
+                      <label
+                        htmlFor="new-assessment-title"
+                        className="block text-xs font-medium text-ink-muted mb-1"
+                      >
+                        Test Title
+                      </label>
                       <input
+                        id="new-assessment-title"
                         type="text"
                         required
                         value={newAssessment.title}
-                        onChange={e => setNewAssessment({ ...newAssessment, title: e.target.value })}
+                        onChange={(e) =>
+                          setNewAssessment({ ...newAssessment, title: e.target.value })
+                        }
                         placeholder="e.g. Unit Test 03 - Mechanics"
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                        className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-md px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-stamp"
                       />
                     </div>
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className="block text-xs text-slate-400 mb-1">Subject</label>
+                        <label
+                          htmlFor="new-assessment-subject"
+                          className="block text-xs font-medium text-ink-muted mb-1"
+                        >
+                          Subject
+                        </label>
                         <input
+                          id="new-assessment-subject"
                           type="text"
                           required
                           value={newAssessment.subject}
-                          onChange={e => setNewAssessment({ ...newAssessment, subject: e.target.value })}
+                          onChange={(e) =>
+                            setNewAssessment({ ...newAssessment, subject: e.target.value })
+                          }
                           placeholder="Physics"
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                          className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-md px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-stamp"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs text-slate-400 mb-1">Maximum Marks</label>
+                        <label
+                          htmlFor="new-assessment-max"
+                          className="block text-xs font-medium text-ink-muted mb-1"
+                        >
+                          Maximum Marks
+                        </label>
                         <input
+                          id="new-assessment-max"
                           type="number"
                           required
                           value={newAssessment.max_marks}
-                          onChange={e => setNewAssessment({ ...newAssessment, max_marks: e.target.value })}
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                          onChange={(e) =>
+                            setNewAssessment({ ...newAssessment, max_marks: e.target.value })
+                          }
+                          className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-md px-3 py-2 text-base sm:text-sm text-ink tnum focus:outline-none focus:border-stamp"
                         />
                       </div>
                     </div>
                     <div>
-                      <label className="block text-xs text-slate-400 mb-1">Test Date</label>
+                      <label
+                        htmlFor="new-assessment-date"
+                        className="block text-xs font-medium text-ink-muted mb-1"
+                      >
+                        Test Date
+                      </label>
                       <input
+                        id="new-assessment-date"
                         type="date"
                         required
                         value={newAssessment.date}
-                        onChange={e => setNewAssessment({ ...newAssessment, date: e.target.value })}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                        onChange={(e) =>
+                          setNewAssessment({ ...newAssessment, date: e.target.value })
+                        }
+                        className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-md px-3 py-2 text-base sm:text-sm text-ink tnum focus:outline-none focus:border-stamp"
                       />
                     </div>
-                    <div className="flex gap-2 pt-2">
+                    <div className="flex gap-2.5 pt-2">
                       <button
                         type="button"
                         onClick={() => setShowNewAssessment(false)}
-                        className="flex-1 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs"
+                        className="flex-1 min-h-[44px] py-2 bg-paper hover:bg-well border border-rule-strong text-ink rounded-md text-xs font-medium"
                       >
                         Cancel
                       </button>
-                      <button type="submit" className="flex-1 py-2 bg-blue-600 text-white rounded-xl text-xs font-semibold">
+                      <button
+                        type="submit"
+                        className="flex-1 min-h-[44px] py-2 bg-stamp hover:bg-stamp-hover text-white rounded-md text-xs font-semibold"
+                      >
                         Create
                       </button>
                     </div>
@@ -917,49 +1414,125 @@ export default function TeacherPortal() {
         )}
 
         {/* ============================================================ */}
-        {/* TAB 3: STUDENTS & PRINTABLE REPORT CARDS                      */}
+        {/* TAB 3: BATCH ROSTER & PRINTABLE REPORT CARDS                  */}
         {/* ============================================================ */}
         {activeTab === "students" && (
-          <div className="space-y-4 fade-in">
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
-              <div className="flex justify-between items-center border-b border-slate-800 pb-4">
+          <div
+            role="tabpanel"
+            id="teacher-panel-students"
+            aria-labelledby="teacher-tab-students"
+            className="space-y-4 fade-in"
+          >
+            <div className="bg-sheet border border-rule rounded-lg p-4 sm:p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-rule pb-4">
                 <div>
-                  <h3 className="text-base font-semibold text-white">Student Academic Roster</h3>
-                  <p className="text-xs text-slate-400 mt-0.5">Generate and print official student report cards</p>
+                  <h2 className="font-serif text-lg sm:text-xl font-medium text-ink">
+                    Batch Roster &amp; Report Cards
+                  </h2>
+                  <p className="text-xs text-ink-muted mt-0.5">
+                    Inspect academic progress and print official student report cards
+                  </p>
                 </div>
-                <span className="text-xs text-slate-500 font-mono">{students.length} Total Students</span>
+                <span className="self-start sm:self-auto px-2.5 py-1 rounded bg-well border border-rule text-xs text-ink-muted font-mono tnum">
+                  {students.length} Total Students
+                </span>
               </div>
 
-              <div className="border border-slate-800 rounded-xl overflow-hidden">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-slate-950/70 text-slate-400 text-[10px] uppercase font-semibold">
-                    <tr>
-                      <th className="py-2.5 px-4">Roll</th>
-                      <th className="py-2.5 px-4">Student Name</th>
-                      <th className="py-2.5 px-4">Guardian Phone</th>
-                      <th className="py-2.5 px-4 text-right">Report Card</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800/60">
-                    {students.map(s => (
-                      <tr key={s.id} className="hover:bg-slate-800/30">
-                        <td className="py-3 px-4 font-mono text-xs text-slate-500">{s.roll_no || "—"}</td>
-                        <td className="py-3 px-4 font-medium text-slate-200">{s.full_name}</td>
-                        <td className="py-3 px-4 font-mono text-xs text-slate-400">{s.guardian_phone}</td>
-                        <td className="py-3 px-4 text-right">
-                          <button
-                            onClick={() => openReportCard(s)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600/10 hover:bg-blue-600 text-blue-400 hover:text-white border border-blue-500/20 text-xs font-medium rounded-lg transition-all"
-                          >
-                            <FileText className="w-3.5 h-3.5" />
-                            <span>View Report Card</span>
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              {/* Roster Search */}
+              <div className="relative">
+                <Search className="w-4 h-4 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search student by name or roll no..."
+                  aria-label="Search batch roster"
+                  className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-md pl-9 pr-11 py-2 text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    aria-label="Clear roster search"
+                    className="absolute right-0 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-ink-subtle hover:text-ink rounded"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
               </div>
+
+              {filteredRosterStudents.length === 0 ? (
+                <div className="py-10 text-center text-xs sm:text-sm text-ink-muted">
+                  No students found in this batch.
+                </div>
+              ) : (
+                <>
+                  {/* Mobile Stacked Roster Cards */}
+                  <div className="md:hidden border border-rule rounded-md divide-y divide-rule overflow-hidden">
+                    {filteredRosterStudents.map((s) => (
+                      <div
+                        key={s.id}
+                        className="p-3.5 bg-sheet border-l-[3px] border-l-stamp flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-serif text-base font-medium text-ink truncate">
+                            {s.full_name}
+                          </div>
+                          <div className="font-mono text-[11px] text-ink-muted tnum mt-0.5 truncate">
+                            {s.roll_no ? `#${s.roll_no} | ` : ""}
+                            {s.guardian_phone}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openReportCard(s)}
+                          className="shrink-0 min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 bg-stamp-soft hover:bg-stamp text-stamp hover:text-white border border-stamp/25 text-xs font-semibold rounded-md"
+                        >
+                          <FileText className="w-3.5 h-3.5" />
+                          <span>Report Card</span>
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Desktop Hairline Roster Table */}
+                  <div className="hidden md:block border border-rule rounded-md overflow-hidden">
+                    <table className="w-full text-left text-sm">
+                      <thead className="bg-well text-ink-muted text-[10px] uppercase tracking-wider font-semibold border-b border-rule">
+                        <tr>
+                          <th className="py-2.5 px-4">Roll</th>
+                          <th className="py-2.5 px-4">Student Name</th>
+                          <th className="py-2.5 px-4">Guardian Phone</th>
+                          <th className="py-2.5 px-4 text-right">Report Card</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-rule">
+                        {filteredRosterStudents.map((s) => (
+                          <tr key={s.id} className="hover:bg-paper/70 transition-colors">
+                            <td className="py-3 px-4 font-mono text-xs text-ink-muted tnum">
+                              {s.roll_no || "-"}
+                            </td>
+                            <td className="py-3 px-4 font-medium text-ink">{s.full_name}</td>
+                            <td className="py-3 px-4 font-mono text-xs text-ink-muted tnum">
+                              {s.guardian_phone}
+                            </td>
+                            <td className="py-3 px-4 text-right">
+                              <button
+                                type="button"
+                                onClick={() => openReportCard(s)}
+                                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-stamp-soft hover:bg-stamp text-stamp hover:text-white border border-stamp/25 text-xs font-semibold rounded-md"
+                              >
+                                <FileText className="w-3.5 h-3.5" />
+                                <span>View Report Card</span>
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         )}

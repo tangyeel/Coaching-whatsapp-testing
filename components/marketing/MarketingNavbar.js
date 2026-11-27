@@ -1,18 +1,21 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { MessageSquare, ArrowRight, Menu, X, Shield, Sparkles } from "lucide-react";
+import { ArrowRight, Menu, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
 export default function MarketingNavbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sessionUser, setSessionUser] = useState(null);
+  const toggleBtnRef = useRef(null);
 
   useEffect(() => {
     async function checkUser() {
       try {
         const supabase = createClient();
-        const { data: { session } } = await supabase.auth.getSession();
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
         if (session?.user) {
           setSessionUser(session.user);
         }
@@ -23,132 +26,169 @@ export default function MarketingNavbar() {
     checkUser();
   }, []);
 
+  useEffect(() => {
+    function onKeyDown(e) {
+      if (e.key === "Escape" && mobileMenuOpen) {
+        setMobileMenuOpen(false);
+        toggleBtnRef.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileMenuOpen]);
+
   return (
-    <header className="sticky top-0 z-50 backdrop-blur-md bg-slate-950/80 border-b border-slate-800/80">
+    <header className="sticky top-0 z-50 bg-paper border-b border-rule relative">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
-          {/* Brand */}
-          <Link href="/" className="flex items-center gap-2.5 group">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-500 flex items-center justify-center shadow-lg shadow-blue-500/20 group-hover:scale-105 transition-transform">
-              <MessageSquare className="w-5 h-5 text-white" />
+          <Link href="/" className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-md bg-stamp flex items-center justify-center text-white font-serif text-lg font-medium tracking-tight">
+              C
             </div>
-            <div>
-              <span className="font-bold text-lg text-white tracking-tight">CoachingPulse</span>
-              <span className="text-xs ml-1.5 px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 font-medium border border-blue-500/20">
-                WhatsApp SaaS
+            <div className="flex items-baseline gap-2">
+              <span className="font-serif text-xl font-medium text-ink tracking-tight">
+                CoachingPulse
+              </span>
+              <span className="hidden sm:inline-block text-[11px] font-medium px-2 py-0.5 rounded bg-well text-ink-muted border border-rule">
+                WhatsApp OS
               </span>
             </div>
           </Link>
 
-          {/* Desktop Nav Links */}
-          <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-slate-300">
-            <a href="#features" className="hover:text-white transition-colors">Features</a>
-            <a href="#how-it-works" className="hover:text-white transition-colors">How it Works</a>
-            <Link href="/pricing" className="hover:text-white transition-colors">Pricing</Link>
-            <a href="#faq" className="hover:text-white transition-colors">FAQ</a>
+          <nav
+            aria-label="Primary"
+            className="hidden md:flex items-center gap-8 text-sm font-medium text-ink-muted"
+          >
+            <Link href="/#workflows" className="hover:text-ink transition-colors py-2">
+              Workflows
+            </Link>
+            <Link href="/#interactive-demo" className="hover:text-ink transition-colors py-2">
+              Live Preview
+            </Link>
+            <Link href="/pricing" className="hover:text-ink transition-colors py-2">
+              Pricing
+            </Link>
+            <Link href="/#demo" className="hover:text-ink transition-colors py-2">
+              Walkthrough
+            </Link>
           </nav>
 
-          {/* CTA Actions */}
-          <div className="hidden md:flex items-center gap-4">
+          <div className="hidden md:flex items-center gap-3">
             {sessionUser ? (
               <Link
                 href="/dashboard"
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium shadow-sm transition-all"
+                className="btn-folio inline-flex items-center gap-2 px-4 min-h-[40px] rounded-md bg-stamp hover:bg-stamp-hover text-white text-sm font-medium"
               >
-                Go to Dashboard
+                <span>Open Dashboard</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
             ) : (
               <>
                 <Link
                   href="/login"
-                  className="text-sm font-medium text-slate-300 hover:text-white transition-colors px-3 py-2"
+                  className="text-sm font-medium text-ink-muted hover:text-ink px-3 py-2 rounded-md transition-colors"
                 >
                   Sign In
                 </Link>
-                <a
-                  href="#demo"
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-sm font-medium shadow-md shadow-blue-600/20 transition-all hover:scale-[1.02]"
+                <Link
+                  href="/signup"
+                  className="btn-folio inline-flex items-center gap-2 px-4 min-h-[40px] rounded-md bg-stamp hover:bg-stamp-hover text-white text-sm font-medium"
                 >
-                  Request Demo
-                  <Sparkles className="w-4 h-4 text-amber-300" />
-                </a>
+                  <span>Start 14-Day Free Trial</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
               </>
             )}
           </div>
 
-          {/* Mobile hamburger */}
           <div className="flex md:hidden">
             <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-900 focus:outline-none"
+              ref={toggleBtnRef}
+              id="mobile-menu-toggle"
+              type="button"
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-nav-drawer"
+              aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-md border border-rule bg-sheet text-ink hover:bg-well"
             >
-              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
           </div>
         </div>
       </div>
 
-      {/* Mobile Menu Dropdown */}
+      {/* Overlay Mobile Drawer with Click-Outside Dismissal */}
       {mobileMenuOpen && (
-        <div className="md:hidden bg-slate-950 border-b border-slate-800 px-4 pt-3 pb-6 space-y-3">
-          <a
-            href="#features"
+        <>
+          <div
+            aria-hidden="true"
             onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 rounded-md text-base font-medium text-slate-300 hover:text-white hover:bg-slate-900"
+            className="md:hidden fixed inset-0 top-16 z-40 bg-ink/25 modal-fade"
+          />
+          <div
+            id="mobile-nav-drawer"
+            className="md:hidden fixed inset-x-0 top-16 z-50 bg-sheet border-b border-rule-strong shadow-xl px-4 pt-3 pb-6 space-y-1.5 max-h-[calc(100vh-4rem)] overflow-y-auto modal-fade"
           >
-            Features
-          </a>
-          <a
-            href="#how-it-works"
+          <Link
+            href="/#workflows"
             onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 rounded-md text-base font-medium text-slate-300 hover:text-white hover:bg-slate-900"
+            className="flex items-center min-h-[44px] px-3 rounded-md text-base font-medium text-ink hover:bg-well"
           >
-            How it Works
-          </a>
+            Workflows
+          </Link>
+          <Link
+            href="/#interactive-demo"
+            onClick={() => setMobileMenuOpen(false)}
+            className="flex items-center min-h-[44px] px-3 rounded-md text-base font-medium text-ink hover:bg-well"
+          >
+            Live Preview
+          </Link>
           <Link
             href="/pricing"
             onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 rounded-md text-base font-medium text-slate-300 hover:text-white hover:bg-slate-900"
+            className="flex items-center min-h-[44px] px-3 rounded-md text-base font-medium text-ink hover:bg-well"
           >
             Pricing
           </Link>
-          <a
-            href="#faq"
+          <Link
+            href="/#demo"
             onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 rounded-md text-base font-medium text-slate-300 hover:text-white hover:bg-slate-900"
+            className="flex items-center min-h-[44px] px-3 rounded-md text-base font-medium text-ink hover:bg-well"
           >
-            FAQ
-          </a>
-          <div className="pt-3 border-t border-slate-800 flex flex-col gap-2">
+            Book Walkthrough
+          </Link>
+
+          <div className="pt-3 mt-2 border-t border-rule flex flex-col gap-2.5">
             {sessionUser ? (
               <Link
                 href="/dashboard"
                 onClick={() => setMobileMenuOpen(false)}
-                className="w-full text-center px-4 py-2.5 rounded-lg bg-blue-600 text-white font-medium"
+                className="btn-folio w-full min-h-[44px] flex items-center justify-center rounded-md bg-stamp text-white font-semibold text-sm"
               >
-                Go to Dashboard
+                Open Dashboard
               </Link>
             ) : (
               <>
                 <Link
+                  href="/signup"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="btn-folio w-full min-h-[44px] flex items-center justify-center rounded-md bg-stamp text-white font-semibold text-sm"
+                >
+                  Start 14-Day Free Trial
+                </Link>
+                <Link
                   href="/login"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="w-full text-center px-4 py-2.5 rounded-lg border border-slate-700 text-slate-200 font-medium hover:bg-slate-900"
+                  className="btn-folio w-full min-h-[44px] flex items-center justify-center rounded-md border border-rule bg-paper text-ink font-semibold text-sm"
                 >
                   Sign In
                 </Link>
-                <a
-                  href="#demo"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="w-full text-center px-4 py-2.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-medium"
-                >
-                  Request Demo
-                </a>
               </>
             )}
           </div>
-        </div>
+          </div>
+        </>
       )}
     </header>
   );

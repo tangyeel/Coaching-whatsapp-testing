@@ -1,37 +1,41 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { createClient } from "@/lib/supabase/client";
 import Navbar from "@/components/Navbar";
-import InvoiceReceiptModal from "@/components/InvoiceReceiptModal";
-import TransferStudentModal from "@/components/TransferStudentModal";
-import ExcelStudentImportModal from "@/components/ExcelStudentImportModal";
-import StudentProfileModal from "@/components/StudentProfileModal";
-import BroadcastModal from "@/components/BroadcastModal";
-import TemplateEditorModal from "@/components/TemplateEditorModal";
-import PlanUpgradeModal from "@/components/PlanUpgradeModal";
-import AttendanceAnalyticsView from "@/components/charts/AttendanceAnalyticsView";
 import OnboardingChecklist from "@/components/OnboardingChecklist";
+
+const InvoiceReceiptModal = dynamic(() => import("@/components/InvoiceReceiptModal"), { ssr: false });
+const TransferStudentModal = dynamic(() => import("@/components/TransferStudentModal"), { ssr: false });
+const ExcelStudentImportModal = dynamic(() => import("@/components/ExcelStudentImportModal"), { ssr: false });
+const StudentProfileModal = dynamic(() => import("@/components/StudentProfileModal"), { ssr: false });
+const BroadcastModal = dynamic(() => import("@/components/BroadcastModal"), { ssr: false });
+const TemplateEditorModal = dynamic(() => import("@/components/TemplateEditorModal"), { ssr: false });
+const PlanUpgradeModal = dynamic(() => import("@/components/PlanUpgradeModal"), { ssr: false });
+const AttendanceAnalyticsView = dynamic(() => import("@/components/charts/AttendanceAnalyticsView"), { ssr: false });
 import { toast } from "@/components/Toast";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import {
   Users, Layers, Receipt, Settings, Plus, Search,
   ArrowRightLeft, FileText, CheckCircle2, AlertCircle,
-  IndianRupee, Printer, Send, ShieldAlert, School, CreditCard,
+  IndianRupee, Send, ShieldAlert, School, CreditCard,
   UserPlus, UserCheck, MessageSquare, UploadCloud, X,
   Archive, RotateCcw, AlertTriangle, KeyRound, Sparkles, Sliders,
-  Palette, Image as ImageIcon, ExternalLink, Lock, ArrowUpDown,
+  Palette, Image as ImageIcon, Lock, ArrowUpDown,
   ArrowUp, ArrowDown, ChevronLeft, ChevronRight, FileSpreadsheet,
-  Check, Filter, Calendar, RefreshCw, Download, TrendingUp
+  Filter, Calendar, RefreshCw, Download, TrendingUp, Copy, Check
 } from "lucide-react";
 
 export default function InstituteAdminDashboard() {
   const router = useRouter();
+  const studentSearchInputRef = useRef(null);
+
   const [profile, setProfile] = useState(null);
   const [institute, setInstitute] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // Tabs: "overview" | "batches" | "students" | "teachers" | "fees" | "messages" | "settings"
+  // Tabs: "overview" | "batches" | "students" | "teachers" | "fees" | "analytics" | "messages" | "settings"
   const [activeTab, setActiveTab] = useState("overview");
 
   // Domain Data
@@ -42,6 +46,9 @@ export default function InstituteAdminDashboard() {
   const [messageJobs, setMessageJobs] = useState([]);
   const [searchStudent, setSearchStudent] = useState("");
   const [filterBatchId, setFilterBatchId] = useState("");
+
+  // Copy Admission Link Feedback
+  const [copiedAdmitLink, setCopiedAdmitLink] = useState(false);
 
   // Student Table Pagination & Sort States
   const STUDENTS_PER_PAGE = 25;
@@ -152,7 +159,7 @@ export default function InstituteAdminDashboard() {
   // Settings State: Branding & Logo
   const [logoFile, setLogoFile] = useState(null);
   const [logoPreview, setLogoPreview] = useState(null);
-  const [bannerColor, setBannerColor] = useState("#1e3a5f");
+  const [bannerColor, setBannerColor] = useState("#1F4E3D");
   const [isSavingBranding, setIsSavingBranding] = useState(false);
   const [brandingSuccess, setBrandingSuccess] = useState("");
 
@@ -195,7 +202,7 @@ export default function InstituteAdminDashboard() {
           invoice_prefix: data.institute.invoice_prefix || "INV",
           receipt_prefix: data.institute.receipt_prefix || "REC",
         });
-        setBannerColor(data.institute.banner_color || "#1e3a5f");
+        setBannerColor(data.institute.banner_color || "#1F4E3D");
         setLogoPreview(data.institute.logo_url || null);
         setFeeAutopilot(Boolean(data.institute.fee_reminder_autopilot));
         setTestPhone(data.institute.contact_phone || "");
@@ -210,6 +217,80 @@ export default function InstituteAdminDashboard() {
     }
     init();
   }, [router]);
+
+  const [shortcutHint, setShortcutHint] = useState("Ctrl+K");
+
+  useEffect(() => {
+    if (typeof navigator !== "undefined") {
+      const platform = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || "";
+      if (/mac|iphone|ipad|ipod/i.test(platform)) {
+        setShortcutHint("⌘K");
+      }
+    }
+  }, []);
+
+  const hasInlineModalOpen = Boolean(
+    archiveModalStudent ||
+    archiveModalBatch ||
+    showNewBatchModal ||
+    showNewStudentModal ||
+    showNewTeacherModal ||
+    showAssignTeacherModal ||
+    showNewInvoiceModal ||
+    showPaymentModal ||
+    showBulkInvoiceModal
+  );
+
+  const isAnyModalOpen = Boolean(
+    hasInlineModalOpen ||
+    showExcelImportModal ||
+    transferModalOpen ||
+    receiptModalOpen ||
+    profileModalOpen ||
+    showBroadcastModal ||
+    showTemplateEditorModal ||
+    showPlanUpgradeModal
+  );
+
+  // Cmd+K / Ctrl+K quick student search shortcut
+  function focusStudentSearch() {
+    setActiveTab("students");
+    setTimeout(() => {
+      studentSearchInputRef.current?.focus();
+      studentSearchInputRef.current?.select();
+    }, 40);
+  }
+
+  useEffect(() => {
+    function handleKeyDown(e) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        if (isAnyModalOpen) return;
+        e.preventDefault();
+        focusStudentSearch();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isAnyModalOpen]);
+
+  // Escape key dismissal for open inline modals
+  useEffect(() => {
+    if (!hasInlineModalOpen) return;
+    function handleEscape(e) {
+      if (e.key !== "Escape") return;
+      setArchiveModalStudent(null);
+      setArchiveModalBatch(null);
+      setShowNewBatchModal(false);
+      setShowNewStudentModal(false);
+      setShowNewTeacherModal(false);
+      setShowAssignTeacherModal(false);
+      setShowNewInvoiceModal(false);
+      setShowPaymentModal(false);
+      setShowBulkInvoiceModal(false);
+    }
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [hasInlineModalOpen]);
 
   async function fetchBatches(includeArchived = showArchivedBatches) {
     try {
@@ -249,6 +330,18 @@ export default function InstituteAdminDashboard() {
       const json = await res.json();
       if (json.data) setMessageJobs(json.data);
     } catch (err) { console.error(err); }
+  }
+
+  function handleCopyAdmitLink() {
+    if (!institute?.slug || typeof window === "undefined") return;
+    const url = `${window.location.origin}/admit/${institute.slug}`;
+    navigator.clipboard?.writeText(url).then(() => {
+      setCopiedAdmitLink(true);
+      toast.success("Public admission link copied to clipboard");
+      setTimeout(() => setCopiedAdmitLink(false), 2500);
+    }).catch(() => {
+      toast.error("Could not copy link automatically");
+    });
   }
 
   // --- Handlers: Batches & Teachers ---
@@ -471,7 +564,7 @@ export default function InstituteAdminDashboard() {
           due_date: new Date().toISOString().split("T")[0],
         });
         fetchInvoices();
-        toast.success(`✔ Generated ${json.createdCount} fee invoices for cohort!`);
+        toast.success(`Generated ${json.createdCount} fee invoices for cohort!`);
       } else {
         toast.error(json.error || "Failed to generate bulk invoices");
       }
@@ -539,16 +632,16 @@ export default function InstituteAdminDashboard() {
 
       const json = await res.json();
       if (json.success && json.successCount > 0) {
-        toast.success(`✔ WhatsApp fee reminder sent to ${inv.student?.guardian_phone}`);
+        toast.success(`WhatsApp fee reminder sent to ${inv.student?.guardian_phone}`);
         if (json.usedThisMonth !== undefined && institute) {
           setInstitute({ ...institute, messages_sent_this_month: json.usedThisMonth });
         }
         fetchMessageJobs();
       } else {
-        toast.error(`✘ Failed to send: ${json.error || "WhatsApp dispatch error"}`);
+        toast.error(`Failed to send: ${json.error || "WhatsApp dispatch error"}`);
       }
     } catch (err) {
-      toast.error(`✘ Error: ${err.message}`);
+      toast.error(`Error: ${err.message}`);
     } finally {
       setSendingReminderId(null);
     }
@@ -605,10 +698,12 @@ export default function InstituteAdminDashboard() {
 
       const json = await res.json();
       if (json.success) {
-        if (json.logo_url) {
-          setInstitute(prev => ({ ...prev, logo_url: json.logo_url, banner_color: json.banner_color }));
-        }
-        setBrandingSuccess("Branding successfully updated and active on all receipts & report cards!");
+        setInstitute(prev => ({
+          ...prev,
+          ...(json.logo_url ? { logo_url: json.logo_url } : {}),
+          banner_color: json.banner_color || bannerColor,
+        }));
+        setBrandingSuccess("Branding updated and applied across receipts, report cards, and admission links.");
         toast.success("Institute branding saved!");
         setTimeout(() => setBrandingSuccess(""), 4000);
       } else {
@@ -697,10 +792,10 @@ export default function InstituteAdminDashboard() {
   const usagePercentage = effectiveLimit > 0 ? Math.min(100, Math.round((messagesUsedThisMonth / effectiveLimit) * 100)) : 0;
 
   const usageBarColor =
-    usagePercentage >= 100 ? "bg-rose-500" :
-    usagePercentage >= 90 ? "bg-orange-500" :
-    usagePercentage >= 75 ? "bg-amber-400" :
-    "bg-blue-500";
+    usagePercentage >= 100 ? "bg-terracotta" :
+    usagePercentage >= 90 ? "bg-terracotta/85" :
+    usagePercentage >= 75 ? "bg-ochre" :
+    "bg-stamp";
 
   const supportEmail = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@schoolportal.com";
 
@@ -796,779 +891,691 @@ export default function InstituteAdminDashboard() {
     filteredFeePaidPaise += Number(inv.amount_paid || 0);
   });
 
+  const navItems = [
+    { id: "overview", label: "Overview", icon: School },
+    { id: "batches", label: "Batches", icon: Layers, count: totalBatches },
+    { id: "students", label: "Students", icon: Users, count: totalStudents },
+    { id: "teachers", label: "Staff & Teachers", icon: UserCheck, count: totalTeachers },
+    { id: "fees", label: "Fees & Invoices", icon: Receipt, count: overdueInvoices.length > 0 ? overdueInvoices.length : null, warn: overdueInvoices.length > 0 },
+    { id: "analytics", label: "Attendance Trends", icon: TrendingUp },
+    { id: "messages", label: "WhatsApp Outbox", icon: MessageSquare },
+    { id: "settings", label: "Institute Settings", icon: Settings },
+  ];
+
+  const inputClass =
+    "w-full bg-paper border border-rule-strong rounded-md px-3.5 min-h-[44px] text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp transition-colors";
+
+  const selectClass =
+    "bg-paper border border-rule-strong rounded-md px-3 min-h-[44px] text-base sm:text-sm text-ink focus:outline-none focus:border-stamp transition-colors";
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-screen bg-paper flex flex-col items-center justify-center gap-3 px-4">
+        <div className="w-8 h-8 border-2 border-stamp border-t-transparent rounded-full animate-spin" />
+        <span className="text-xs font-mono text-ink-muted uppercase tracking-wider">
+          Loading Institute Ledger...
+        </span>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <Navbar profile={profile} institute={institute} />
+    <div className="min-h-screen bg-paper text-ink flex flex-col">
+      <Navbar profile={profile} institute={institute} fullWidth />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
-        {/* Navigation Tabs */}
-        <div className="flex bg-slate-900 p-1.5 rounded-2xl border border-slate-800 overflow-x-auto">
-          {[
-            { id: "overview", label: "Overview", icon: School },
-            { id: "batches", label: "Batches", icon: Layers },
-            { id: "students", label: "Students", icon: Users },
-            { id: "teachers", label: "Staff & Teachers", icon: UserCheck },
-            { id: "fees", label: "Fees & Invoices", icon: Receipt },
-            { id: "analytics", label: "Attendance Trends", icon: TrendingUp },
-            { id: "messages", label: "WhatsApp Outbox", icon: MessageSquare },
-            { id: "settings", label: "Institute Settings", icon: Settings },
-          ].map(tab => {
-            const TabIcon = tab.icon;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-xl whitespace-nowrap transition-all ${
-                  activeTab === tab.id
-                    ? "bg-blue-600 text-white shadow-lg shadow-blue-900/30"
-                    : "text-slate-400 hover:text-white"
-                }`}
-              >
-                <TabIcon className="w-4 h-4" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
+      <div className="flex-1 flex flex-col lg:flex-row">
+        {/* Desktop Persistent Left Rail */}
+        <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:shrink-0 lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] lg:overflow-y-auto bg-paper border-r border-rule px-3 py-5 justify-between no-print">
+          <div className="space-y-4">
+            {/* Cmd+K Quick Student Search Trigger */}
+            <button
+              type="button"
+              onClick={focusStudentSearch}
+              className="w-full flex items-center justify-between gap-2 px-3 min-h-[44px] rounded-md bg-sheet border border-rule hover:border-rule-strong text-xs text-ink-muted hover:text-ink"
+              title="Jump to student search (Ctrl+K or Cmd+K)"
+            >
+              <span className="inline-flex items-center gap-2 truncate">
+                <Search className="w-3.5 h-3.5 text-ink-subtle shrink-0" />
+                <span className="truncate">Find student...</span>
+              </span>
+              <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-well border border-rule rounded text-ink-subtle shrink-0">
+                {shortcutHint}
+              </kbd>
+            </button>
 
-        {/* ============================================================ */}
-        {/* TAB 1: OVERVIEW METRICS & COMMAND CENTER                     */}
-        {/* ============================================================ */}
-        {activeTab === "overview" && (
-          <div className="space-y-6 fade-in">
-            {/* Onboarding Checklist for campus setup */}
-            <OnboardingChecklist
-              institute={institute}
-              students={students}
-              batches={batches}
-              invoices={invoices}
-              onNavigate={(tab) => setActiveTab(tab)}
-            />
+            {/* Primary Navigation */}
+            <nav aria-label="Director workspace sections" className="space-y-1">
+              {navItems.map((tab) => {
+                const TabIcon = tab.icon;
+                const isActive = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    aria-current={isActive ? "page" : undefined}
+                    className={`w-full flex items-center justify-between gap-2 px-3 min-h-[44px] rounded-md text-xs ${
+                      isActive
+                        ? "bg-sheet text-ink font-semibold border border-rule border-l-[3px] border-l-stamp shadow-sm"
+                        : "text-ink-muted hover:text-ink hover:bg-well/70 border border-transparent font-medium"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <TabIcon className={`w-4 h-4 shrink-0 ${isActive ? "text-stamp" : "text-ink-subtle"}`} />
+                      <span className="truncate">{tab.label}</span>
+                    </span>
+                    {tab.count !== null && tab.count !== undefined && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold tnum shrink-0 ${
+                          tab.warn
+                            ? "bg-terracotta-soft text-terracotta border border-terracotta/20"
+                            : isActive
+                            ? "bg-stamp-soft text-stamp"
+                            : "bg-well text-ink-muted"
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="p-5 bg-slate-900 border border-slate-800 rounded-2xl">
-                <div className="flex items-center justify-between text-slate-400 mb-2">
-                  <span className="text-xs uppercase tracking-wider font-semibold">Total Students</span>
-                  <Users className="w-4 h-4 text-blue-400" />
-                </div>
-                <div className="text-3xl font-black text-white">{totalStudents}</div>
-                <div className="text-xs text-slate-500 mt-1">Across {totalBatches} active batches</div>
-              </div>
-
-              <div className="p-5 bg-slate-900 border border-slate-800 rounded-2xl">
-                <div className="flex items-center justify-between text-slate-400 mb-2">
-                  <span className="text-xs uppercase tracking-wider font-semibold">Total Batches</span>
-                  <Layers className="w-4 h-4 text-emerald-400" />
-                </div>
-                <div className="text-3xl font-black text-white">{totalBatches}</div>
-                <div className="text-xs text-slate-500 mt-1">{totalTeachers} assigned teachers</div>
-              </div>
-
-              <div className="p-5 bg-slate-900 border border-slate-800 rounded-2xl">
-                <div className="flex items-center justify-between text-slate-400 mb-2">
-                  <span className="text-xs uppercase tracking-wider font-semibold">Fees Collected</span>
-                  <IndianRupee className="w-4 h-4 text-purple-400" />
-                </div>
-                <div className="text-3xl font-black text-white font-mono">{formatCurrency(totalRevenueCollectedPaise)}</div>
-                <div className="text-xs text-slate-500 mt-1">Recorded across cash & online</div>
-              </div>
-
-              <div className="p-5 bg-slate-900 border border-slate-800 rounded-2xl">
-                <div className="flex items-center justify-between text-slate-400 mb-2">
-                  <span className="text-xs uppercase tracking-wider font-semibold">Outstanding Fees</span>
-                  <CreditCard className="w-4 h-4 text-amber-400" />
-                </div>
-                <div className="text-3xl font-black text-amber-400 font-mono">
-                  {formatCurrency(Math.max(0, totalRevenueDuePaise - totalRevenueCollectedPaise))}
-                </div>
-                <div className="text-xs text-slate-500 mt-1">Across unpaid and partial bills</div>
-              </div>
-            </div>
-
-            {/* Daily Operations Command Center */}
-            <div className="p-6 bg-slate-900 border border-slate-800 rounded-2xl space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                    <ShieldAlert className="w-4 h-4 text-blue-400" />
-                    <span>Daily Operations Command Center</span>
-                  </h3>
-                  <p className="text-xs text-slate-400 mt-0.5">
-                    Live operational telemetry and urgent items requiring attention today
-                  </p>
-                </div>
-                <span className="text-[11px] font-mono text-slate-400 bg-slate-950 px-2.5 py-1 rounded-lg border border-slate-800">
-                  {formatDate(todayStr)}
+          {/* Rail Footer: Quota Summary & Public Admission Link */}
+          <div className="space-y-2.5 pt-4 border-t border-rule">
+            <button
+              type="button"
+              onClick={() => setActiveTab("messages")}
+              className="w-full text-left p-3 rounded-md bg-sheet border border-rule hover:border-rule-strong space-y-2"
+            >
+              <div className="flex items-center justify-between text-[11px]">
+                <span className="font-semibold text-ink capitalize">
+                  {institute?.plan_tier || "Starter"} Plan
+                </span>
+                <span className="font-mono text-ink-muted tnum">
+                  {messagesUsedThisMonth}/{effectiveLimit === 0 ? "∞" : effectiveLimit}
                 </span>
               </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {/* Alert 1: Overdue Invoices */}
-                <div className={`p-4 rounded-xl border flex flex-col justify-between ${
-                  overdueInvoices.length > 0
-                    ? "bg-rose-500/10 border-rose-500/20 text-rose-300"
-                    : "bg-slate-950 border-slate-800/80 text-slate-400"
-                }`}>
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold uppercase tracking-wider">Overdue Fees</span>
-                      {overdueInvoices.length > 0 ? (
-                        <AlertCircle className="w-4 h-4 text-rose-400" />
-                      ) : (
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                      )}
-                    </div>
-                    <div className="text-2xl font-black mt-2 font-mono text-white">
-                      {overdueInvoices.length} {overdueInvoices.length === 1 ? "Bill" : "Bills"}
-                    </div>
-                    <div className="text-xs mt-1">
-                      {overdueInvoices.length > 0 ? (
-                        <span className="text-rose-400 font-semibold">{formatCurrency(totalOverdueBalancePaise)} unpaid</span>
-                      ) : (
-                        <span className="text-emerald-400 font-medium">Zero past-due invoices</span>
-                      )}
-                    </div>
-                  </div>
-
-                  {overdueInvoices.length > 0 && (
-                    <button
-                      onClick={() => {
-                        setFeeFilterStatus("unpaid");
-                        setActiveTab("fees");
-                      }}
-                      className="mt-4 text-xs font-semibold text-rose-300 hover:text-white flex items-center gap-1 transition-colors"
-                    >
-                      <span>Collect Overdue Bills</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                  )}
+              {effectiveLimit > 0 && (
+                <div className="w-full bg-well rounded-full h-1.5 overflow-hidden">
+                  <div
+                    className={`h-full w-full origin-left transition-transform duration-300 ${usageBarColor}`}
+                    style={{ transform: `scaleX(${Math.max(0, Math.min(1, usagePercentage / 100))})` }}
+                  />
                 </div>
-
-                {/* Alert 2: Due Soon (Next 7 Days) */}
-                <div className={`p-4 rounded-xl border flex flex-col justify-between ${
-                  dueSoonInvoices.length > 0
-                    ? "bg-amber-500/10 border-amber-500/20 text-amber-300"
-                    : "bg-slate-950 border-slate-800/80 text-slate-400"
-                }`}>
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold uppercase tracking-wider">Upcoming Fees (7 Days)</span>
-                      <Calendar className="w-4 h-4 text-amber-400" />
-                    </div>
-                    <div className="text-2xl font-black mt-2 font-mono text-white">
-                      {dueSoonInvoices.length} {dueSoonInvoices.length === 1 ? "Bill" : "Bills"}
-                    </div>
-                    <div className="text-xs mt-1">
-                      {dueSoonInvoices.length > 0 ? (
-                        <span className="text-amber-400 font-semibold">{formatCurrency(totalDueSoonBalancePaise)} coming due</span>
-                      ) : (
-                        <span className="text-slate-400">No invoices due within 7 days</span>
-                      )}
-                    </div>
-                  </div>
-
-                  {dueSoonInvoices.length > 0 && (
-                    <button
-                      onClick={() => setActiveTab("fees")}
-                      className="mt-4 text-xs font-semibold text-amber-300 hover:text-white flex items-center gap-1 transition-colors"
-                    >
-                      <span>Review Upcoming Bills</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-
-                {/* Alert 3: WhatsApp Quota Health */}
-                <div className={`p-4 rounded-xl border flex flex-col justify-between ${
-                  isQuotaReached
-                    ? "bg-rose-500/10 border-rose-500/20 text-rose-300"
-                    : usagePercentage >= 80
-                    ? "bg-amber-500/10 border-amber-500/20 text-amber-300"
-                    : "bg-slate-950 border-slate-800/80 text-slate-400"
-                }`}>
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold uppercase tracking-wider">WhatsApp Allowance</span>
-                      <MessageSquare className="w-4 h-4 text-blue-400" />
-                    </div>
-                    <div className="text-2xl font-black mt-2 font-mono text-white">
-                      {messagesUsedThisMonth} <span className="text-xs font-normal text-slate-400">/ {effectiveLimit === 0 ? "∞" : effectiveLimit}</span>
-                    </div>
-                    <div className="text-xs mt-1">
-                      {isQuotaReached ? (
-                        <span className="text-rose-400 font-bold">Monthly limit reached</span>
-                      ) : (
-                        <span className={usagePercentage >= 80 ? "text-amber-400 font-semibold" : "text-emerald-400 font-medium"}>
-                          {effectiveLimit > 0 ? `${100 - usagePercentage}% balance remaining` : "Unlimited Plan"}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={() => setActiveTab("messages")}
-                    className="mt-4 text-xs font-semibold text-blue-400 hover:text-blue-300 flex items-center gap-1 transition-colors"
-                  >
-                    <span>View Dispatch Outbox</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+              )}
+              <div className="text-[10px] text-ink-muted">
+                {isQuotaReached ? "Monthly WhatsApp quota reached" : `${usagePercentage}% WhatsApp allowance used`}
               </div>
+            </button>
 
-              {unassignedStudents.length > 0 && (
-                <div className="p-3 bg-blue-500/10 border border-blue-500/20 rounded-xl text-xs text-blue-300 flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <Users className="w-4 h-4 text-blue-400 shrink-0" />
-                    <span>
-                      <strong>{unassignedStudents.length}</strong> enrolled {unassignedStudents.length === 1 ? "student has" : "students have"} not been assigned to an academic batch.
-                    </span>
-                  </div>
-                  <button
-                    onClick={() => setActiveTab("students")}
-                    className="text-xs font-bold text-blue-400 hover:underline shrink-0"
-                  >
-                    Assign Batches →
-                  </button>
-                </div>
+            {institute?.slug && (
+              <button
+                type="button"
+                onClick={handleCopyAdmitLink}
+                className="w-full flex items-center justify-between gap-2 px-3 min-h-[44px] rounded-md bg-well/70 hover:bg-well border border-rule text-[11px] font-medium text-ink"
+              >
+                <span className="truncate font-mono">/admit/{institute.slug}</span>
+                {copiedAdmitLink ? (
+                  <Check className="w-3.5 h-3.5 text-stamp shrink-0" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5 text-ink-muted shrink-0" />
+                )}
+              </button>
+            )}
+          </div>
+        </aside>
+
+        {/* Main Workspace Content */}
+        <main className="flex-1 min-w-0 max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+          {/* Mobile & Tablet Horizontal Navigation Strip + Quick Search */}
+          <div className="lg:hidden space-y-3 no-print">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={focusStudentSearch}
+                className="flex-1 flex items-center gap-2 px-3 min-h-[44px] rounded-md bg-sheet border border-rule text-sm text-ink-muted"
+              >
+                <Search className="w-4 h-4 text-ink-subtle shrink-0" />
+                <span>Quick search student...</span>
+              </button>
+              {institute?.slug && (
+                <button
+                  type="button"
+                  onClick={handleCopyAdmitLink}
+                  className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-md bg-sheet border border-rule text-xs font-medium text-ink shrink-0"
+                  title="Copy Public Admission Link"
+                >
+                  {copiedAdmitLink ? <Check className="w-3.5 h-3.5 text-stamp" /> : <Copy className="w-3.5 h-3.5 text-ink-muted" />}
+                  <span>Admit Link</span>
+                </button>
               )}
             </div>
 
-            {/* Quick Actions Panel */}
-            <div className="p-6 bg-slate-900 border border-slate-800 rounded-2xl space-y-4">
-              <h3 className="text-sm font-bold text-white uppercase tracking-wider">Quick Institute Actions</h3>
-              <div className="flex flex-wrap gap-3">
-                <button
-                  onClick={() => setShowNewStudentModal(true)}
-                  className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-xl transition-all shadow-md shadow-blue-900/20"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Enroll Student</span>
-                </button>
-                <button
-                  onClick={() => setShowExcelImportModal(true)}
-                  className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl transition-all shadow-md shadow-emerald-900/20"
-                >
-                  <UploadCloud className="w-4 h-4" />
-                  <span>Import Students from Excel</span>
-                </button>
-                <button
-                  onClick={() => setShowBulkInvoiceModal(true)}
-                  className="flex items-center gap-2 px-4 py-2.5 bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold rounded-xl transition-all shadow-md shadow-purple-900/20"
-                >
-                  <FileSpreadsheet className="w-4 h-4" />
-                  <span>Bulk Issue Invoices</span>
-                </button>
-                <button
-                  onClick={() => setShowNewTeacherModal(true)}
-                  className="flex items-center gap-2 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700 transition-all"
-                >
-                  <UserPlus className="w-4 h-4" />
-                  <span>Add Teacher Account</span>
-                </button>
-                <button
-                  onClick={() => setShowNewBatchModal(true)}
-                  className="flex items-center gap-2 px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700 transition-all"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Create Batch</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ============================================================ */}
-        {/* TAB 2: BATCHES MANAGEMENT                                    */}
-        {/* ============================================================ */}
-        {activeTab === "batches" && (
-          <div className="space-y-6 fade-in">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-              <div>
-                <h2 className="text-lg font-bold text-white">Batches Roster</h2>
-                <p className="text-xs text-slate-400 mt-0.5">Manage coaching cohorts and assign teachers</p>
-              </div>
-              <div className="flex items-center gap-3">
-                <label className="flex items-center gap-2 text-xs text-slate-400 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={showArchivedBatches}
-                    onChange={e => {
-                      setShowArchivedBatches(e.target.checked);
-                      fetchBatches(e.target.checked);
-                    }}
-                    className="rounded border-slate-700 bg-slate-900 text-blue-600 focus:ring-0"
-                  />
-                  <span>Show Archived Batches</span>
-                </label>
-
-                <button
-                  onClick={() => setShowNewBatchModal(true)}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-xl transition-all"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>New Batch</span>
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {batches.map(b => {
-                const isArchived = Boolean(b.deleted_at);
+            <div className="flex items-center gap-1.5 bg-well/80 p-1 rounded-lg border border-rule overflow-x-auto">
+              {navItems.map((tab) => {
+                const TabIcon = tab.icon;
+                const isActive = activeTab === tab.id;
                 return (
-                  <div
-                    key={b.id}
-                    className={`border rounded-2xl p-5 space-y-4 transition-all ${
-                      isArchived
-                        ? "bg-slate-950/60 border-rose-500/20 opacity-70"
-                        : "bg-slate-900 border-slate-800"
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setActiveTab(tab.id)}
+                    aria-current={isActive ? "page" : undefined}
+                    className={`flex items-center gap-1.5 px-3 min-h-[44px] text-xs rounded-md whitespace-nowrap ${
+                      isActive
+                        ? "bg-sheet text-ink font-semibold border border-rule shadow-sm"
+                        : "text-ink-muted hover:text-ink font-medium"
                     }`}
                   >
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <h4 className="text-base font-bold text-white">{b.name}</h4>
-                          {isArchived && (
-                            <span className="text-[10px] uppercase font-bold px-2 py-0.5 bg-rose-500/10 text-rose-400 rounded">
-                              Archived
-                            </span>
-                          )}
-                        </div>
-                        <span className="text-xs text-slate-500">{b.academic_year || "2026-2027"}</span>
-                      </div>
-                      <span className="text-xs px-2.5 py-0.5 rounded-full bg-blue-500/10 text-blue-400 font-medium">
-                        {b.student_count || 0} Students
-                      </span>
-                    </div>
-
-                    <div className="border-t border-slate-800/80 pt-3 flex justify-between items-center text-xs">
-                      <div>
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 block mb-1">
-                          Assigned Teachers
-                        </span>
-                        <span className="text-slate-300">
-                          {b.assigned_teachers?.length > 0
-                            ? b.assigned_teachers.map(t => t.full_name).join(", ")
-                            : <span className="text-slate-500 italic">No teacher assigned</span>}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        {!isArchived ? (
-                          <>
-                            <button
-                              onClick={() => {
-                                setSelectedBatchForAssign(b);
-                                setSelectedTeacherIdToAssign("");
-                                setShowAssignTeacherModal(true);
-                              }}
-                              className="text-[11px] text-blue-400 hover:text-blue-300 font-semibold"
-                            >
-                              + Assign
-                            </button>
-                            <button
-                              onClick={() => setArchiveModalBatch(b)}
-                              className="p-1 text-slate-500 hover:text-rose-400 rounded transition-colors"
-                              title="Archive Batch"
-                            >
-                              <Archive className="w-3.5 h-3.5" />
-                            </button>
-                          </>
-                        ) : (
-                          <button
-                            onClick={() => handleRestoreBatch(b)}
-                            className="inline-flex items-center gap-1 text-[11px] text-emerald-400 hover:text-emerald-300 font-semibold"
-                          >
-                            <RotateCcw className="w-3 h-3" />
-                            <span>Restore</span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
+                    <TabIcon className={`w-3.5 h-3.5 ${isActive ? "text-stamp" : "text-ink-subtle"}`} />
+                    <span>{tab.label}</span>
+                  </button>
                 );
               })}
             </div>
           </div>
-        )}
 
-        {/* ============================================================ */}
-        {/* TAB 3: STUDENTS DIRECTORY & EXCEL IMPORT                     */}
-        {/* ============================================================ */}
-        {activeTab === "students" && (
-          <div className="space-y-6 fade-in">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-              <div>
-                <h2 className="text-lg font-bold text-white">Students Directory</h2>
-                <p className="text-xs text-slate-400 mt-0.5">Search, enroll, import via Excel, transfer, and safely archive students</p>
+          {/* ============================================================ */}
+          {/* TAB 1: OVERVIEW METRICS & COMMAND CENTER                     */}
+          {/* ============================================================ */}
+          {activeTab === "overview" && (
+            <div className="space-y-6 fade-in">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-4 border-b border-rule">
+                <div>
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-stamp font-semibold">
+                    Institute Command Ledger
+                  </span>
+                  <h1 className="font-serif text-2xl sm:text-3xl font-medium text-ink tracking-tight mt-0.5">
+                    {institute?.name || "Director Overview"}
+                  </h1>
+                </div>
+                <span className="text-xs font-mono text-ink-muted bg-sheet px-3 py-1.5 rounded-md border border-rule tnum self-start sm:self-auto">
+                  {formatDate(todayStr)}
+                </span>
               </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setShowExcelImportModal(true)}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-xl transition-all"
-                >
-                  <UploadCloud className="w-4 h-4" />
-                  <span>Import Excel</span>
-                </button>
-                <button
-                  onClick={() => setShowNewStudentModal(true)}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-xl transition-all"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Enroll Student</span>
-                </button>
-              </div>
-            </div>
 
-            {/* Filter & Search Bar */}
-            <div className="flex flex-col sm:flex-row justify-between items-center gap-3 bg-slate-900 p-3 rounded-2xl border border-slate-800">
-              <div className="flex items-center gap-3 w-full sm:w-auto flex-1">
-                <div className="relative flex-1">
-                  <Search className="w-4 h-4 text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    placeholder="Search student by name, roll, or phone..."
-                    value={searchStudent}
-                    onChange={e => setSearchStudent(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl pl-10 pr-4 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500"
-                  />
+              {/* Onboarding Checklist for campus setup */}
+              <OnboardingChecklist
+                institute={institute}
+                students={students}
+                batches={batches}
+                invoices={invoices}
+                onNavigate={(tab) => setActiveTab(tab)}
+              />
+
+              {/* 4 KPI Ledger Cards (Attio-style 3px semantic left borders) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+                <div className="p-5 bg-sheet border border-rule border-l-[3px] border-l-stamp rounded-lg">
+                  <div className="flex items-center justify-between text-ink-muted mb-2">
+                    <span className="text-[11px] uppercase tracking-wider font-semibold">Total Students</span>
+                    <Users className="w-4 h-4 text-stamp" />
+                  </div>
+                  <div className="text-3xl font-semibold text-ink tnum">{totalStudents}</div>
+                  <div className="text-xs text-ink-muted mt-1 tnum">Across {totalBatches} active batches</div>
                 </div>
 
-                <select
-                  value={filterBatchId}
-                  onChange={e => setFilterBatchId(e.target.value)}
-                  className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500"
+                <div className="p-5 bg-sheet border border-rule border-l-[3px] border-l-ink rounded-lg">
+                  <div className="flex items-center justify-between text-ink-muted mb-2">
+                    <span className="text-[11px] uppercase tracking-wider font-semibold">Total Batches</span>
+                    <Layers className="w-4 h-4 text-ink-muted" />
+                  </div>
+                  <div className="text-3xl font-semibold text-ink tnum">{totalBatches}</div>
+                  <div className="text-xs text-ink-muted mt-1 tnum">{totalTeachers} assigned teachers</div>
+                </div>
+
+                <div className="p-5 bg-sheet border border-rule border-l-[3px] border-l-stamp rounded-lg">
+                  <div className="flex items-center justify-between text-ink-muted mb-2">
+                    <span className="text-[11px] uppercase tracking-wider font-semibold">Fees Collected</span>
+                    <IndianRupee className="w-4 h-4 text-stamp" />
+                  </div>
+                  <div className="text-2xl sm:text-3xl font-semibold text-ink font-mono tnum">
+                    {formatCurrency(totalRevenueCollectedPaise)}
+                  </div>
+                  <div className="text-xs text-ink-muted mt-1">Recorded across cash &amp; online</div>
+                </div>
+
+                <div
+                  className={`p-5 bg-sheet border border-rule border-l-[3px] rounded-lg ${
+                    totalRevenueDuePaise - totalRevenueCollectedPaise > 0
+                      ? "border-l-ochre"
+                      : "border-l-rule-strong"
+                  }`}
                 >
-                  <option value="">All Batches</option>
-                  {batches.map(b => (
-                    <option key={b.id} value={b.id}>{b.name}</option>
-                  ))}
-                </select>
+                  <div className="flex items-center justify-between text-ink-muted mb-2">
+                    <span className="text-[11px] uppercase tracking-wider font-semibold">Outstanding Fees</span>
+                    <CreditCard
+                      className={`w-4 h-4 ${
+                        totalRevenueDuePaise - totalRevenueCollectedPaise > 0 ? "text-ochre" : "text-ink-subtle"
+                      }`}
+                    />
+                  </div>
+                  <div
+                    className={`text-2xl sm:text-3xl font-semibold font-mono tnum ${
+                      totalRevenueDuePaise - totalRevenueCollectedPaise > 0 ? "text-ochre" : "text-ink"
+                    }`}
+                  >
+                    {formatCurrency(Math.max(0, totalRevenueDuePaise - totalRevenueCollectedPaise))}
+                  </div>
+                  <div className="text-xs text-ink-muted mt-1">Across unpaid and partial bills</div>
+                </div>
               </div>
 
-              <label className="flex items-center gap-2 text-xs text-slate-400 cursor-pointer shrink-0">
-                <input
-                  type="checkbox"
-                  checked={showArchivedStudents}
-                  onChange={e => {
-                    setShowArchivedStudents(e.target.checked);
-                    fetchStudents(e.target.checked);
-                  }}
-                  className="rounded border-slate-700 bg-slate-950 text-blue-600 focus:ring-0"
-                />
-                <span>Show Archived Students</span>
-              </label>
-            </div>
-
-            {/* Students Table */}
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-950/70 text-slate-400 text-[10px] uppercase font-semibold">
-                  <tr>
-                    <th
-                      onClick={() => toggleStudentSort("roll_no")}
-                      className="py-3 px-4 cursor-pointer select-none group hover:text-white transition-colors"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span>Roll</span>
-                        {studentSortField === "roll_no" ? (
-                          studentSortDir === "asc" ? <ArrowUp className="w-3 h-3 text-blue-400" /> : <ArrowDown className="w-3 h-3 text-blue-400" />
-                        ) : (
-                          <ArrowUpDown className="w-3 h-3 text-slate-600 group-hover:text-slate-400" />
-                        )}
-                      </div>
-                    </th>
-                    <th
-                      onClick={() => toggleStudentSort("full_name")}
-                      className="py-3 px-4 cursor-pointer select-none group hover:text-white transition-colors"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span>Student Name</span>
-                        {studentSortField === "full_name" ? (
-                          studentSortDir === "asc" ? <ArrowUp className="w-3 h-3 text-blue-400" /> : <ArrowDown className="w-3 h-3 text-blue-400" />
-                        ) : (
-                          <ArrowUpDown className="w-3 h-3 text-slate-600 group-hover:text-slate-400" />
-                        )}
-                      </div>
-                    </th>
-                    <th
-                      onClick={() => toggleStudentSort("batch")}
-                      className="py-3 px-4 cursor-pointer select-none group hover:text-white transition-colors"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <span>Batch</span>
-                        {studentSortField === "batch" ? (
-                          studentSortDir === "asc" ? <ArrowUp className="w-3 h-3 text-blue-400" /> : <ArrowDown className="w-3 h-3 text-blue-400" />
-                        ) : (
-                          <ArrowUpDown className="w-3 h-3 text-slate-600 group-hover:text-slate-400" />
-                        )}
-                      </div>
-                    </th>
-                    <th className="py-3 px-4">Guardian Contact</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/60">
-                  {paginatedStudents.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="py-8 text-center text-slate-500 text-xs">
-                        No students found matching your criteria.
-                      </td>
-                    </tr>
-                  ) : (
-                    paginatedStudents.map(s => {
-                      const isArchived = Boolean(s.deleted_at);
-                      return (
-                        <tr
-                          key={s.id}
-                          className={`hover:bg-slate-800/30 ${isArchived ? "bg-slate-950/40 text-slate-400" : ""}`}
-                        >
-                          <td className="py-3 px-4 font-mono text-xs text-slate-500">{s.roll_no || "—"}</td>
-                          <td className="py-3 px-4">
-                            <div className="flex items-center gap-2">
-                              <button
-                                onClick={() => {
-                                  setSelectedStudentForProfile(s);
-                                  setProfileModalOpen(true);
-                                }}
-                                className="font-semibold text-slate-200 hover:text-blue-400 transition-colors text-left"
-                                title="View Student Profile & Ledger"
-                              >
-                                {s.full_name}
-                              </button>
-                              {isArchived && (
-                                <span className="text-[9px] uppercase font-bold px-1.5 py-0.5 rounded bg-rose-500/10 text-rose-400">
-                                  Archived
-                                </span>
-                              )}
-                            </div>
-                          </td>
-                          <td className="py-3 px-4 text-xs text-slate-300 font-medium">
-                            {s.batches?.name || "General"}
-                          </td>
-                          <td className="py-3 px-4 text-xs font-mono text-slate-400">
-                            {s.guardian_phone}
-                          </td>
-                          <td className="py-3 px-4 text-right space-x-2">
-                            {!isArchived ? (
-                              <>
-                                <button
-                                  onClick={() => {
-                                    setSelectedStudentForProfile(s);
-                                    setProfileModalOpen(true);
-                                  }}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 border border-blue-500/20 text-xs font-medium rounded-lg transition-colors"
-                                >
-                                  <FileText className="w-3.5 h-3.5" />
-                                  <span>Profile</span>
-                                </button>
-                                <button
-                                  onClick={() => {
-                                    setSelectedStudentForTransfer(s);
-                                    setTransferModalOpen(true);
-                                  }}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/20 text-xs font-semibold rounded-lg transition-colors"
-                                >
-                                  <ArrowRightLeft className="w-3.5 h-3.5" />
-                                  <span>Transfer</span>
-                                </button>
-                                <button
-                                  onClick={() => setArchiveModalStudent(s)}
-                                  className="p-1 text-slate-500 hover:text-rose-400 rounded transition-colors inline-flex items-center"
-                                  title="Archive Student (Soft Delete)"
-                                >
-                                  <Archive className="w-3.5 h-3.5" />
-                                </button>
-                              </>
-                            ) : (
-                              <button
-                                onClick={() => handleRestoreStudent(s)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/20 text-xs font-semibold rounded-lg transition-colors"
-                              >
-                                <RotateCcw className="w-3 h-3" />
-                                <span>Restore</span>
-                              </button>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-
-              {/* Pagination Controls */}
-              {sortedStudents.length > 0 && (
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 bg-slate-950/70 border-t border-slate-800 text-xs text-slate-400">
+              {/* Daily Operations Command Center */}
+              <div className="p-5 sm:p-6 bg-sheet border border-rule rounded-lg space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
-                    Showing{" "}
-                    <span className="font-semibold text-white">
-                      {((studentPage - 1) * STUDENTS_PER_PAGE) + 1}
-                    </span>{" "}
-                    to{" "}
-                    <span className="font-semibold text-white">
-                      {Math.min(studentPage * STUDENTS_PER_PAGE, sortedStudents.length)}
-                    </span>{" "}
-                    of{" "}
-                    <span className="font-semibold text-white font-mono">{sortedStudents.length}</span> students
+                    <h2 className="font-serif text-lg font-medium text-ink flex items-center gap-2">
+                      <ShieldAlert className="w-4 h-4 text-stamp" />
+                      <span>Daily Operations Desk</span>
+                    </h2>
+                    <p className="text-xs text-ink-muted mt-0.5">
+                      Fee recovery queues, upcoming due dates, and monthly WhatsApp allowance
+                    </p>
+                  </div>
+                  <span className="text-[11px] font-mono text-ink-muted bg-paper px-2.5 py-1 rounded border border-rule tnum self-start sm:self-auto">
+                    {formatDate(todayStr)}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {/* Alert 1: Overdue Invoices */}
+                  <div
+                    className={`p-4 rounded-md border border-l-[3px] flex flex-col justify-between ${
+                      overdueInvoices.length > 0
+                        ? "bg-terracotta-soft/45 border-terracotta/25 border-l-terracotta"
+                        : "bg-paper border-rule border-l-stamp"
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                          Overdue Fees
+                        </span>
+                        {overdueInvoices.length > 0 ? (
+                          <AlertCircle className="w-4 h-4 text-terracotta" />
+                        ) : (
+                          <CheckCircle2 className="w-4 h-4 text-stamp" />
+                        )}
+                      </div>
+                      <div className="text-2xl font-semibold mt-2 font-mono text-ink tnum">
+                        {overdueInvoices.length} {overdueInvoices.length === 1 ? "Bill" : "Bills"}
+                      </div>
+                      <div className="text-xs mt-1">
+                        {overdueInvoices.length > 0 ? (
+                          <span className="text-terracotta font-semibold tnum">
+                            {formatCurrency(totalOverdueBalancePaise)} unpaid
+                          </span>
+                        ) : (
+                          <span className="text-stamp font-medium">Zero past-due invoices</span>
+                        )}
+                      </div>
+                    </div>
+
+                    {overdueInvoices.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFeeFilterStatus("unpaid");
+                          setActiveTab("fees");
+                        }}
+                        className="mt-4 text-xs font-semibold text-terracotta hover:underline flex items-center gap-1 min-h-[44px]"
+                      >
+                        <span>Collect Overdue Bills</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => setStudentPage(p => Math.max(1, p - 1))}
-                      disabled={studentPage === 1}
-                      className="px-2.5 py-1.5 rounded-lg border border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors inline-flex items-center gap-1"
-                    >
-                      <ChevronLeft className="w-3.5 h-3.5" />
-                      <span>Prev</span>
-                    </button>
+                  {/* Alert 2: Due Soon (Next 7 Days) */}
+                  <div
+                    className={`p-4 rounded-md border border-l-[3px] flex flex-col justify-between ${
+                      dueSoonInvoices.length > 0
+                        ? "bg-ochre-soft/50 border-ochre/25 border-l-ochre"
+                        : "bg-paper border-rule border-l-rule-strong"
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                          Upcoming Fees (7 Days)
+                        </span>
+                        <Calendar className={`w-4 h-4 ${dueSoonInvoices.length > 0 ? "text-ochre" : "text-ink-subtle"}`} />
+                      </div>
+                      <div className="text-2xl font-semibold mt-2 font-mono text-ink tnum">
+                        {dueSoonInvoices.length} {dueSoonInvoices.length === 1 ? "Bill" : "Bills"}
+                      </div>
+                      <div className="text-xs mt-1">
+                        {dueSoonInvoices.length > 0 ? (
+                          <span className="text-ochre font-semibold tnum">
+                            {formatCurrency(totalDueSoonBalancePaise)} coming due
+                          </span>
+                        ) : (
+                          <span className="text-ink-muted">No invoices due within 7 days</span>
+                        )}
+                      </div>
+                    </div>
 
-                    <span className="px-3 py-1 rounded-lg bg-slate-900 border border-slate-800 font-mono text-[11px] text-slate-300">
-                      {studentPage} / {totalStudentPages}
-                    </span>
+                    {dueSoonInvoices.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab("fees")}
+                        className="mt-4 text-xs font-semibold text-ochre hover:underline flex items-center gap-1 min-h-[44px]"
+                      >
+                        <span>Review Upcoming Bills</span>
+                        <ChevronRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Alert 3: WhatsApp Quota Health */}
+                  <div
+                    className={`p-4 rounded-md border border-l-[3px] flex flex-col justify-between ${
+                      isQuotaReached
+                        ? "bg-terracotta-soft/45 border-terracotta/25 border-l-terracotta"
+                        : usagePercentage >= 80
+                        ? "bg-ochre-soft/50 border-ochre/25 border-l-ochre"
+                        : "bg-paper border-rule border-l-stamp"
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                          WhatsApp Allowance
+                        </span>
+                        <MessageSquare className="w-4 h-4 text-stamp" />
+                      </div>
+                      <div className="text-2xl font-semibold mt-2 font-mono text-ink tnum">
+                        {messagesUsedThisMonth}{" "}
+                        <span className="text-xs font-normal text-ink-muted">
+                          / {effectiveLimit === 0 ? "∞" : effectiveLimit}
+                        </span>
+                      </div>
+                      <div className="text-xs mt-1">
+                        {isQuotaReached ? (
+                          <span className="text-terracotta font-semibold">Monthly limit reached</span>
+                        ) : (
+                          <span className={usagePercentage >= 80 ? "text-ochre font-semibold tnum" : "text-stamp font-medium tnum"}>
+                            {effectiveLimit > 0 ? `${100 - usagePercentage}% balance remaining` : "Unlimited Plan"}
+                          </span>
+                        )}
+                      </div>
+                    </div>
 
                     <button
-                      onClick={() => setStudentPage(p => Math.min(totalStudentPages, p + 1))}
-                      disabled={studentPage >= totalStudentPages}
-                      className="px-2.5 py-1.5 rounded-lg border border-slate-800 bg-slate-900 text-slate-300 hover:text-white hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors inline-flex items-center gap-1"
+                      type="button"
+                      onClick={() => setActiveTab("messages")}
+                      className="mt-4 text-xs font-semibold text-stamp hover:underline flex items-center gap-1 min-h-[44px]"
                     >
-                      <span>Next</span>
+                      <span>View Dispatch Outbox</span>
                       <ChevronRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
-              )}
-            </div>
-          </div>
-        )}
 
-        {/* ============================================================ */}
-        {/* TAB 4: TEACHERS & STAFF MANAGEMENT                           */}
-        {/* ============================================================ */}
-        {activeTab === "teachers" && (
-          <div className="space-y-6 fade-in">
-            <div className="flex justify-between items-center">
-              <div>
-                <h2 className="text-lg font-bold text-white">Teachers & Staff</h2>
-                <p className="text-xs text-slate-400 mt-0.5">Faculty accounts scoped strictly to their assigned cohorts</p>
+                {unassignedStudents.length > 0 && (
+                  <div className="p-3.5 bg-ochre-soft/50 border border-ochre/25 rounded-md text-xs text-ink flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Users className="w-4 h-4 text-ochre shrink-0" />
+                      <span>
+                        <strong className="tnum">{unassignedStudents.length}</strong> enrolled{" "}
+                        {unassignedStudents.length === 1 ? "student has" : "students have"} not been assigned to an academic batch.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("students")}
+                      className="text-xs font-semibold text-ochre hover:underline shrink-0 self-start sm:self-auto min-h-[44px] inline-flex items-center"
+                    >
+                      Assign Batches →
+                    </button>
+                  </div>
+                )}
               </div>
-              <button
-                onClick={() => setShowNewTeacherModal(true)}
-                className="flex items-center gap-1.5 px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold rounded-xl transition-all shadow-md shadow-purple-900/20"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Add Teacher Account</span>
-              </button>
-            </div>
 
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-950/70 text-slate-400 text-[10px] uppercase font-semibold">
-                  <tr>
-                    <th className="py-3 px-4">Faculty Name</th>
-                    <th className="py-3 px-4">Email</th>
-                    <th className="py-3 px-4">Contact Phone</th>
-                    <th className="py-3 px-4">Assigned Cohorts</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/60">
-                  {teachers.length === 0 ? (
-                    <tr>
-                      <td colSpan={4} className="py-8 text-center text-slate-500 text-xs">
-                        No faculty members registered yet. Click "Add Teacher Account" to create credentials.
-                      </td>
-                    </tr>
-                  ) : (
-                    teachers.map(t => (
-                      <tr key={t.id} className="hover:bg-slate-800/30">
-                        <td className="py-3 px-4 font-semibold text-slate-200">{t.full_name}</td>
-                        <td className="py-3 px-4 text-xs font-mono text-slate-400">{t.email}</td>
-                        <td className="py-3 px-4 text-xs font-mono text-slate-400">{t.phone || "—"}</td>
-                        <td className="py-3 px-4 text-xs text-slate-300">
-                          {t.assigned_batches?.length > 0 ? (
-                            <div className="flex flex-wrap gap-1">
-                              {t.assigned_batches.map(b => (
-                                <span key={b.id} className="px-2 py-0.5 rounded bg-purple-500/10 text-purple-400 text-[11px] font-medium border border-purple-500/20">
-                                  {b.name}
-                                </span>
-                              ))}
-                            </div>
-                          ) : (
-                            <span className="text-slate-500 italic">No batches assigned yet</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))
+              {/* Quick Actions Panel */}
+              <div className="p-5 sm:p-6 bg-sheet border border-rule rounded-lg space-y-4">
+                <h2 className="text-xs font-semibold text-ink-muted uppercase tracking-wider">
+                  Quick Institute Actions
+                </h2>
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowNewStudentModal(true)}
+                    className="inline-flex items-center gap-2 px-4 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white text-xs font-semibold rounded-md"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Enroll Student</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowExcelImportModal(true)}
+                    className="inline-flex items-center gap-2 px-4 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
+                  >
+                    <UploadCloud className="w-4 h-4 text-stamp" />
+                    <span>Import Students from Excel</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowBulkInvoiceModal(true)}
+                    className="inline-flex items-center gap-2 px-4 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
+                  >
+                    <FileSpreadsheet className="w-4 h-4 text-stamp" />
+                    <span>Bulk Issue Invoices</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewTeacherModal(true)}
+                    className="inline-flex items-center gap-2 px-4 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
+                  >
+                    <UserPlus className="w-4 h-4 text-ink-muted" />
+                    <span>Add Teacher Account</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewBatchModal(true)}
+                    className="inline-flex items-center gap-2 px-4 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
+                  >
+                    <Plus className="w-4 h-4 text-ink-muted" />
+                    <span>Create Batch</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ============================================================ */}
+          {/* TAB 2: BATCHES MANAGEMENT                                    */}
+          {/* ============================================================ */}
+          {activeTab === "batches" && (
+            <div className="space-y-6 fade-in">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-rule">
+                <div>
+                  <h2 className="font-serif text-2xl font-medium text-ink">Batches Roster</h2>
+                  <p className="text-xs text-ink-muted mt-0.5">
+                    Manage coaching cohorts, assign faculty, and share your public admission link
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-3">
+                  {institute?.slug && (
+                    <button
+                      type="button"
+                      onClick={handleCopyAdmitLink}
+                      className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well text-ink text-xs font-medium rounded-md border border-rule-strong"
+                    >
+                      {copiedAdmitLink ? <Check className="w-3.5 h-3.5 text-stamp" /> : <Copy className="w-3.5 h-3.5 text-ink-muted" />}
+                      <span className="font-mono">/admit/{institute.slug}</span>
+                    </button>
                   )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
 
-        {/* ============================================================ */}
-        {/* TAB 5: FEES & INVOICES LEDGER                                */}
-        {/* ============================================================ */}
-        {activeTab === "fees" && (
-          <div className="space-y-6 fade-in">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-              <div>
-                <h2 className="text-lg font-bold text-white">Fee Invoices & Payments</h2>
-                <p className="text-xs text-slate-400 mt-0.5">Issue tuition invoices, collect payments, and print branded receipts</p>
+                  <label className="flex items-center gap-2 text-xs text-ink-muted cursor-pointer min-h-[44px]">
+                    <input
+                      type="checkbox"
+                      checked={showArchivedBatches}
+                      onChange={e => {
+                        setShowArchivedBatches(e.target.checked);
+                        fetchBatches(e.target.checked);
+                      }}
+                      className="rounded border-rule-strong text-stamp focus:ring-stamp"
+                    />
+                    <span>Show Archived</span>
+                  </label>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowNewBatchModal(true)}
+                    className="inline-flex items-center gap-1.5 px-4 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white text-xs font-semibold rounded-md"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>New Batch</span>
+                  </button>
+                </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <a
-                  href={`/api/fees/export?format=csv${feeFilterBatchId ? `&batch_id=${feeFilterBatchId}` : ""}`}
-                  download
-                  className="flex items-center gap-1.5 px-3 py-2 bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white text-xs font-semibold rounded-xl border border-slate-800 transition-colors shadow-sm"
-                  title="Export Unpaid Defaulters as CSV"
-                >
-                  <Download className="w-3.5 h-3.5 text-blue-400" />
-                  <span>Export CSV</span>
-                </a>
-                <a
-                  href={`/api/fees/export?format=xlsx${feeFilterBatchId ? `&batch_id=${feeFilterBatchId}` : ""}`}
-                  download
-                  className="flex items-center gap-1.5 px-3 py-2 bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white text-xs font-semibold rounded-xl border border-slate-800 transition-colors shadow-sm"
-                  title="Export Unpaid Defaulters as Excel Spreadsheet"
-                >
-                  <Download className="w-3.5 h-3.5 text-emerald-400" />
-                  <span>Export Excel</span>
-                </a>
-                <button
-                  onClick={() => setShowBulkInvoiceModal(true)}
-                  className="flex items-center gap-1.5 px-3.5 py-2 bg-purple-600 hover:bg-purple-500 text-white text-xs font-semibold rounded-xl transition-all shadow-md shadow-purple-900/20"
-                >
-                  <FileSpreadsheet className="w-4 h-4" />
-                  <span>Bulk Issue by Batch</span>
-                </button>
-                <button
-                  onClick={() => setShowNewInvoiceModal(true)}
-                  className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-xl transition-all shadow-md shadow-blue-900/20"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Issue Fee Invoice</span>
-                </button>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                {batches.map(b => {
+                  const isArchived = Boolean(b.deleted_at);
+                  return (
+                    <div
+                      key={b.id}
+                      className={`border rounded-lg p-5 space-y-4 ${
+                        isArchived
+                          ? "bg-paper border-terracotta/30 border-l-[3px] border-l-terracotta opacity-80"
+                          : "bg-sheet border-rule sheet-lift"
+                      }`}
+                    >
+                      <div className="flex justify-between items-start gap-2">
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h3 className="font-serif text-lg font-medium text-ink">{b.name}</h3>
+                            {isArchived && (
+                              <span className="text-[10px] uppercase font-semibold px-2 py-0.5 bg-terracotta-soft text-terracotta rounded">
+                                Archived
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-xs font-mono text-ink-muted tnum">
+                            {b.academic_year || "2026-2027"}
+                          </span>
+                        </div>
+                        <span className="text-xs px-2.5 py-0.5 rounded bg-stamp-soft text-stamp font-mono font-semibold border border-stamp/20 tnum shrink-0">
+                          {b.student_count || 0} Students
+                        </span>
+                      </div>
+
+                      <div className="border-t border-rule pt-3 flex justify-between items-center gap-3 text-xs">
+                        <div className="min-w-0">
+                          <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-subtle block mb-1">
+                            Assigned Teachers
+                          </span>
+                          <span className="text-ink truncate block">
+                            {b.assigned_teachers?.length > 0
+                              ? b.assigned_teachers.map(t => t.full_name).join(", ")
+                              : <span className="text-ink-subtle italic">No teacher assigned</span>}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          {!isArchived ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedBatchForAssign(b);
+                                  setSelectedTeacherIdToAssign("");
+                                  setShowAssignTeacherModal(true);
+                                }}
+                                className="text-xs text-stamp hover:text-stamp-hover font-semibold min-h-[44px] px-2.5 inline-flex items-center rounded hover:bg-stamp-soft"
+                              >
+                                + Assign
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setArchiveModalBatch(b)}
+                                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-ink-subtle hover:text-terracotta hover:bg-terracotta-soft/50 rounded-md"
+                                title="Archive Batch"
+                                aria-label={`Archive ${b.name}`}
+                              >
+                                <Archive className="w-4 h-4" />
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleRestoreBatch(b)}
+                              className="inline-flex items-center gap-1 text-xs text-stamp hover:text-stamp-hover font-semibold min-h-[44px] px-3 rounded bg-stamp-soft"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>Restore</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
+          )}
 
-            {/* Filter Bar: Batch & Status */}
-            <div className="flex flex-col sm:flex-row justify-between items-center gap-3 bg-slate-900 p-3 rounded-2xl border border-slate-800">
-              <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
-                <div className="flex items-center gap-2">
-                  <Filter className="w-3.5 h-3.5 text-slate-500" />
-                  <span className="text-xs text-slate-400 font-medium">Batch:</span>
+          {/* ============================================================ */}
+          {/* TAB 3: STUDENTS DIRECTORY & EXCEL IMPORT                     */}
+          {/* ============================================================ */}
+          {activeTab === "students" && (
+            <div className="space-y-6 fade-in">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-rule">
+                <div>
+                  <h2 className="font-serif text-2xl font-medium text-ink">Students Directory</h2>
+                  <p className="text-xs text-ink-muted mt-0.5">
+                    Search, enroll, import via Excel, transfer batches, and archive records
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowExcelImportModal(true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
+                  >
+                    <UploadCloud className="w-4 h-4 text-stamp" />
+                    <span>Import Excel</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewStudentModal(true)}
+                    className="inline-flex items-center gap-1.5 px-4 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white text-xs font-semibold rounded-md"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Enroll Student</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Filter & Search Bar */}
+              <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-sheet p-3.5 rounded-lg border border-rule">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
+                  <div className="relative flex-1">
+                    <Search className="w-4 h-4 text-ink-subtle absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      ref={studentSearchInputRef}
+                      type="text"
+                      aria-label="Search students by name, roll number, or guardian phone"
+                      placeholder="Search student by name, roll, or phone..."
+                      value={searchStudent}
+                      onChange={e => setSearchStudent(e.target.value)}
+                      className="w-full bg-paper border border-rule-strong rounded-md pl-10 pr-16 min-h-[44px] text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
+                    />
+                    <kbd className="hidden sm:inline-block absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-mono bg-well border border-rule rounded text-ink-subtle pointer-events-none">
+                      {shortcutHint}
+                    </kbd>
+                  </div>
+
                   <select
-                    value={feeFilterBatchId}
-                    onChange={e => setFeeFilterBatchId(e.target.value)}
-                    className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500"
+                    aria-label="Filter students by batch"
+                    value={filterBatchId}
+                    onChange={e => setFilterBatchId(e.target.value)}
+                    className={selectClass}
                   >
                     <option value="">All Batches</option>
                     {batches.map(b => (
@@ -1577,669 +1584,1441 @@ export default function InstituteAdminDashboard() {
                   </select>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-slate-400 font-medium">Status:</span>
-                  <select
-                    value={feeFilterStatus}
-                    onChange={e => setFeeFilterStatus(e.target.value)}
-                    className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500"
-                  >
-                    <option value="">All Statuses</option>
-                    <option value="unpaid">Unpaid Only</option>
-                    <option value="partial">Partially Paid</option>
-                    <option value="paid">Fully Paid</option>
-                  </select>
-                </div>
+                <label className="flex items-center gap-2 text-xs text-ink-muted cursor-pointer shrink-0 min-h-[44px] px-1">
+                  <input
+                    type="checkbox"
+                    checked={showArchivedStudents}
+                    onChange={e => {
+                      setShowArchivedStudents(e.target.checked);
+                      fetchStudents(e.target.checked);
+                    }}
+                    className="rounded border-rule-strong text-stamp focus:ring-stamp"
+                  />
+                  <span>Show Archived Students</span>
+                </label>
               </div>
 
-              <div className="text-xs text-slate-400 font-mono">
-                Showing <span className="text-white font-bold">{filteredInvoices.length}</span> of {invoices.length} invoices
-              </div>
-            </div>
-
-            {/* Cohort Financial Summary Banner (if batch filter active) */}
-            {feeFilterBatchId && (
-              <div className="p-3.5 bg-slate-900 border border-slate-800 rounded-xl flex flex-wrap items-center justify-between text-xs gap-3">
-                <span className="font-semibold text-blue-400 flex items-center gap-1.5">
-                  <Layers className="w-3.5 h-3.5" />
-                  <span>Batch Ledger: {batches.find(b => b.id === feeFilterBatchId)?.name}</span>
-                </span>
-                <div className="flex items-center gap-4 font-mono">
-                  <span>Due: <strong className="text-white">{formatCurrency(filteredFeeDuePaise)}</strong></span>
-                  <span>Paid: <strong className="text-emerald-400">{formatCurrency(filteredFeePaidPaise)}</strong></span>
-                  <span>Outstanding: <strong className="text-amber-400">{formatCurrency(Math.max(0, filteredFeeDuePaise - filteredFeePaidPaise))}</strong></span>
-                </div>
-              </div>
-            )}
-
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-950/70 text-slate-400 text-[10px] uppercase font-semibold">
-                  <tr>
-                    <th className="py-3 px-4">Invoice #</th>
-                    <th className="py-3 px-4">Student</th>
-                    <th className="py-3 px-4">Description</th>
-                    <th className="py-3 px-4 text-right">Amount Due</th>
-                    <th className="py-3 px-4 text-right">Paid</th>
-                    <th className="py-3 px-4 text-center">Status</th>
-                    <th className="py-3 px-4 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/60">
-                  {filteredInvoices.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="py-8 text-center text-slate-500 text-xs">
-                        No fee invoices found matching your filter criteria.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredInvoices.map(inv => {
-                      const balancePaise = Number(inv.amount_due) - Number(inv.amount_paid);
-                      const isPaid = inv.status === "paid";
-                      return (
-                        <tr key={inv.id} className="hover:bg-slate-800/30">
-                          <td className="py-3 px-4 font-mono text-xs font-bold text-slate-300">
-                            {inv.invoice_no}
-                          </td>
-                          <td className="py-3 px-4 text-slate-200">
-                            <div className="font-semibold">{inv.student?.full_name}</div>
-                            <div className="text-[10px] text-slate-500">{inv.student?.batches?.name}</div>
-                          </td>
-                          <td className="py-3 px-4 text-xs text-slate-400">{inv.title}</td>
-                          <td className="py-3 px-4 text-right font-mono font-bold text-slate-200">
-                            {formatCurrency(inv.amount_due)}
-                          </td>
-                          <td className="py-3 px-4 text-right font-mono text-emerald-400 font-semibold">
-                            {formatCurrency(inv.amount_paid)}
-                          </td>
-                          <td className="py-3 px-4 text-center">
-                            <span className={`inline-block px-2.5 py-0.5 rounded text-[10px] font-bold uppercase ${
-                              isPaid ? "bg-emerald-500/10 text-emerald-400" :
-                              inv.status === "partial" ? "bg-amber-500/10 text-amber-400" :
-                              "bg-rose-500/10 text-rose-400"
-                            }`}>
-                              {inv.status}
-                            </span>
-                          </td>
-                          <td className="py-3 px-4 text-right space-x-2">
-                            {!isPaid && (
-                              <>
-                                <button
-                                  onClick={() => handleSendFeeReminder(inv)}
-                                  disabled={sendingReminderId === inv.id || isQuotaReached}
-                                  className="px-2.5 py-1 bg-emerald-500/10 hover:bg-emerald-500/20 disabled:opacity-40 text-emerald-400 border border-emerald-500/20 text-xs font-medium rounded-lg transition-colors inline-flex items-center gap-1"
-                                  title={isQuotaReached ? "WhatsApp quota reached" : "WhatsApp fee reminder to parent"}
-                                >
-                                  {isQuotaReached ? <Lock className="w-3 h-3" /> : <Send className="w-3 h-3" />}
-                                  <span>{sendingReminderId === inv.id ? "Sending..." : "Reminder"}</span>
-                                </button>
-                                <button
-                                  onClick={() => {
-                                    setSelectedInvoiceForPayment(inv);
-                                    setPaymentForm({
-                                      amount: (balancePaise / 100).toString(),
-                                      payment_mode: "cash",
-                                      reference_no: "",
-                                      notes: "",
-                                    });
-                                    setShowPaymentModal(true);
-                                  }}
-                                  className="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg transition-colors"
-                                >
-                                  Collect
-                                </button>
-                              </>
-                            )}
+              {/* Mobile Stacked Cards (Attio 3px left-accent pattern) */}
+              <div className="md:hidden space-y-3">
+                {paginatedStudents.length === 0 ? (
+                  <div className="bg-sheet border border-rule rounded-lg py-8 text-center text-ink-muted text-xs">
+                    No students found matching your criteria.
+                  </div>
+                ) : (
+                  paginatedStudents.map(s => {
+                    const isArchived = Boolean(s.deleted_at);
+                    return (
+                      <div
+                        key={s.id}
+                        className={`bg-sheet border border-rule border-l-[3px] rounded-lg p-4 space-y-3 ${
+                          isArchived ? "border-l-terracotta opacity-75" : "border-l-stamp"
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
                             <button
+                              type="button"
                               onClick={() => {
-                                setModalDocData(inv);
-                                setModalDocType("invoice");
-                                setReceiptModalOpen(true);
+                                setSelectedStudentForProfile(s);
+                                setProfileModalOpen(true);
                               }}
-                              className="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium rounded-lg transition-colors"
+                              className="font-serif text-base font-medium text-ink hover:text-stamp text-left min-h-[44px] inline-flex items-center"
                             >
-                              Print Invoice
+                              {s.full_name}
                             </button>
+                            <div className="text-xs text-ink-muted mt-0.5 flex flex-wrap items-center gap-2">
+                              <span className="font-mono tnum">Roll: {s.roll_no || "-"}</span>
+                              <span>·</span>
+                              <span>{s.batches?.name || "General"}</span>
+                            </div>
+                          </div>
+                          {isArchived && (
+                            <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded bg-terracotta-soft text-terracotta">
+                              Archived
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="text-xs font-mono text-ink-muted tnum">
+                          Guardian: {s.guardian_phone || "-"}
+                        </div>
+
+                        <div className="pt-2 border-t border-rule flex flex-wrap items-center gap-2">
+                          {!isArchived ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedStudentForProfile(s);
+                                  setProfileModalOpen(true);
+                                }}
+                                className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-stamp-soft text-stamp border border-stamp/20 text-xs font-semibold rounded-md"
+                              >
+                                <FileText className="w-3.5 h-3.5" />
+                                <span>Profile</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedStudentForTransfer(s);
+                                  setTransferModalOpen(true);
+                                }}
+                                className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-ochre-soft text-ochre border border-ochre/20 text-xs font-semibold rounded-md"
+                              >
+                                <ArrowRightLeft className="w-3.5 h-3.5" />
+                                <span>Transfer</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setArchiveModalStudent(s)}
+                                className="ml-auto min-w-[44px] min-h-[44px] flex items-center justify-center text-ink-subtle hover:text-terracotta hover:bg-terracotta-soft/50 rounded-md border border-rule"
+                                aria-label={`Archive ${s.full_name}`}
+                              >
+                                <Archive className="w-4 h-4" />
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => handleRestoreStudent(s)}
+                              className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-stamp-soft text-stamp border border-stamp/20 text-xs font-semibold rounded-md"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              <span>Restore</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Desktop Ledger Table */}
+              <div className="hidden md:block bg-sheet border border-rule rounded-lg overflow-hidden">
+                <div className="overflow-x-auto max-h-[65vh]">
+                  <table className="w-full text-left text-sm border-collapse">
+                    <thead className="bg-well text-ink-muted text-[11px] uppercase tracking-wider font-semibold sticky top-0 z-10 border-b border-rule">
+                      <tr>
+                        <th
+                          onClick={() => toggleStudentSort("roll_no")}
+                          className="py-3 px-4 cursor-pointer select-none group hover:text-ink transition-colors"
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span>Roll</span>
+                            {studentSortField === "roll_no" ? (
+                              studentSortDir === "asc" ? <ArrowUp className="w-3 h-3 text-stamp" /> : <ArrowDown className="w-3 h-3 text-stamp" />
+                            ) : (
+                              <ArrowUpDown className="w-3 h-3 text-ink-subtle group-hover:text-ink-muted" />
+                            )}
+                          </div>
+                        </th>
+                        <th
+                          onClick={() => toggleStudentSort("full_name")}
+                          className="py-3 px-4 cursor-pointer select-none group hover:text-ink transition-colors"
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span>Student Name</span>
+                            {studentSortField === "full_name" ? (
+                              studentSortDir === "asc" ? <ArrowUp className="w-3 h-3 text-stamp" /> : <ArrowDown className="w-3 h-3 text-stamp" />
+                            ) : (
+                              <ArrowUpDown className="w-3 h-3 text-ink-subtle group-hover:text-ink-muted" />
+                            )}
+                          </div>
+                        </th>
+                        <th
+                          onClick={() => toggleStudentSort("batch")}
+                          className="py-3 px-4 cursor-pointer select-none group hover:text-ink transition-colors"
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span>Batch</span>
+                            {studentSortField === "batch" ? (
+                              studentSortDir === "asc" ? <ArrowUp className="w-3 h-3 text-stamp" /> : <ArrowDown className="w-3 h-3 text-stamp" />
+                            ) : (
+                              <ArrowUpDown className="w-3 h-3 text-ink-subtle group-hover:text-ink-muted" />
+                            )}
+                          </div>
+                        </th>
+                        <th className="py-3 px-4">Guardian Contact</th>
+                        <th className="py-3 px-4 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-rule">
+                      {paginatedStudents.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="py-10 text-center text-ink-muted text-xs">
+                            No students found matching your criteria.
                           </td>
                         </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* ============================================================ */}
-        {/* TAB: ATTENDANCE TRENDS & RETENTION INTELLIGENCE              */}
-        {/* ============================================================ */}
-        {activeTab === "analytics" && (
-          <AttendanceAnalyticsView batches={batches.filter(b => !b.deleted_at)} />
-        )}
-
-        {/* ============================================================ */}
-        {/* TAB 6: WHATSAPP DISPATCH OUTBOX & USAGE METER                */}
-        {/* ============================================================ */}
-        {activeTab === "messages" && (
-          <div className="space-y-6 fade-in">
-            {/* Monthly Quota Governance Meter */}
-            <div className="p-5 bg-slate-900 border border-slate-800 rounded-2xl space-y-3">
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
-                <div className="flex items-center gap-2">
-                  <MessageSquare className="w-5 h-5 text-emerald-400" />
-                  <div>
-                    <h3 className="font-bold text-sm text-white">Monthly WhatsApp Usage & Governance</h3>
-                    <p className="text-[11px] text-slate-400">
-                      Tier: <span className="capitalize font-semibold text-purple-400">{institute?.plan_tier || "Starter"} Plan</span>
-                      {institute?.msg_limit_override !== null && institute?.msg_limit_override !== undefined && (
-                        <span className="text-slate-500 ml-1">(Custom cap)</span>
+                      ) : (
+                        paginatedStudents.map(s => {
+                          const isArchived = Boolean(s.deleted_at);
+                          return (
+                            <tr
+                              key={s.id}
+                              className={`hover:bg-paper transition-colors ${isArchived ? "bg-paper/70 text-ink-muted" : ""}`}
+                            >
+                              <td className="py-3 px-4 font-mono text-xs text-ink-muted tnum">
+                                {s.roll_no || "-"}
+                              </td>
+                              <td className="py-3 px-4">
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedStudentForProfile(s);
+                                      setProfileModalOpen(true);
+                                    }}
+                                    className="font-semibold text-ink hover:text-stamp text-left min-h-[44px] inline-flex items-center"
+                                    title="View Student Profile & Ledger"
+                                  >
+                                    {s.full_name}
+                                  </button>
+                                  {isArchived && (
+                                    <span className="text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded bg-terracotta-soft text-terracotta">
+                                      Archived
+                                    </span>
+                                  )}
+                                </div>
+                              </td>
+                              <td className="py-3 px-4 text-xs text-ink font-medium">
+                                {s.batches?.name || "General"}
+                              </td>
+                              <td className="py-3 px-4 text-xs font-mono text-ink-muted tnum">
+                                {s.guardian_phone}
+                              </td>
+                              <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
+                                {!isArchived ? (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedStudentForProfile(s);
+                                        setProfileModalOpen(true);
+                                      }}
+                                      className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-stamp-soft hover:bg-stamp/15 text-stamp border border-stamp/20 text-xs font-medium rounded-md"
+                                    >
+                                      <FileText className="w-3.5 h-3.5" />
+                                      <span>Profile</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedStudentForTransfer(s);
+                                        setTransferModalOpen(true);
+                                      }}
+                                      className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-ochre-soft hover:bg-ochre/20 text-ochre border border-ochre/25 text-xs font-semibold rounded-md"
+                                    >
+                                      <ArrowRightLeft className="w-3.5 h-3.5" />
+                                      <span>Transfer</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setArchiveModalStudent(s)}
+                                      className="min-w-[44px] min-h-[44px] text-ink-subtle hover:text-terracotta hover:bg-terracotta-soft/50 rounded-md inline-flex items-center justify-center"
+                                      title="Archive Student (Soft Delete)"
+                                      aria-label={`Archive ${s.full_name}`}
+                                    >
+                                      <Archive className="w-4 h-4" />
+                                    </button>
+                                  </>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleRestoreStudent(s)}
+                                    className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-stamp-soft hover:bg-stamp/15 text-stamp border border-stamp/20 text-xs font-semibold rounded-md"
+                                  >
+                                    <RotateCcw className="w-3.5 h-3.5" />
+                                    <span>Restore</span>
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })
                       )}
-                    </p>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Pagination Controls */}
+              {sortedStudents.length > 0 && (
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 bg-sheet border border-rule rounded-lg text-xs text-ink-muted">
+                  <div className="tnum">
+                    Showing{" "}
+                    <span className="font-semibold text-ink">
+                      {((studentPage - 1) * STUDENTS_PER_PAGE) + 1}
+                    </span>{" "}
+                    to{" "}
+                    <span className="font-semibold text-ink">
+                      {Math.min(studentPage * STUDENTS_PER_PAGE, sortedStudents.length)}
+                    </span>{" "}
+                    of{" "}
+                    <span className="font-semibold text-ink font-mono">{sortedStudents.length}</span> students
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setStudentPage(p => Math.max(1, p - 1))}
+                      disabled={studentPage === 1}
+                      className="px-3 min-h-[44px] rounded-md border border-rule-strong bg-paper text-ink hover:bg-well disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" />
+                      <span>Prev</span>
+                    </button>
+
+                    <span className="px-3 py-1.5 rounded-md bg-well border border-rule font-mono text-[11px] text-ink tnum">
+                      {studentPage} / {totalStudentPages}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => setStudentPage(p => Math.min(totalStudentPages, p + 1))}
+                      disabled={studentPage >= totalStudentPages}
+                      className="px-3 min-h-[44px] rounded-md border border-rule-strong bg-paper text-ink hover:bg-well disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1"
+                    >
+                      <span>Next</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
+              )}
+            </div>
+          )}
 
-                <div className="flex items-center gap-3">
-                  <div className="text-right">
-                    <div className="font-mono text-sm font-bold text-white">
-                      {messagesUsedThisMonth.toLocaleString()} / {effectiveLimit === 0 ? "Unlimited" : `${effectiveLimit.toLocaleString()} msgs`}
-                    </div>
-                    <div className="text-[10px] text-slate-500">
-                      {effectiveLimit > 0 ? `${usagePercentage}% utilized this cycle` : "Zero limits active"}
-                    </div>
+          {/* ============================================================ */}
+          {/* TAB 4: TEACHERS & STAFF MANAGEMENT                           */}
+          {/* ============================================================ */}
+          {activeTab === "teachers" && (
+            <div className="space-y-6 fade-in">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-rule">
+                <div>
+                  <h2 className="font-serif text-2xl font-medium text-ink">Teachers &amp; Staff</h2>
+                  <p className="text-xs text-ink-muted mt-0.5">
+                    Faculty accounts scoped strictly to their assigned cohorts
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowNewTeacherModal(true)}
+                  className="inline-flex items-center gap-1.5 px-4 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white text-xs font-semibold rounded-md"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add Teacher Account</span>
+                </button>
+              </div>
+
+              {/* Mobile Stacked Cards */}
+              <div className="md:hidden space-y-3">
+                {teachers.length === 0 ? (
+                  <div className="bg-sheet border border-rule rounded-lg py-8 text-center text-ink-muted text-xs px-4">
+                    No faculty members registered yet. Tap &quot;Add Teacher Account&quot; to create credentials.
                   </div>
+                ) : (
+                  teachers.map(t => (
+                    <div
+                      key={t.id}
+                      className="bg-sheet border border-rule border-l-[3px] border-l-stamp rounded-lg p-4 space-y-2.5"
+                    >
+                      <div className="font-serif text-base font-medium text-ink">{t.full_name}</div>
+                      <div className="text-xs font-mono text-ink-muted break-all">{t.email}</div>
+                      <div className="text-xs font-mono text-ink-muted tnum">Phone: {t.phone || "-"}</div>
+                      <div className="pt-2 border-t border-rule">
+                        {t.assigned_batches?.length > 0 ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {t.assigned_batches.map(b => (
+                              <span
+                                key={b.id}
+                                className="px-2 py-0.5 rounded bg-well text-ink text-[11px] font-medium border border-rule"
+                              >
+                                {b.name}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-ink-subtle italic">No batches assigned yet</span>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
 
+              {/* Desktop Table */}
+              <div className="hidden md:block bg-sheet border border-rule rounded-lg overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm border-collapse">
+                    <thead className="bg-well text-ink-muted text-[11px] uppercase tracking-wider font-semibold border-b border-rule">
+                      <tr>
+                        <th className="py-3 px-4">Faculty Name</th>
+                        <th className="py-3 px-4">Email</th>
+                        <th className="py-3 px-4">Contact Phone</th>
+                        <th className="py-3 px-4">Assigned Cohorts</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-rule">
+                      {teachers.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="py-10 text-center text-ink-muted text-xs">
+                            No faculty members registered yet. Click &quot;Add Teacher Account&quot; to create credentials.
+                          </td>
+                        </tr>
+                      ) : (
+                        teachers.map(t => (
+                          <tr key={t.id} className="hover:bg-paper transition-colors">
+                            <td className="py-3 px-4 font-semibold text-ink">{t.full_name}</td>
+                            <td className="py-3 px-4 text-xs font-mono text-ink-muted">{t.email}</td>
+                            <td className="py-3 px-4 text-xs font-mono text-ink-muted tnum">{t.phone || "-"}</td>
+                            <td className="py-3 px-4 text-xs text-ink">
+                              {t.assigned_batches?.length > 0 ? (
+                                <div className="flex flex-wrap gap-1.5">
+                                  {t.assigned_batches.map(b => (
+                                    <span
+                                      key={b.id}
+                                      className="px-2 py-0.5 rounded bg-well text-ink text-[11px] font-medium border border-rule"
+                                    >
+                                      {b.name}
+                                    </span>
+                                  ))}
+                                </div>
+                              ) : (
+                                <span className="text-ink-subtle italic">No batches assigned yet</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ============================================================ */}
+          {/* TAB 5: FEES & INVOICES LEDGER                                */}
+          {/* ============================================================ */}
+          {activeTab === "fees" && (
+            <div className="space-y-6 fade-in">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-rule">
+                <div>
+                  <h2 className="font-serif text-2xl font-medium text-ink">Fee Invoices &amp; Payments</h2>
+                  <p className="text-xs text-ink-muted mt-0.5">
+                    Issue tuition invoices, record cash or online payments, and print branded receipts
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <a
+                    href={`/api/fees/export?format=csv${feeFilterBatchId ? `&batch_id=${feeFilterBatchId}` : ""}`}
+                    download
+                    className="btn-folio inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
+                    title="Export Unpaid Defaulters as CSV"
+                  >
+                    <Download className="w-3.5 h-3.5 text-ink-muted" />
+                    <span>Export CSV</span>
+                  </a>
+                  <a
+                    href={`/api/fees/export?format=xlsx${feeFilterBatchId ? `&batch_id=${feeFilterBatchId}` : ""}`}
+                    download
+                    className="btn-folio inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
+                    title="Export Unpaid Defaulters as Excel Spreadsheet"
+                  >
+                    <Download className="w-3.5 h-3.5 text-stamp" />
+                    <span>Export Excel</span>
+                  </a>
                   <button
                     type="button"
-                    onClick={() => setShowPlanUpgradeModal(true)}
-                    className="px-3 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white text-xs font-semibold rounded-xl shadow-md shadow-blue-900/30 transition-all inline-flex items-center gap-1.5"
+                    onClick={() => setShowBulkInvoiceModal(true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
                   >
-                    <Sparkles className="w-3 h-3 text-amber-300" />
-                    <span>Upgrade Plan</span>
+                    <FileSpreadsheet className="w-4 h-4 text-stamp" />
+                    <span>Bulk Issue by Batch</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewInvoiceModal(true)}
+                    className="inline-flex items-center gap-1.5 px-4 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white text-xs font-semibold rounded-md"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Issue Fee Invoice</span>
                   </button>
                 </div>
               </div>
 
-              {effectiveLimit > 0 && (
-                <div className="w-full bg-slate-950 rounded-full h-2.5 overflow-hidden border border-slate-800">
-                  <div className={`h-full ${usageBarColor} transition-all duration-500`} style={{ width: `${usagePercentage}%` }} />
-                </div>
-              )}
-
-              {usagePercentage >= 90 && (
-                <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-xs text-amber-400 flex items-center justify-between">
+              {/* Filter Bar: Batch & Status */}
+              <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-sheet p-3.5 rounded-lg border border-rule">
+                <div className="flex flex-wrap items-center gap-3">
                   <div className="flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <Filter className="w-3.5 h-3.5 text-ink-subtle" />
+                    <label htmlFor="fee-filter-batch" className="text-xs text-ink-muted font-medium">
+                      Batch:
+                    </label>
+                    <select
+                      id="fee-filter-batch"
+                      value={feeFilterBatchId}
+                      onChange={e => setFeeFilterBatchId(e.target.value)}
+                      className={selectClass}
+                    >
+                      <option value="">All Batches</option>
+                      {batches.map(b => (
+                        <option key={b.id} value={b.id}>{b.name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <label htmlFor="fee-filter-status" className="text-xs text-ink-muted font-medium">
+                      Status:
+                    </label>
+                    <select
+                      id="fee-filter-status"
+                      value={feeFilterStatus}
+                      onChange={e => setFeeFilterStatus(e.target.value)}
+                      className={selectClass}
+                    >
+                      <option value="">All Statuses</option>
+                      <option value="unpaid">Unpaid Only</option>
+                      <option value="partial">Partially Paid</option>
+                      <option value="paid">Fully Paid</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="text-xs text-ink-muted font-mono tnum self-end sm:self-auto">
+                  Showing <span className="text-ink font-semibold">{filteredInvoices.length}</span> of {invoices.length} invoices
+                </div>
+              </div>
+
+              {/* Cohort Financial Summary Banner (if batch filter active) */}
+              {feeFilterBatchId && (
+                <div className="p-4 bg-well/70 border border-rule rounded-lg flex flex-wrap items-center justify-between text-xs gap-3">
+                  <span className="font-semibold text-stamp flex items-center gap-1.5">
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>Batch Ledger: {batches.find(b => b.id === feeFilterBatchId)?.name}</span>
+                  </span>
+                  <div className="flex flex-wrap items-center gap-5 font-mono tnum">
                     <span>
-                      {isQuotaReached
-                        ? "You have reached your monthly WhatsApp limit. Outbound notifications are temporarily paused."
-                        : "You are approaching your monthly message limit. Upgrade your plan to prevent dispatch disruption."}
+                      Due: <strong className="text-ink">{formatCurrency(filteredFeeDuePaise)}</strong>
+                    </span>
+                    <span>
+                      Paid: <strong className="text-stamp">{formatCurrency(filteredFeePaidPaise)}</strong>
+                    </span>
+                    <span>
+                      Outstanding:{" "}
+                      <strong className="text-ochre">
+                        {formatCurrency(Math.max(0, filteredFeeDuePaise - filteredFeePaidPaise))}
+                      </strong>
                     </span>
                   </div>
-                  <a
-                    href={`mailto:${supportEmail}?subject=Urgent WhatsApp Quota Upgrade - ${institute?.name}`}
-                    className="underline font-bold hover:text-amber-300 text-xs ml-2"
-                  >
-                    Contact Platform Admin
-                  </a>
                 </div>
               )}
-            </div>
 
-            {/* Outbox Table */}
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-              <div>
-                <h2 className="text-lg font-bold text-white">Message Outbox History</h2>
-                <p className="text-xs text-slate-400 mt-0.5">Auditable dispatch log of marks updates, absence notifications, and fee reminders</p>
-              </div>
-              <button
-                onClick={() => setShowBroadcastModal(true)}
-                className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-xl transition-all shadow-md shadow-blue-900/20"
-              >
-                <Send className="w-4 h-4" />
-                <span>New Announcement Broadcast</span>
-              </button>
-            </div>
-
-            <div className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-950/70 text-slate-400 text-[10px] uppercase font-semibold">
-                  <tr>
-                    <th className="py-3 px-4">Date</th>
-                    <th className="py-3 px-4">Template</th>
-                    <th className="py-3 px-4 text-center">Status</th>
-                    <th className="py-3 px-4 text-center">Success / Failed</th>
-                    <th className="py-3 px-4">Dispatched By</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/60">
-                  {messageJobs.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="py-8 text-center text-slate-500 text-xs">
-                        No WhatsApp message jobs recorded yet.
-                      </td>
-                    </tr>
-                  ) : (
-                    messageJobs.map(job => (
-                      <tr key={job.id} className="hover:bg-slate-800/30">
-                        <td className="py-3 px-4 text-xs font-mono text-slate-400">
-                          {formatDate(job.created_at)}
-                        </td>
-                        <td className="py-3 px-4 font-mono text-xs font-bold text-blue-400">
-                          {job.template_key}
-                        </td>
-                        <td className="py-3 px-4 text-center">
-                          <span className="inline-block px-2.5 py-0.5 rounded text-[10px] font-bold uppercase bg-emerald-500/10 text-emerald-400">
-                            {job.status}
+              {/* Mobile Stacked Fee Cards (Attio 3px semantic left accent) */}
+              <div className="md:hidden space-y-3">
+                {filteredInvoices.length === 0 ? (
+                  <div className="bg-sheet border border-rule rounded-lg py-8 text-center text-ink-muted text-xs">
+                    No fee invoices found matching your filter criteria.
+                  </div>
+                ) : (
+                  filteredInvoices.map(inv => {
+                    const balancePaise = Number(inv.amount_due) - Number(inv.amount_paid);
+                    const isPaid = inv.status === "paid";
+                    const leftBorder = isPaid
+                      ? "border-l-stamp"
+                      : inv.status === "partial"
+                      ? "border-l-ochre"
+                      : "border-l-terracotta";
+                    return (
+                      <div
+                        key={inv.id}
+                        className={`bg-sheet border border-rule border-l-[3px] ${leftBorder} rounded-lg p-4 space-y-3`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="font-mono text-xs font-semibold text-ink-muted tnum">
+                              #{inv.invoice_no}
+                            </div>
+                            <div className="font-serif text-base font-medium text-ink mt-0.5">
+                              {inv.student?.full_name}
+                            </div>
+                            <div className="text-[11px] text-ink-muted">
+                              {inv.student?.batches?.name || "General"} · {inv.title}
+                            </div>
+                          </div>
+                          <span
+                            className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase shrink-0 ${
+                              isPaid
+                                ? "bg-stamp-soft text-stamp"
+                                : inv.status === "partial"
+                                ? "bg-ochre-soft text-ochre"
+                                : "bg-terracotta-soft text-terracotta"
+                            }`}
+                          >
+                            {inv.status}
                           </span>
-                        </td>
-                        <td className="py-3 px-4 text-center font-mono text-xs">
-                          <span className="text-emerald-400 font-bold">{job.success_count}</span>
-                          {" / "}
-                          <span className="text-rose-400 font-bold">{job.failed_count}</span>
-                          <span className="text-slate-500"> ({job.total_count} total)</span>
-                        </td>
-                        <td className="py-3 px-4 text-xs text-slate-300">
-                          {job.creator?.full_name || "Admin"}
-                        </td>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-rule text-xs">
+                          <div>
+                            <span className="text-ink-subtle block text-[10px] uppercase">Amount Due</span>
+                            <span className="font-mono font-semibold text-ink tnum">
+                              {formatCurrency(inv.amount_due)}
+                            </span>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-ink-subtle block text-[10px] uppercase">Paid</span>
+                            <span className="font-mono font-semibold text-stamp tnum">
+                              {formatCurrency(inv.amount_paid)}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="pt-2 border-t border-rule flex flex-wrap items-center gap-2">
+                          {!isPaid && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => handleSendFeeReminder(inv)}
+                                disabled={sendingReminderId === inv.id || isQuotaReached}
+                                className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-stamp-soft text-stamp border border-stamp/20 disabled:opacity-40 text-xs font-medium rounded-md"
+                              >
+                                {isQuotaReached ? <Lock className="w-3 h-3" /> : <Send className="w-3 h-3" />}
+                                <span>{sendingReminderId === inv.id ? "Sending..." : "Reminder"}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedInvoiceForPayment(inv);
+                                  setPaymentForm({
+                                    amount: (balancePaise / 100).toString(),
+                                    payment_mode: "cash",
+                                    reference_no: "",
+                                    notes: "",
+                                  });
+                                  setShowPaymentModal(true);
+                                }}
+                                className="px-3 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white text-xs font-semibold rounded-md"
+                              >
+                                Collect
+                              </button>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setModalDocData(inv);
+                              setModalDocType("invoice");
+                              setReceiptModalOpen(true);
+                            }}
+                            className="ml-auto px-3 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-medium rounded-md"
+                          >
+                            Print Invoice
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Desktop Ledger Table */}
+              <div className="hidden md:block bg-sheet border border-rule rounded-lg overflow-hidden">
+                <div className="overflow-x-auto max-h-[65vh]">
+                  <table className="w-full text-left text-sm border-collapse">
+                    <thead className="bg-well text-ink-muted text-[11px] uppercase tracking-wider font-semibold sticky top-0 z-10 border-b border-rule">
+                      <tr>
+                        <th className="py-3 px-4">Invoice #</th>
+                        <th className="py-3 px-4">Student</th>
+                        <th className="py-3 px-4">Description</th>
+                        <th className="py-3 px-4 text-right">Amount Due</th>
+                        <th className="py-3 px-4 text-right">Paid</th>
+                        <th className="py-3 px-4 text-center">Status</th>
+                        <th className="py-3 px-4 text-right">Actions</th>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* ============================================================ */}
-        {/* TAB 7: INSTITUTE SETTINGS & BRANDING (REDESIGNED 2-COLUMN)   */}
-        {/* ============================================================ */}
-        {activeTab === "settings" && (
-          <div className="space-y-6 fade-in">
-            <div>
-              <h2 className="text-lg font-bold text-white">Institute Settings & Custom Branding</h2>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Manage your school details, brand styling (logo/banner), fee automations, and WhatsApp health
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {/* Column 1: Basic Info & Automations */}
-              <div className="space-y-6">
-                {/* Card 1: Basic Info */}
-                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
-                  <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                    <School className="w-4 h-4 text-blue-400" />
-                    <span>Basic Campus Information</span>
-                  </h3>
-
-                  <form onSubmit={handleSaveSettings} className="space-y-4">
-                    <div>
-                      <label className="block text-xs text-slate-400 mb-1">Institute Display Name</label>
-                      <input
-                        type="text"
-                        value={settingsForm.name}
-                        onChange={e => setSettingsForm({ ...settingsForm, name: e.target.value })}
-                        className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs text-slate-400 mb-1">Contact Phone</label>
-                        <input
-                          type="text"
-                          value={settingsForm.contact_phone}
-                          onChange={e => setSettingsForm({ ...settingsForm, contact_phone: e.target.value })}
-                          placeholder="+91 9876543210"
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs text-slate-400 mb-1">Campus Address</label>
-                        <input
-                          type="text"
-                          value={settingsForm.address}
-                          onChange={e => setSettingsForm({ ...settingsForm, address: e.target.value })}
-                          placeholder="MG Road, City"
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs text-slate-400 mb-1">Invoice Prefix</label>
-                        <input
-                          type="text"
-                          value={settingsForm.invoice_prefix}
-                          onChange={e => setSettingsForm({ ...settingsForm, invoice_prefix: e.target.value.toUpperCase() })}
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-blue-500"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs text-slate-400 mb-1">Receipt Prefix</label>
-                        <input
-                          type="text"
-                          value={settingsForm.receipt_prefix}
-                          onChange={e => setSettingsForm({ ...settingsForm, receipt_prefix: e.target.value.toUpperCase() })}
-                          className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm font-mono text-white focus:outline-none focus:border-blue-500"
-                        />
-                      </div>
-                    </div>
-
-                    <button
-                      type="submit"
-                      disabled={isSavingSettings}
-                      className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 disabled:bg-slate-800 text-white font-semibold rounded-xl text-xs transition-all shadow-lg shadow-blue-900/20"
-                    >
-                      {isSavingSettings ? "Saving Info..." : "Save Campus Details"}
-                    </button>
-                  </form>
+                    </thead>
+                    <tbody className="divide-y divide-rule">
+                      {filteredInvoices.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-10 text-center text-ink-muted text-xs">
+                            No fee invoices found matching your filter criteria.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredInvoices.map(inv => {
+                          const balancePaise = Number(inv.amount_due) - Number(inv.amount_paid);
+                          const isPaid = inv.status === "paid";
+                          return (
+                            <tr key={inv.id} className="hover:bg-paper transition-colors">
+                              <td className="py-3 px-4 font-mono text-xs font-semibold text-ink tnum">
+                                {inv.invoice_no}
+                              </td>
+                              <td className="py-3 px-4">
+                                <div className="font-semibold text-ink">{inv.student?.full_name}</div>
+                                <div className="text-[11px] text-ink-muted">{inv.student?.batches?.name}</div>
+                              </td>
+                              <td className="py-3 px-4 text-xs text-ink-muted">{inv.title}</td>
+                              <td className="py-3 px-4 text-right font-mono font-semibold text-ink tnum">
+                                {formatCurrency(inv.amount_due)}
+                              </td>
+                              <td className="py-3 px-4 text-right font-mono text-stamp font-semibold tnum">
+                                {formatCurrency(inv.amount_paid)}
+                              </td>
+                              <td className="py-3 px-4 text-center">
+                                <span
+                                  className={`inline-block px-2.5 py-0.5 rounded text-[10px] font-semibold uppercase ${
+                                    isPaid
+                                      ? "bg-stamp-soft text-stamp"
+                                      : inv.status === "partial"
+                                      ? "bg-ochre-soft text-ochre"
+                                      : "bg-terracotta-soft text-terracotta"
+                                  }`}
+                                >
+                                  {inv.status}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
+                                {!isPaid && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSendFeeReminder(inv)}
+                                      disabled={sendingReminderId === inv.id || isQuotaReached}
+                                      className="px-3 min-h-[44px] bg-stamp-soft hover:bg-stamp/15 disabled:opacity-40 text-stamp border border-stamp/20 text-xs font-medium rounded-md inline-flex items-center gap-1"
+                                      title={isQuotaReached ? "WhatsApp quota reached" : "WhatsApp fee reminder to parent"}
+                                    >
+                                      {isQuotaReached ? <Lock className="w-3 h-3" /> : <Send className="w-3 h-3" />}
+                                      <span>{sendingReminderId === inv.id ? "Sending..." : "Reminder"}</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedInvoiceForPayment(inv);
+                                        setPaymentForm({
+                                          amount: (balancePaise / 100).toString(),
+                                          payment_mode: "cash",
+                                          reference_no: "",
+                                          notes: "",
+                                        });
+                                        setShowPaymentModal(true);
+                                      }}
+                                      className="px-3 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white text-xs font-semibold rounded-md inline-flex items-center justify-center"
+                                    >
+                                      Collect
+                                    </button>
+                                  </>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setModalDocData(inv);
+                                    setModalDocType("invoice");
+                                    setReceiptModalOpen(true);
+                                  }}
+                                  className="px-3 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-medium rounded-md inline-flex items-center justify-center"
+                                >
+                                  Print Invoice
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
                 </div>
+              </div>
+            </div>
+          )}
 
-                {/* Card 2: Automations (Fee Reminder Autopilot) */}
-                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-purple-400" />
-                      <h3 className="text-sm font-bold text-white uppercase tracking-wider">Fee Reminder Autopilot</h3>
+          {/* ============================================================ */}
+          {/* TAB: ATTENDANCE TRENDS & RETENTION INTELLIGENCE              */}
+          {/* ============================================================ */}
+          {activeTab === "analytics" && (
+            <AttendanceAnalyticsView batches={batches.filter(b => !b.deleted_at)} />
+          )}
+
+          {/* ============================================================ */}
+          {/* TAB 6: WHATSAPP DISPATCH OUTBOX & USAGE METER                */}
+          {/* ============================================================ */}
+          {activeTab === "messages" && (
+            <div className="space-y-6 fade-in">
+              {/* Monthly Quota Governance Meter */}
+              <div className="p-5 sm:p-6 bg-sheet border border-rule rounded-lg space-y-4">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-md bg-stamp-soft text-stamp border border-stamp/20 flex items-center justify-center shrink-0">
+                      <MessageSquare className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <h2 className="font-serif text-lg font-medium text-ink">
+                        Monthly WhatsApp Usage &amp; Governance
+                      </h2>
+                      <p className="text-xs text-ink-muted">
+                        Tier:{" "}
+                        <span className="capitalize font-semibold text-stamp">
+                          {institute?.plan_tier || "Starter"} Plan
+                        </span>
+                        {institute?.msg_limit_override !== null && institute?.msg_limit_override !== undefined && (
+                          <span className="text-ink-subtle ml-1">(Custom cap)</span>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
+                    <div className="sm:text-right">
+                      <div className="font-mono text-sm font-semibold text-ink tnum">
+                        {messagesUsedThisMonth.toLocaleString()} /{" "}
+                        {effectiveLimit === 0 ? "Unlimited" : `${effectiveLimit.toLocaleString()} msgs`}
+                      </div>
+                      <div className="text-[11px] text-ink-muted tnum">
+                        {effectiveLimit > 0 ? `${usagePercentage}% utilized this cycle` : "Zero limits active"}
+                      </div>
                     </div>
 
                     <button
                       type="button"
-                      onClick={handleToggleAutopilot}
-                      disabled={isUpdatingAutopilot}
-                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                        feeAutopilot ? "bg-purple-600" : "bg-slate-800"
-                      }`}
+                      onClick={() => setShowPlanUpgradeModal(true)}
+                      className="px-3.5 min-h-[44px] bg-ink hover:bg-ink/90 text-white text-xs font-semibold rounded-md inline-flex items-center gap-1.5"
                     >
-                      <span
-                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                          feeAutopilot ? "translate-x-6" : "translate-x-1"
-                        }`}
-                      />
+                      <Sparkles className="w-3.5 h-3.5 text-ochre-soft" />
+                      <span>Upgrade Plan</span>
                     </button>
                   </div>
-
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    Automatically dispatches WhatsApp fee reminders to guardians <strong className="text-slate-200">7 days before</strong>, <strong className="text-slate-200">2 days before</strong>, and <strong className="text-slate-200">on the due date</strong> at 12:00 PM IST.
-                  </p>
-
-                  <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-xs text-slate-500 flex items-center gap-2">
-                    <CheckCircle2 className={`w-4 h-4 ${feeAutopilot ? "text-emerald-400" : "text-slate-600"}`} />
-                    <span>
-                      {feeAutopilot
-                        ? "Autopilot Active: Scheduled daily at 12:00 PM IST."
-                        : "Autopilot Paused: Manual 'Send Reminder' button only."}
-                    </span>
-                  </div>
                 </div>
+
+                {effectiveLimit > 0 && (
+                  <div className="w-full bg-well rounded-full h-2 overflow-hidden border border-rule">
+                    <div
+                      className={`h-full w-full origin-left transition-transform duration-300 ${usageBarColor}`}
+                      style={{ transform: `scaleX(${Math.max(0, Math.min(1, usagePercentage / 100))})` }}
+                    />
+                  </div>
+                )}
+
+                {usagePercentage >= 90 && (
+                  <div
+                    className={`p-3.5 rounded-md border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                      isQuotaReached
+                        ? "bg-terracotta-soft/50 border-terracotta/25 text-terracotta"
+                        : "bg-ochre-soft/60 border-ochre/25 text-ochre"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0" />
+                      <span>
+                        {isQuotaReached
+                          ? "You have reached your monthly WhatsApp limit. Outbound notifications are temporarily paused."
+                          : "You are approaching your monthly message limit. Upgrade your plan to prevent dispatch disruption."}
+                      </span>
+                    </div>
+                    <a
+                      href={`mailto:${supportEmail}?subject=Urgent WhatsApp Quota Upgrade - ${institute?.name}`}
+                      className="underline font-semibold hover:opacity-80 text-xs shrink-0"
+                    >
+                      Contact Platform Admin
+                    </a>
+                  </div>
+                )}
               </div>
 
-              {/* Column 2: Custom Branding & WhatsApp Health */}
-              <div className="space-y-6">
-                {/* Card 3: Custom Branding (Logo & Accent Color) */}
-                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
-                  <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                    <Palette className="w-4 h-4 text-emerald-400" />
-                    <span>White-Label Institute Branding</span>
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    Upload your institute's official logo and brand color. These propagate automatically to generated PDF receipts, official student report cards, and headers.
+              {/* Outbox Header */}
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-2 border-b border-rule">
+                <div>
+                  <h2 className="font-serif text-2xl font-medium text-ink">Message Outbox History</h2>
+                  <p className="text-xs text-ink-muted mt-0.5">
+                    Auditable dispatch log of marks updates, absence alerts, and fee reminders
                   </p>
-
-                  <form onSubmit={handleSaveBranding} className="space-y-4">
-                    {/* Logo Dropzone & Preview */}
-                    <div>
-                      <label className="block text-xs text-slate-400 mb-1.5">Institute Logo</label>
-                      <div className="flex items-center gap-4">
-                        <div
-                          className="w-16 h-16 rounded-xl border-2 border-dashed border-slate-700 flex items-center justify-center overflow-hidden bg-slate-950 shrink-0"
-                          style={{ borderColor: bannerColor }}
-                        >
-                          {logoPreview ? (
-                            <img src={logoPreview} alt="Logo" className="w-full h-full object-contain p-1" />
-                          ) : (
-                            <ImageIcon className="w-6 h-6 text-slate-600" />
-                          )}
-                        </div>
-
-                        <div className="flex-1">
-                          <input
-                            type="file"
-                            id="logo-upload"
-                            accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                            onChange={handleLogoSelect}
-                            className="hidden"
-                          />
-                          <label
-                            htmlFor="logo-upload"
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700 cursor-pointer transition-colors"
-                          >
-                            <UploadCloud className="w-3.5 h-3.5" />
-                            <span>Select Logo Image</span>
-                          </label>
-                          <p className="text-[10px] text-slate-500 mt-1">PNG, JPG, WebP or SVG up to 2MB</p>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Brand Accent Color */}
-                    <div>
-                      <label className="block text-xs text-slate-400 mb-1.5">Brand Accent Color</label>
-                      <div className="flex items-center gap-3">
-                        <input
-                          type="color"
-                          value={bannerColor}
-                          onChange={e => setBannerColor(e.target.value)}
-                          className="w-10 h-10 rounded-xl bg-transparent border-0 cursor-pointer"
-                        />
-                        <input
-                          type="text"
-                          value={bannerColor}
-                          onChange={e => setBannerColor(e.target.value)}
-                          placeholder="#1e3a5f"
-                          className="w-32 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white focus:outline-none focus:border-emerald-500 uppercase"
-                        />
-                        <span className="text-xs text-slate-500">Used on report card borders & badges</span>
-                      </div>
-                    </div>
-
-                    {brandingSuccess && (
-                      <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-xs text-emerald-400 flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 shrink-0" />
-                        <span>{brandingSuccess}</span>
-                      </div>
-                    )}
-
-                    <button
-                      type="submit"
-                      disabled={isSavingBranding}
-                      className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 text-white font-semibold rounded-xl text-xs transition-all shadow-lg shadow-emerald-900/20"
-                    >
-                      {isSavingBranding ? "Uploading & Applying..." : "Save Institute Branding"}
-                    </button>
-                  </form>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setShowBroadcastModal(true)}
+                  className="inline-flex items-center gap-1.5 px-4 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white text-xs font-semibold rounded-md"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>New Announcement Broadcast</span>
+                </button>
+              </div>
 
-                {/* Card 4: WhatsApp Connection Governance & Test Tool */}
-                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                      <KeyRound className="w-4 h-4 text-emerald-400" />
-                      <span>WhatsApp Cloud API Governance</span>
-                    </h3>
-                    <span className="text-[10px] px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-semibold border border-emerald-500/20">
-                      Managed by Platform
-                    </span>
+              {/* Mobile Outbox Cards */}
+              <div className="md:hidden space-y-3">
+                {messageJobs.length === 0 ? (
+                  <div className="bg-sheet border border-rule rounded-lg py-8 text-center text-ink-muted text-xs">
+                    No WhatsApp message jobs recorded yet.
                   </div>
-
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    Meta Cloud API tokens, phone registration, and webhook tunnels are professionally configured and managed by your platform provider.
-                  </p>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowTemplateEditorModal(true)}
-                    className="w-full py-2 bg-blue-600/10 hover:bg-blue-600/20 text-blue-400 text-xs font-semibold rounded-xl border border-blue-500/20 flex items-center justify-center gap-1.5 transition-colors"
-                  >
-                    <Sliders className="w-3.5 h-3.5" />
-                    <span>Customize Message Phrasing & Dynamic Tags</span>
-                  </button>
-
-                  <div className="border-t border-slate-800 pt-4 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-300">Test WhatsApp Connection</span>
-                      <span className="text-[10px] text-slate-500">Live API Ping</span>
+                ) : (
+                  messageJobs.map(job => (
+                    <div
+                      key={job.id}
+                      className="bg-sheet border border-rule border-l-[3px] border-l-stamp rounded-lg p-4 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-semibold text-stamp">
+                          {job.template_key}
+                        </span>
+                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase bg-stamp-soft text-stamp">
+                          {job.status}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between text-xs text-ink-muted font-mono tnum">
+                        <span>{formatDate(job.created_at)}</span>
+                        <span>
+                          <strong className="text-stamp">{job.success_count}</strong> /{" "}
+                          <strong className="text-terracotta">{job.failed_count}</strong> ({job.total_count})
+                        </span>
+                      </div>
+                      <div className="text-xs text-ink-muted">
+                        Dispatched by: <span className="text-ink font-medium">{job.creator?.full_name || "Admin"}</span>
+                      </div>
                     </div>
+                  ))
+                )}
+              </div>
 
-                    <form onSubmit={handleTestWhatsApp} className="flex gap-2">
-                      <input
-                        type="text"
-                        placeholder="e.g. 919876543210"
-                        value={testPhone}
-                        onChange={e => setTestPhone(e.target.value)}
-                        className="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                      />
+              {/* Desktop Outbox Table */}
+              <div className="hidden md:block bg-sheet border border-rule rounded-lg overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm border-collapse">
+                    <thead className="bg-well text-ink-muted text-[11px] uppercase tracking-wider font-semibold border-b border-rule">
+                      <tr>
+                        <th className="py-3 px-4">Date</th>
+                        <th className="py-3 px-4">Template</th>
+                        <th className="py-3 px-4 text-center">Status</th>
+                        <th className="py-3 px-4 text-center">Success / Failed</th>
+                        <th className="py-3 px-4">Dispatched By</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-rule">
+                      {messageJobs.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="py-10 text-center text-ink-muted text-xs">
+                            No WhatsApp message jobs recorded yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        messageJobs.map(job => (
+                          <tr key={job.id} className="hover:bg-paper transition-colors">
+                            <td className="py-3 px-4 text-xs font-mono text-ink-muted tnum">
+                              {formatDate(job.created_at)}
+                            </td>
+                            <td className="py-3 px-4 font-mono text-xs font-semibold text-stamp">
+                              {job.template_key}
+                            </td>
+                            <td className="py-3 px-4 text-center">
+                              <span className="inline-block px-2.5 py-0.5 rounded text-[10px] font-semibold uppercase bg-stamp-soft text-stamp">
+                                {job.status}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-center font-mono text-xs tnum">
+                              <span className="text-stamp font-semibold">{job.success_count}</span>
+                              {" / "}
+                              <span className="text-terracotta font-semibold">{job.failed_count}</span>
+                              <span className="text-ink-subtle"> ({job.total_count} total)</span>
+                            </td>
+                            <td className="py-3 px-4 text-xs text-ink">
+                              {job.creator?.full_name || "Admin"}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* ============================================================ */}
+          {/* TAB 7: INSTITUTE SETTINGS & 2-SLOT BRANDING                  */}
+          {/* ============================================================ */}
+          {activeTab === "settings" && (
+            <div className="space-y-6 fade-in">
+              <div className="pb-4 border-b border-rule">
+                <h2 className="font-serif text-2xl font-medium text-ink">
+                  Institute Settings &amp; White-Label Branding
+                </h2>
+                <p className="text-xs text-ink-muted mt-0.5">
+                  Manage campus particulars, 2-slot letterhead branding, fee autopilot, and Meta WhatsApp connectivity
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {/* Column 1: Basic Info & Automations */}
+                <div className="space-y-6">
+                  {/* Card 1: Basic Info */}
+                  <div className="bg-sheet border border-rule rounded-lg p-5 sm:p-6 space-y-4">
+                    <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
+                      <School className="w-4 h-4 text-stamp" />
+                      <span>Basic Campus Information</span>
+                    </h3>
+
+                    <form onSubmit={handleSaveSettings} className="space-y-4">
+                      <div>
+                        <label htmlFor="settings-institute-name" className="block text-xs font-medium text-ink-muted mb-1">
+                          Institute Display Name
+                        </label>
+                        <input
+                          id="settings-institute-name"
+                          type="text"
+                          value={settingsForm.name}
+                          onChange={e => setSettingsForm({ ...settingsForm, name: e.target.value })}
+                          className={inputClass}
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label htmlFor="settings-contact-phone" className="block text-xs font-medium text-ink-muted mb-1">
+                            Contact Phone
+                          </label>
+                          <input
+                            id="settings-contact-phone"
+                            type="text"
+                            value={settingsForm.contact_phone}
+                            onChange={e => setSettingsForm({ ...settingsForm, contact_phone: e.target.value })}
+                            placeholder="+91 9876543210"
+                            className={inputClass}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="settings-campus-address" className="block text-xs font-medium text-ink-muted mb-1">
+                            Campus Address
+                          </label>
+                          <input
+                            id="settings-campus-address"
+                            type="text"
+                            value={settingsForm.address}
+                            onChange={e => setSettingsForm({ ...settingsForm, address: e.target.value })}
+                            placeholder="MG Road, City"
+                            className={inputClass}
+                          />
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label htmlFor="settings-invoice-prefix" className="block text-xs font-medium text-ink-muted mb-1">
+                            Invoice Prefix
+                          </label>
+                          <input
+                            id="settings-invoice-prefix"
+                            type="text"
+                            value={settingsForm.invoice_prefix}
+                            onChange={e => setSettingsForm({ ...settingsForm, invoice_prefix: e.target.value.toUpperCase() })}
+                            className={`${inputClass} font-mono`}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="settings-receipt-prefix" className="block text-xs font-medium text-ink-muted mb-1">
+                            Receipt Prefix
+                          </label>
+                          <input
+                            id="settings-receipt-prefix"
+                            type="text"
+                            value={settingsForm.receipt_prefix}
+                            onChange={e => setSettingsForm({ ...settingsForm, receipt_prefix: e.target.value.toUpperCase() })}
+                            className={`${inputClass} font-mono`}
+                          />
+                        </div>
+                      </div>
+
                       <button
                         type="submit"
-                        disabled={testingConnection}
-                        className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-xl border border-slate-700 transition-colors disabled:opacity-50"
+                        disabled={isSavingSettings}
+                        className="w-full min-h-[44px] bg-stamp hover:bg-stamp-hover disabled:opacity-50 text-white font-semibold rounded-md text-xs"
                       >
-                        {testingConnection ? "Pinging..." : "Send Test Ping"}
+                        {isSavingSettings ? "Saving Info..." : "Save Campus Details"}
                       </button>
                     </form>
+                  </div>
 
-                    {testResult && (
-                      <div className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${
-                        testResult.success
-                          ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"
-                          : "bg-rose-500/10 border-rose-500/20 text-rose-400"
-                      }`}>
-                        {testResult.success ? (
-                          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                        ) : (
-                          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                        )}
-                        <div>
-                          <div className="font-semibold">
-                            {testResult.success ? "Meta WhatsApp API is Healthy!" : "Connection Test Failed"}
-                          </div>
-                          <div className="text-[11px] opacity-90 mt-0.5">
-                            {testResult.message || testResult.error}
-                          </div>
-                          {testResult.messageId && (
-                            <div className="text-[10px] font-mono text-slate-400 mt-1">
-                              Msg ID: {testResult.messageId}
-                            </div>
-                          )}
-                        </div>
+                  {/* Card 2: Automations (Fee Reminder Autopilot) */}
+                  <div className="bg-sheet border border-rule rounded-lg p-5 sm:p-6 space-y-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <Sparkles className="w-4 h-4 text-stamp" />
+                        <h3 className="text-xs font-semibold text-ink uppercase tracking-wider">
+                          Fee Reminder Autopilot
+                        </h3>
                       </div>
-                    )}
+
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={feeAutopilot}
+                        onClick={handleToggleAutopilot}
+                        disabled={isUpdatingAutopilot}
+                        aria-label="Toggle Fee Reminder Autopilot"
+                        className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full"
+                      >
+                        <span
+                          className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                            feeAutopilot ? "bg-stamp" : "bg-rule-strong"
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                              feeAutopilot ? "translate-x-6" : "translate-x-1"
+                            }`}
+                          />
+                        </span>
+                      </button>
+                    </div>
+
+                    <p className="text-xs text-ink-muted leading-relaxed">
+                      Automatically dispatches WhatsApp fee reminders to guardians{" "}
+                      <strong className="text-ink">7 days before</strong>,{" "}
+                      <strong className="text-ink">2 days before</strong>, and{" "}
+                      <strong className="text-ink">on the due date</strong> at 12:00 PM IST.
+                    </p>
+
+                    <div className="p-3 bg-paper rounded-md border border-rule text-xs text-ink-muted flex items-center gap-2">
+                      <CheckCircle2 className={`w-4 h-4 shrink-0 ${feeAutopilot ? "text-stamp" : "text-ink-subtle"}`} />
+                      <span>
+                        {feeAutopilot
+                          ? "Autopilot Active: Scheduled daily at 12:00 PM IST."
+                          : "Autopilot Paused: Manual 'Reminder' dispatch only."}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
-                {/* Card 5: WhatsApp Template Approval Monitor */}
-                <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                      <MessageSquare className="w-4 h-4 text-blue-400" />
-                      <span>WhatsApp Template Approvals</span>
+                {/* Column 2: 2-Slot White-Label Branding & WhatsApp Health */}
+                <div className="space-y-6">
+                  {/* Card 3: 2-Slot White-Label Branding */}
+                  <div className="bg-sheet border border-rule rounded-lg p-5 sm:p-6 space-y-4">
+                    <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
+                      <Palette className="w-4 h-4 text-stamp" />
+                      <span>2-Slot White-Label Stationery</span>
                     </h3>
-                    <button
-                      type="button"
-                      onClick={fetchWaTemplates}
-                      disabled={loadingWaTemplates}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium border border-slate-700 transition-colors disabled:opacity-50"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${loadingWaTemplates ? "animate-spin text-blue-400" : ""}`} />
-                      <span>{loadingWaTemplates ? "Checking..." : "Refresh"}</span>
-                    </button>
+                    <p className="text-xs text-ink-muted leading-relaxed">
+                      Configure your official crest logo and primary accent ink. Both propagate automatically to A4 fee receipts, academic report cards, and your public admission page.
+                    </p>
+
+                    {/* Live Letterhead Preview */}
+                    <div className="p-3.5 bg-paper border border-rule rounded-md">
+                      <div className="text-[10px] font-mono uppercase tracking-wider text-ink-subtle mb-2">
+                        Live Letterhead Preview
+                      </div>
+                      <div
+                        className="bg-sheet border border-rule rounded p-3 flex items-center justify-between gap-3 border-b-2"
+                        style={{ borderBottomColor: bannerColor }}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          {logoPreview ? (
+                            <img
+                              src={logoPreview}
+                              alt="Institute Crest Preview"
+                              className="h-9 w-9 object-contain rounded border border-rule bg-paper p-0.5 shrink-0"
+                            />
+                          ) : (
+                            <div
+                              className="h-9 w-9 rounded flex items-center justify-center text-white font-serif font-medium text-base shrink-0"
+                              style={{ backgroundColor: bannerColor }}
+                            >
+                              {(settingsForm.name || institute?.name || "I")[0].toUpperCase()}
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <div className="font-serif text-sm font-medium text-ink truncate">
+                              {settingsForm.name || institute?.name || "Your Institute Name"}
+                            </div>
+                            <div className="text-[10px] text-ink-muted truncate">
+                              {settingsForm.address || "Campus Stationery Header"}
+                            </div>
+                          </div>
+                        </div>
+                        <span
+                          className="text-[10px] font-mono font-semibold uppercase px-2 py-0.5 rounded border shrink-0"
+                          style={{ borderColor: bannerColor, color: bannerColor }}
+                        >
+                          Receipt
+                        </span>
+                      </div>
+                    </div>
+
+                    <form onSubmit={handleSaveBranding} className="space-y-4">
+                      {/* Slot 1: Logo Dropzone & Preview */}
+                      <div>
+                        <label htmlFor="logo-upload" className="block text-xs font-medium text-ink-muted mb-1.5">
+                          Slot 1: Institute Crest / Logo
+                        </label>
+                        <div className="flex items-center gap-4">
+                          <div
+                            className="w-16 h-16 rounded-md border-2 border-dashed flex items-center justify-center overflow-hidden bg-paper shrink-0"
+                            style={{ borderColor: bannerColor }}
+                          >
+                            {logoPreview ? (
+                              <img src={logoPreview} alt="Logo" className="w-full h-full object-contain p-1" />
+                            ) : (
+                              <ImageIcon className="w-6 h-6 text-ink-subtle" />
+                            )}
+                          </div>
+
+                          <div className="flex-1">
+                            <input
+                              type="file"
+                              id="logo-upload"
+                              accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                              onChange={handleLogoSelect}
+                              className="hidden"
+                            />
+                            <label
+                              htmlFor="logo-upload"
+                              className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong cursor-pointer"
+                            >
+                              <UploadCloud className="w-3.5 h-3.5 text-stamp" />
+                              <span>Select Logo Image</span>
+                            </label>
+                            <p className="text-[11px] text-ink-subtle mt-1">PNG, JPG, WebP or SVG up to 2MB</p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Slot 2: Brand Accent Color */}
+                      <div>
+                        <label htmlFor="settings-banner-color-hex" className="block text-xs font-medium text-ink-muted mb-1.5">
+                          Slot 2: Primary Accent Ink
+                        </label>
+                        <div className="flex flex-wrap items-center gap-3">
+                          <input
+                            type="color"
+                            aria-label="Pick primary accent color"
+                            value={bannerColor}
+                            onChange={e => setBannerColor(e.target.value)}
+                            className="w-11 h-11 rounded-md bg-transparent border border-rule cursor-pointer p-0.5"
+                          />
+                          <input
+                            id="settings-banner-color-hex"
+                            type="text"
+                            value={bannerColor}
+                            onChange={e => setBannerColor(e.target.value)}
+                            placeholder="#1F4E3D"
+                            className="w-32 bg-paper border border-rule-strong rounded-md px-3 min-h-[44px] text-base sm:text-sm font-mono text-ink focus:outline-none focus:border-stamp uppercase"
+                          />
+                          <span className="text-xs text-ink-muted">
+                            Used on letterhead rules &amp; official badges
+                          </span>
+                        </div>
+                      </div>
+
+                      {brandingSuccess && (
+                        <div className="p-3 bg-stamp-soft border border-stamp/20 rounded-md text-xs text-stamp flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 shrink-0" />
+                          <span>{brandingSuccess}</span>
+                        </div>
+                      )}
+
+                      <button
+                        type="submit"
+                        disabled={isSavingBranding}
+                        className="w-full min-h-[44px] bg-stamp hover:bg-stamp-hover disabled:opacity-50 text-white font-semibold rounded-md text-xs"
+                      >
+                        {isSavingBranding ? "Uploading & Applying..." : "Save Institute Branding"}
+                      </button>
+                    </form>
                   </div>
 
-                  <p className="text-xs text-slate-400 leading-relaxed">
-                    Meta requires utility message templates to be reviewed and approved before they can be dispatched to parent handsets.
-                  </p>
+                  {/* Card 4: WhatsApp Connection Governance & Test Tool */}
+                  <div className="bg-sheet border border-rule rounded-lg p-5 sm:p-6 space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
+                        <KeyRound className="w-4 h-4 text-stamp" />
+                        <span>WhatsApp Cloud API Governance</span>
+                      </h3>
+                      <span className="text-[10px] px-2 py-0.5 rounded bg-stamp-soft text-stamp font-semibold border border-stamp/20">
+                        Managed by Platform
+                      </span>
+                    </div>
 
-                  {!waTemplatesFetched && (
-                    <div className="pt-2">
+                    <p className="text-xs text-ink-muted leading-relaxed">
+                      Meta Cloud API tokens, phone registration, and webhook tunnels are configured and managed by your platform administrator.
+                    </p>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowTemplateEditorModal(true)}
+                      className="w-full min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong flex items-center justify-center gap-1.5"
+                    >
+                      <Sliders className="w-3.5 h-3.5 text-stamp" />
+                      <span>Customize Message Phrasing &amp; Dynamic Tags</span>
+                    </button>
+
+                    <div className="border-t border-rule pt-4 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <label htmlFor="test-whatsapp-phone" className="text-xs font-semibold text-ink">
+                          Test WhatsApp Connection
+                        </label>
+                        <span className="text-[11px] font-mono text-ink-subtle">Live API Ping</span>
+                      </div>
+
+                      <form onSubmit={handleTestWhatsApp} className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          id="test-whatsapp-phone"
+                          type="text"
+                          aria-label="Test WhatsApp phone number"
+                          placeholder="e.g. 919876543210"
+                          value={testPhone}
+                          onChange={e => setTestPhone(e.target.value)}
+                          className={`${inputClass} font-mono flex-1`}
+                        />
+                        <button
+                          type="submit"
+                          disabled={testingConnection}
+                          className="px-4 min-h-[44px] bg-ink hover:bg-ink/90 text-white text-xs font-semibold rounded-md disabled:opacity-50 shrink-0"
+                        >
+                          {testingConnection ? "Pinging..." : "Send Test Ping"}
+                        </button>
+                      </form>
+
+                      {testResult && (
+                        <div
+                          className={`p-3 rounded-md border text-xs flex items-start gap-2 ${
+                            testResult.success
+                              ? "bg-stamp-soft border-stamp/20 text-stamp"
+                              : "bg-terracotta-soft border-terracotta/25 text-terracotta"
+                          }`}
+                        >
+                          {testResult.success ? (
+                            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                          ) : (
+                            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                          )}
+                          <div className="min-w-0">
+                            <div className="font-semibold">
+                              {testResult.success ? "Meta WhatsApp API is Healthy" : "Connection Test Failed"}
+                            </div>
+                            <div className="text-[11px] opacity-90 mt-0.5">
+                              {testResult.message || testResult.error}
+                            </div>
+                            {testResult.messageId && (
+                              <div className="text-[10px] font-mono text-ink-muted mt-1 break-all">
+                                Msg ID: {testResult.messageId}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Card 5: WhatsApp Template Approval Monitor */}
+                  <div className="bg-sheet border border-rule rounded-lg p-5 sm:p-6 space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
+                        <MessageSquare className="w-4 h-4 text-stamp" />
+                        <span>WhatsApp Template Approvals</span>
+                      </h3>
                       <button
                         type="button"
                         onClick={fetchWaTemplates}
                         disabled={loadingWaTemplates}
-                        className="w-full py-2 bg-slate-800/80 hover:bg-slate-800 text-xs text-slate-300 font-medium rounded-xl border border-slate-700/60 transition-colors"
+                        className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-md bg-paper hover:bg-well text-ink text-xs font-medium border border-rule-strong disabled:opacity-50"
                       >
-                        {loadingWaTemplates ? "Connecting to Meta Graph API..." : "Check Registered Template Status"}
+                        <RefreshCw className={`w-3.5 h-3.5 ${loadingWaTemplates ? "animate-spin text-stamp" : ""}`} />
+                        <span>{loadingWaTemplates ? "Checking..." : "Refresh"}</span>
                       </button>
                     </div>
-                  )}
 
-                  {waTemplatesFetched && (
-                    <div className="border-t border-slate-800 pt-3 space-y-2">
-                      {waTemplates.length === 0 ? (
-                        <div className="p-3 bg-slate-950/60 rounded-xl text-xs text-slate-400 border border-slate-800/80 text-center">
-                          No registered templates found. Ensure your WABA ID and System User Token have been provisioned by Platform Admin.
-                        </div>
-                      ) : (
-                        <div className="divide-y divide-slate-800/60 max-h-56 overflow-y-auto">
-                          {waTemplates.map((tmpl, idx) => {
-                            const isApproved = tmpl.status === "APPROVED";
-                            const isPending = tmpl.status === "PENDING";
-                            return (
-                              <div key={idx} className="py-2 flex items-center justify-between text-xs">
-                                <div>
-                                  <div className="font-mono text-slate-200 font-semibold">{tmpl.name}</div>
-                                  <div className="text-[10px] text-slate-500 uppercase">{tmpl.category || "UTILITY"} • {tmpl.language || "en"}</div>
+                    <p className="text-xs text-ink-muted leading-relaxed">
+                      Meta requires utility message templates to be reviewed and approved before they can be dispatched to parent handsets.
+                    </p>
+
+                    {!waTemplatesFetched && (
+                      <div className="pt-1">
+                        <button
+                          type="button"
+                          onClick={fetchWaTemplates}
+                          disabled={loadingWaTemplates}
+                          className="w-full min-h-[44px] bg-paper hover:bg-well text-xs text-ink font-semibold rounded-md border border-rule-strong"
+                        >
+                          {loadingWaTemplates ? "Connecting to Meta Graph API..." : "Check Registered Template Status"}
+                        </button>
+                      </div>
+                    )}
+
+                    {waTemplatesFetched && (
+                      <div className="border-t border-rule pt-3 space-y-2">
+                        {waTemplates.length === 0 ? (
+                          <div className="p-3 bg-paper rounded-md text-xs text-ink-muted border border-rule text-center">
+                            No registered templates found. Ensure your WABA ID and System User Token have been provisioned by Platform Admin.
+                          </div>
+                        ) : (
+                          <div className="divide-y divide-rule max-h-56 overflow-y-auto">
+                            {waTemplates.map((tmpl, idx) => {
+                              const isApproved = tmpl.status === "APPROVED";
+                              const isPending = tmpl.status === "PENDING";
+                              return (
+                                <div key={idx} className="py-2.5 flex items-center justify-between text-xs gap-2">
+                                  <div className="min-w-0">
+                                    <div className="font-mono text-ink font-semibold truncate">{tmpl.name}</div>
+                                    <div className="text-[10px] text-ink-subtle uppercase font-mono">
+                                      {tmpl.category || "UTILITY"} · {tmpl.language || "en"}
+                                    </div>
+                                  </div>
+                                  <span
+                                    className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider shrink-0 ${
+                                      isApproved
+                                        ? "bg-stamp-soft text-stamp border border-stamp/20"
+                                        : isPending
+                                        ? "bg-ochre-soft text-ochre border border-ochre/25"
+                                        : "bg-terracotta-soft text-terracotta border border-terracotta/25"
+                                    }`}
+                                  >
+                                    {tmpl.status}
+                                  </span>
                                 </div>
-                                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
-                                  isApproved
-                                    ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
-                                    : isPending
-                                    ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
-                                    : "bg-rose-500/10 text-rose-400 border border-rose-500/20"
-                                }`}>
-                                  {tmpl.status}
-                                </span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  )}
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
-          </div>
-        )}
-      </main>
+          )}
+        </main>
+      </div>
 
       {/* --- MODALS --- */}
 
       {/* Modal: Confirm Archive Student */}
       {archiveModalStudent && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 fade-in">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-400 flex items-center justify-center border border-amber-500/20">
-              <Archive className="w-6 h-6" />
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="archive-student-modal-title"
+          className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
+        >
+          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md p-6 space-y-4 shadow-2xl">
+            <div className="w-11 h-11 rounded-md bg-ochre-soft text-ochre flex items-center justify-center border border-ochre/25">
+              <Archive className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-base text-white">Archive {archiveModalStudent.full_name}?</h3>
-              <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                This student will be hidden from daily attendance and test lists. <strong className="text-slate-200">No data will be lost</strong>: historical marks, attendance percentages, and fee payment audits are permanently preserved and can be restored at any time.
+              <h3 id="archive-student-modal-title" className="font-serif text-lg font-medium text-ink">
+                Archive {archiveModalStudent.full_name}?
+              </h3>
+              <p className="text-xs text-ink-muted mt-1 leading-relaxed">
+                This student will be hidden from daily attendance and test lists.{" "}
+                <strong className="text-ink">No data will be lost</strong>: historical marks, attendance percentages, and fee payment audits are permanently preserved and can be restored at any time.
               </p>
             </div>
             <div className="flex gap-2 pt-2">
               <button
+                type="button"
                 onClick={() => setArchiveModalStudent(null)}
-                className="flex-1 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs font-semibold"
+                className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-md text-xs font-semibold"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={() => handleArchiveStudent(archiveModalStudent)}
-                className="flex-1 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-bold transition-colors"
+                className="flex-1 min-h-[44px] bg-ochre hover:bg-ochre/90 text-white rounded-md text-xs font-semibold"
               >
                 Archive Student
               </button>
@@ -2250,27 +3029,36 @@ export default function InstituteAdminDashboard() {
 
       {/* Modal: Confirm Archive Batch */}
       {archiveModalBatch && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 fade-in">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-400 flex items-center justify-center border border-amber-500/20">
-              <Archive className="w-6 h-6" />
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="archive-batch-modal-title"
+          className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
+        >
+          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md p-6 space-y-4 shadow-2xl">
+            <div className="w-11 h-11 rounded-md bg-ochre-soft text-ochre flex items-center justify-center border border-ochre/25">
+              <Archive className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-base text-white">Archive Batch "{archiveModalBatch.name}"?</h3>
-              <p className="text-xs text-slate-400 mt-1 leading-relaxed">
-                This cohort will be hidden from teacher dashboards. All past attendance sessions, assessments, and enrolled student histories will remain permanently intact and restorable.
+              <h3 id="archive-batch-modal-title" className="font-serif text-lg font-medium text-ink">
+                Archive Batch &quot;{archiveModalBatch.name}&quot;?
+              </h3>
+              <p className="text-xs text-ink-muted mt-1 leading-relaxed">
+                This cohort will be hidden from teacher dashboards. All past attendance sessions, assessments, and enrolled student histories will remain intact and restorable.
               </p>
             </div>
             <div className="flex gap-2 pt-2">
               <button
+                type="button"
                 onClick={() => setArchiveModalBatch(null)}
-                className="flex-1 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs font-semibold"
+                className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-md text-xs font-semibold"
               >
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={() => handleArchiveBatch(archiveModalBatch)}
-                className="flex-1 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-xl text-xs font-bold transition-colors"
+                className="flex-1 min-h-[44px] bg-ochre hover:bg-ochre/90 text-white rounded-md text-xs font-semibold"
               >
                 Archive Batch
               </button>
@@ -2281,39 +3069,65 @@ export default function InstituteAdminDashboard() {
 
       {/* Modal: Create Batch */}
       {showNewBatchModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 fade-in">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 space-y-4">
-            <h3 className="font-semibold text-sm text-white">Create New Batch</h3>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="create-batch-modal-title"
+          className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
+        >
+          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-rule pb-3">
+              <h3 id="create-batch-modal-title" className="font-serif text-lg font-medium text-ink">
+                Create New Batch
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowNewBatchModal(false)}
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-ink-muted hover:text-ink hover:bg-well rounded-md"
+                aria-label="Close modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
             <form onSubmit={handleCreateBatch} className="space-y-3">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Batch Name</label>
+                <label htmlFor="new-batch-name" className="block text-xs font-medium text-ink-muted mb-1">
+                  Batch Name
+                </label>
                 <input
+                  id="new-batch-name"
                   type="text"
                   required
                   placeholder="e.g. Class 10 - Batch A (Morning)"
                   value={newBatchName}
                   onChange={e => setNewBatchName(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Academic Year</label>
+                <label htmlFor="new-batch-year" className="block text-xs font-medium text-ink-muted mb-1">
+                  Academic Year
+                </label>
                 <input
+                  id="new-batch-year"
                   type="text"
                   value={newBatchYear}
                   onChange={e => setNewBatchYear(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                  className={`${inputClass} font-mono`}
                 />
               </div>
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowNewBatchModal(false)}
-                  className="flex-1 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs"
+                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-md text-xs font-semibold"
                 >
                   Cancel
                 </button>
-                <button type="submit" className="flex-1 py-2 bg-blue-600 text-white rounded-xl text-xs font-semibold">
+                <button
+                  type="submit"
+                  className="flex-1 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white rounded-md text-xs font-semibold"
+                >
                   Create Batch
                 </button>
               </div>
@@ -2324,17 +3138,37 @@ export default function InstituteAdminDashboard() {
 
       {/* Modal: Enroll Student */}
       {showNewStudentModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 fade-in">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 space-y-4">
-            <h3 className="font-semibold text-sm text-white">Enroll New Student</h3>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="enroll-student-modal-title"
+          className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
+        >
+          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-rule pb-3">
+              <h3 id="enroll-student-modal-title" className="font-serif text-lg font-medium text-ink">
+                Enroll New Student
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowNewStudentModal(false)}
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-ink-muted hover:text-ink hover:bg-well rounded-md"
+                aria-label="Close modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
             <form onSubmit={handleCreateStudent} className="space-y-3">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Select Batch</label>
+                <label htmlFor="new-student-batch" className="block text-xs font-medium text-ink-muted mb-1">
+                  Select Batch
+                </label>
                 <select
+                  id="new-student-batch"
                   required
                   value={newStudent.batch_id}
                   onChange={e => setNewStudent({ ...newStudent, batch_id: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                  className={`w-full ${selectClass}`}
                 >
                   <option value="">Choose batch...</option>
                   {batches.filter(b => !b.deleted_at).map(b => (
@@ -2343,58 +3177,73 @@ export default function InstituteAdminDashboard() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Student Full Name</label>
+                <label htmlFor="new-student-name" className="block text-xs font-medium text-ink-muted mb-1">
+                  Student Full Name
+                </label>
                 <input
+                  id="new-student-name"
                   type="text"
                   required
                   placeholder="Aarav Sharma"
                   value={newStudent.full_name}
                   onChange={e => setNewStudent({ ...newStudent, full_name: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                  className={inputClass}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1">Roll Number</label>
+                  <label htmlFor="new-student-roll" className="block text-xs font-medium text-ink-muted mb-1">
+                    Roll Number
+                  </label>
                   <input
+                    id="new-student-roll"
                     type="text"
                     placeholder="e.g. 101"
                     value={newStudent.roll_no}
                     onChange={e => setNewStudent({ ...newStudent, roll_no: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                    className={`${inputClass} font-mono tnum`}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1">Guardian Phone (WhatsApp)</label>
+                  <label htmlFor="new-student-phone" className="block text-xs font-medium text-ink-muted mb-1">
+                    Guardian Phone (WhatsApp)
+                  </label>
                   <input
+                    id="new-student-phone"
                     type="text"
                     required
                     placeholder="919876543210"
                     value={newStudent.guardian_phone}
                     onChange={e => setNewStudent({ ...newStudent, guardian_phone: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                    className={`${inputClass} font-mono tnum`}
                   />
                 </div>
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Guardian Name</label>
+                <label htmlFor="new-student-guardian" className="block text-xs font-medium text-ink-muted mb-1">
+                  Guardian Name
+                </label>
                 <input
+                  id="new-student-guardian"
                   type="text"
                   placeholder="Parent / Guardian"
                   value={newStudent.guardian_name}
                   onChange={e => setNewStudent({ ...newStudent, guardian_name: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                  className={inputClass}
                 />
               </div>
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowNewStudentModal(false)}
-                  className="flex-1 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs"
+                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-md text-xs font-semibold"
                 >
                   Cancel
                 </button>
-                <button type="submit" className="flex-1 py-2 bg-blue-600 text-white rounded-xl text-xs font-semibold">
+                <button
+                  type="submit"
+                  className="flex-1 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white rounded-md text-xs font-semibold"
+                >
                   Enroll Student
                 </button>
               </div>
@@ -2405,58 +3254,85 @@ export default function InstituteAdminDashboard() {
 
       {/* Modal: Add Teacher */}
       {showNewTeacherModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 fade-in">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 space-y-4">
-            <div className="flex justify-between items-center border-b border-slate-800 pb-3">
-              <h3 className="font-semibold text-sm text-white">Create Teacher Account</h3>
-              <button onClick={() => setShowNewTeacherModal(false)} className="text-slate-400 hover:text-white">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="create-teacher-modal-title"
+          className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
+        >
+          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md p-6 space-y-4 shadow-2xl">
+            <div className="flex justify-between items-center border-b border-rule pb-3">
+              <h3 id="create-teacher-modal-title" className="font-serif text-lg font-medium text-ink">
+                Create Teacher Account
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowNewTeacherModal(false)}
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-ink-muted hover:text-ink hover:bg-well rounded-md"
+                aria-label="Close modal"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <form onSubmit={handleCreateTeacher} className="space-y-3">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Full Name</label>
+                <label htmlFor="new-teacher-name" className="block text-xs font-medium text-ink-muted mb-1">
+                  Full Name
+                </label>
                 <input
+                  id="new-teacher-name"
                   type="text"
                   required
                   placeholder="Prof. Rajesh Verma"
                   value={newTeacher.full_name}
                   onChange={e => setNewTeacher({ ...newTeacher, full_name: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500"
+                  className={inputClass}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1">Email</label>
+                  <label htmlFor="new-teacher-email" className="block text-xs font-medium text-ink-muted mb-1">
+                    Email
+                  </label>
                   <input
+                    id="new-teacher-email"
                     type="email"
                     required
                     placeholder="teacher@school.com"
                     value={newTeacher.email}
                     onChange={e => setNewTeacher({ ...newTeacher, email: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500"
+                    className={inputClass}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1">Password</label>
+                  <label htmlFor="new-teacher-password" className="block text-xs font-medium text-ink-muted mb-1">
+                    Password
+                  </label>
                   <input
+                    id="new-teacher-password"
                     type="password"
                     required
                     minLength={6}
                     placeholder="••••••••"
                     value={newTeacher.password}
                     onChange={e => setNewTeacher({ ...newTeacher, password: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500"
+                    className={inputClass}
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Assign Initial Batches</label>
-                <div className="max-h-32 overflow-y-auto space-y-1 bg-slate-950 p-2 rounded-xl border border-slate-800">
+                <span id="new-teacher-batches-label" className="block text-xs font-medium text-ink-muted mb-1">
+                  Assign Initial Batches
+                </span>
+                <div
+                  role="group"
+                  aria-labelledby="new-teacher-batches-label"
+                  className="max-h-36 overflow-y-auto space-y-1 bg-paper p-2.5 rounded-md border border-rule"
+                >
                   {batches.filter(b => !b.deleted_at).map(b => (
-                    <label key={b.id} className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                    <label key={b.id} className="flex items-center gap-2 text-xs text-ink cursor-pointer min-h-[44px]">
                       <input
                         type="checkbox"
                         checked={newTeacher.batch_ids.includes(b.id)}
@@ -2467,7 +3343,7 @@ export default function InstituteAdminDashboard() {
                             setNewTeacher({ ...newTeacher, batch_ids: newTeacher.batch_ids.filter(id => id !== b.id) });
                           }
                         }}
-                        className="rounded border-slate-700 bg-slate-800 text-purple-600 focus:ring-0"
+                        className="rounded border-rule-strong text-stamp focus:ring-stamp"
                       />
                       <span>{b.name}</span>
                     </label>
@@ -2479,14 +3355,14 @@ export default function InstituteAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowNewTeacherModal(false)}
-                  className="flex-1 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs font-medium"
+                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-md text-xs font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={creatingTeacher}
-                  className="flex-1 py-2 bg-purple-600 hover:bg-purple-500 disabled:bg-slate-800 text-white rounded-xl text-xs font-bold"
+                  className="flex-1 min-h-[44px] bg-stamp hover:bg-stamp-hover disabled:opacity-50 text-white rounded-md text-xs font-semibold"
                 >
                   {creatingTeacher ? "Creating..." : "Create Teacher"}
                 </button>
@@ -2498,17 +3374,37 @@ export default function InstituteAdminDashboard() {
 
       {/* Modal: Assign Teacher to Batch */}
       {showAssignTeacherModal && selectedBatchForAssign && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 fade-in">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-sm p-6 space-y-4">
-            <h3 className="font-semibold text-sm text-white">Assign Teacher to {selectedBatchForAssign.name}</h3>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="assign-teacher-modal-title"
+          className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
+        >
+          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-sm p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-rule pb-3">
+              <h3 id="assign-teacher-modal-title" className="font-serif text-lg font-medium text-ink">
+                Assign Teacher to {selectedBatchForAssign.name}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowAssignTeacherModal(false)}
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-ink-muted hover:text-ink hover:bg-well rounded-md shrink-0"
+                aria-label="Close modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
             <form onSubmit={handleAssignTeacher} className="space-y-3">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Select Teacher</label>
+                <label htmlFor="assign-teacher-select" className="block text-xs font-medium text-ink-muted mb-1">
+                  Select Teacher
+                </label>
                 <select
+                  id="assign-teacher-select"
                   required
                   value={selectedTeacherIdToAssign}
                   onChange={e => setSelectedTeacherIdToAssign(e.target.value)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                  className={`w-full ${selectClass}`}
                 >
                   <option value="">Choose teacher...</option>
                   {teachers.map(t => (
@@ -2520,11 +3416,14 @@ export default function InstituteAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowAssignTeacherModal(false)}
-                  className="flex-1 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs"
+                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-md text-xs font-semibold"
                 >
                   Cancel
                 </button>
-                <button type="submit" className="flex-1 py-2 bg-blue-600 text-white rounded-xl text-xs font-semibold">
+                <button
+                  type="submit"
+                  className="flex-1 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white rounded-md text-xs font-semibold"
+                >
                   Confirm Assign
                 </button>
               </div>
@@ -2535,17 +3434,37 @@ export default function InstituteAdminDashboard() {
 
       {/* Modal: Issue Invoice */}
       {showNewInvoiceModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 fade-in">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 space-y-4">
-            <h3 className="font-semibold text-sm text-white">Issue Fee Invoice</h3>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="issue-invoice-modal-title"
+          className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
+        >
+          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-rule pb-3">
+              <h3 id="issue-invoice-modal-title" className="font-serif text-lg font-medium text-ink">
+                Issue Fee Invoice
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowNewInvoiceModal(false)}
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-ink-muted hover:text-ink hover:bg-well rounded-md"
+                aria-label="Close modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
             <form onSubmit={handleCreateInvoice} className="space-y-3">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Student</label>
+                <label htmlFor="new-invoice-student" className="block text-xs font-medium text-ink-muted mb-1">
+                  Student
+                </label>
                 <select
+                  id="new-invoice-student"
                   required
                   value={newInvoice.student_id}
                   onChange={e => setNewInvoice({ ...newInvoice, student_id: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                  className={`w-full ${selectClass}`}
                 >
                   <option value="">Select student...</option>
                   {students.filter(s => !s.deleted_at).map(s => (
@@ -2556,36 +3475,45 @@ export default function InstituteAdminDashboard() {
                 </select>
               </div>
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Fee Description</label>
+                <label htmlFor="new-invoice-title" className="block text-xs font-medium text-ink-muted mb-1">
+                  Fee Description
+                </label>
                 <input
+                  id="new-invoice-title"
                   type="text"
                   required
                   value={newInvoice.title}
                   onChange={e => setNewInvoice({ ...newInvoice, title: e.target.value })}
                   placeholder="Term 1 Tuition Fee"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                  className={inputClass}
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1">Amount Due (₹)</label>
+                  <label htmlFor="new-invoice-amount" className="block text-xs font-medium text-ink-muted mb-1">
+                    Amount Due (₹)
+                  </label>
                   <input
+                    id="new-invoice-amount"
                     type="number"
                     required
                     placeholder="2500"
                     value={newInvoice.amount_due}
                     onChange={e => setNewInvoice({ ...newInvoice, amount_due: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                    className={`${inputClass} font-mono tnum`}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1">Due Date</label>
+                  <label htmlFor="new-invoice-due-date" className="block text-xs font-medium text-ink-muted mb-1">
+                    Due Date
+                  </label>
                   <input
+                    id="new-invoice-due-date"
                     type="date"
                     required
                     value={newInvoice.due_date}
                     onChange={e => setNewInvoice({ ...newInvoice, due_date: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500"
+                    className={inputClass}
                   />
                 </div>
               </div>
@@ -2593,11 +3521,14 @@ export default function InstituteAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowNewInvoiceModal(false)}
-                  className="flex-1 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs"
+                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-md text-xs font-semibold"
                 >
                   Cancel
                 </button>
-                <button type="submit" className="flex-1 py-2 bg-blue-600 text-white rounded-xl text-xs font-semibold">
+                <button
+                  type="submit"
+                  className="flex-1 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white rounded-md text-xs font-semibold"
+                >
                   Generate Invoice
                 </button>
               </div>
@@ -2608,15 +3539,38 @@ export default function InstituteAdminDashboard() {
 
       {/* Modal: Record Payment */}
       {showPaymentModal && selectedInvoiceForPayment && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 fade-in">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 space-y-4">
-            <h3 className="font-semibold text-sm text-white">Record Fee Payment</h3>
-            <div className="p-3 bg-slate-950 rounded-xl border border-slate-800 text-xs space-y-1">
-              <div><span className="text-slate-500">Invoice:</span> {selectedInvoiceForPayment.invoice_no}</div>
-              <div><span className="text-slate-500">Student:</span> {selectedInvoiceForPayment.student?.full_name}</div>
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="record-payment-modal-title"
+          className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
+        >
+          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-rule pb-3">
+              <h3 id="record-payment-modal-title" className="font-serif text-lg font-medium text-ink">
+                Record Fee Payment
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowPaymentModal(false)}
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-ink-muted hover:text-ink hover:bg-well rounded-md"
+                aria-label="Close modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-3.5 bg-paper rounded-md border border-rule text-xs space-y-1">
               <div>
-                <span className="text-slate-500">Remaining Balance:</span>{" "}
-                <span className="font-bold text-amber-400 font-mono">
+                <span className="text-ink-muted">Invoice:</span>{" "}
+                <span className="font-mono font-semibold text-ink tnum">{selectedInvoiceForPayment.invoice_no}</span>
+              </div>
+              <div>
+                <span className="text-ink-muted">Student:</span>{" "}
+                <span className="font-semibold text-ink">{selectedInvoiceForPayment.student?.full_name}</span>
+              </div>
+              <div>
+                <span className="text-ink-muted">Remaining Balance:</span>{" "}
+                <span className="font-semibold text-ochre font-mono tnum">
                   {formatCurrency(Number(selectedInvoiceForPayment.amount_due) - Number(selectedInvoiceForPayment.amount_paid))}
                 </span>
               </div>
@@ -2624,22 +3578,28 @@ export default function InstituteAdminDashboard() {
 
             <form onSubmit={handleRecordPayment} className="space-y-3">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Payment Amount (₹)</label>
+                <label htmlFor="payment-amount" className="block text-xs font-medium text-ink-muted mb-1">
+                  Payment Amount (₹)
+                </label>
                 <input
+                  id="payment-amount"
                   type="number"
                   required
                   value={paymentForm.amount}
                   onChange={e => setPaymentForm({ ...paymentForm, amount: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-emerald-500"
+                  className={`${inputClass} font-mono tnum`}
                 />
               </div>
 
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Payment Mode</label>
+                <label htmlFor="payment-mode" className="block text-xs font-medium text-ink-muted mb-1">
+                  Payment Mode
+                </label>
                 <select
+                  id="payment-mode"
                   value={paymentForm.payment_mode}
                   onChange={e => setPaymentForm({ ...paymentForm, payment_mode: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                  className={`w-full ${selectClass}`}
                 >
                   <option value="cash">Cash</option>
                   <option value="upi">UPI (GPay / PhonePe / Paytm)</option>
@@ -2650,13 +3610,16 @@ export default function InstituteAdminDashboard() {
               </div>
 
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Reference / Transaction # (Optional)</label>
+                <label htmlFor="payment-reference" className="block text-xs font-medium text-ink-muted mb-1">
+                  Reference / Transaction # (Optional)
+                </label>
                 <input
+                  id="payment-reference"
                   type="text"
                   placeholder="UPI Txn ID, Cheque #, or Receipt Ref"
                   value={paymentForm.reference_no}
                   onChange={e => setPaymentForm({ ...paymentForm, reference_no: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-500"
+                  className={inputClass}
                 />
               </div>
 
@@ -2664,11 +3627,14 @@ export default function InstituteAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowPaymentModal(false)}
-                  className="flex-1 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs"
+                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-md text-xs font-semibold"
                 >
                   Cancel
                 </button>
-                <button type="submit" className="flex-1 py-2 bg-emerald-600 text-white rounded-xl text-xs font-semibold">
+                <button
+                  type="submit"
+                  className="flex-1 min-h-[44px] bg-stamp hover:bg-stamp-hover text-white rounded-md text-xs font-semibold"
+                >
                   Confirm Payment
                 </button>
               </div>
@@ -2679,31 +3645,44 @@ export default function InstituteAdminDashboard() {
 
       {/* Modal: Bulk Issue Invoices by Batch */}
       {showBulkInvoiceModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 fade-in">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-md p-6 space-y-4 shadow-2xl">
-            <div className="flex justify-between items-center border-b border-slate-800 pb-3">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="bulk-invoice-modal-title"
+          className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
+        >
+          <div className="bg-sheet border border-rule-strong rounded-lg w-full max-w-md p-6 space-y-4 shadow-2xl">
+            <div className="flex justify-between items-start border-b border-rule pb-3">
               <div>
-                <h3 className="font-semibold text-sm text-white flex items-center gap-2">
-                  <FileSpreadsheet className="w-4 h-4 text-purple-400" />
+                <h3 id="bulk-invoice-modal-title" className="font-serif text-lg font-medium text-ink flex items-center gap-2">
+                  <FileSpreadsheet className="w-4 h-4 text-stamp" />
                   <span>Bulk Issue Invoices to Batch</span>
                 </h3>
-                <p className="text-xs text-slate-400 mt-0.5">
+                <p className="text-xs text-ink-muted mt-0.5">
                   Generates an individual fee invoice for every active student in the selected cohort
                 </p>
               </div>
-              <button onClick={() => setShowBulkInvoiceModal(false)} className="text-slate-400 hover:text-white">
+              <button
+                type="button"
+                onClick={() => setShowBulkInvoiceModal(false)}
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-ink-muted hover:text-ink hover:bg-well rounded-md shrink-0"
+                aria-label="Close modal"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             <form onSubmit={handleCreateBulkInvoice} className="space-y-4">
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Target Academic Batch</label>
+                <label htmlFor="bulk-invoice-batch" className="block text-xs font-medium text-ink-muted mb-1">
+                  Target Academic Batch
+                </label>
                 <select
+                  id="bulk-invoice-batch"
                   required
                   value={bulkInvoice.batch_id}
                   onChange={e => setBulkInvoice({ ...bulkInvoice, batch_id: e.target.value })}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500"
+                  className={`w-full ${selectClass}`}
                 >
                   <option value="">Choose a batch...</option>
                   {batches.filter(b => !b.deleted_at).map(b => (
@@ -2713,11 +3692,11 @@ export default function InstituteAdminDashboard() {
                   ))}
                 </select>
                 {bulkInvoice.batch_id && (
-                  <div className="mt-1.5 text-[11px] text-purple-400 font-medium flex items-center gap-1.5">
+                  <div className="mt-1.5 text-xs text-stamp font-medium flex items-center gap-1.5">
                     <Users className="w-3.5 h-3.5" />
                     <span>
                       Will generate invoices for{" "}
-                      <strong>
+                      <strong className="tnum">
                         {students.filter(s => s.batch_id === bulkInvoice.batch_id && !s.deleted_at).length}
                       </strong>{" "}
                       students
@@ -2727,54 +3706,63 @@ export default function InstituteAdminDashboard() {
               </div>
 
               <div>
-                <label className="block text-xs text-slate-400 mb-1">Fee Description / Title</label>
+                <label htmlFor="bulk-invoice-title" className="block text-xs font-medium text-ink-muted mb-1">
+                  Fee Description / Title
+                </label>
                 <input
+                  id="bulk-invoice-title"
                   type="text"
                   required
                   value={bulkInvoice.title}
                   onChange={e => setBulkInvoice({ ...bulkInvoice, title: e.target.value })}
                   placeholder="e.g. October 2026 Tuition Fee"
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500"
+                  className={inputClass}
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1">Amount Due Per Student (₹)</label>
+                  <label htmlFor="bulk-invoice-amount" className="block text-xs font-medium text-ink-muted mb-1">
+                    Amount Due Per Student (₹)
+                  </label>
                   <input
+                    id="bulk-invoice-amount"
                     type="number"
                     required
                     min="1"
                     placeholder="2500"
                     value={bulkInvoice.amount_due}
                     onChange={e => setBulkInvoice({ ...bulkInvoice, amount_due: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white font-mono focus:outline-none focus:border-purple-500"
+                    className={`${inputClass} font-mono tnum`}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs text-slate-400 mb-1">Due Date</label>
+                  <label htmlFor="bulk-invoice-due-date" className="block text-xs font-medium text-ink-muted mb-1">
+                    Due Date
+                  </label>
                   <input
+                    id="bulk-invoice-due-date"
                     type="date"
                     required
                     value={bulkInvoice.due_date}
                     onChange={e => setBulkInvoice({ ...bulkInvoice, due_date: e.target.value })}
-                    className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-purple-500"
+                    className={inputClass}
                   />
                 </div>
               </div>
 
-              <div className="flex gap-2 pt-2 border-t border-slate-800">
+              <div className="flex gap-2 pt-2 border-t border-rule">
                 <button
                   type="button"
                   onClick={() => setShowBulkInvoiceModal(false)}
-                  className="flex-1 py-2 bg-slate-800 text-slate-300 rounded-xl text-xs font-semibold"
+                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-md text-xs font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={creatingBulkInvoice}
-                  className="flex-1 py-2 bg-purple-600 hover:bg-purple-500 disabled:bg-slate-800 text-white rounded-xl text-xs font-bold transition-all shadow-lg shadow-purple-900/30"
+                  className="flex-1 min-h-[44px] bg-stamp hover:bg-stamp-hover disabled:opacity-50 text-white rounded-md text-xs font-semibold"
                 >
                   {creatingBulkInvoice ? "Generating..." : "Generate Batch Invoices"}
                 </button>
@@ -2832,7 +3820,6 @@ export default function InstituteAdminDashboard() {
         quotaRemaining={effectiveLimit > 0 ? Math.max(0, effectiveLimit - messagesUsedThisMonth) : null}
         onBroadcastSent={() => {
           fetchMessageJobs();
-          // Update local usage counter
           if (institute) {
             setInstitute({
               ...institute,

@@ -3,108 +3,337 @@
 @tailwind utilities;
 
 :root {
-  --background: #090d16;
-  --foreground: #f8fafc;
+  --paper: #FBF9F5;
+  --sheet: #FFFFFF;
+  --well: #F3EFE6;
+  --ink: #181715;
+  --ink-muted: #5C5852;
+  --ink-subtle: #635E56;
+  --rule: #E5E0D5;
+  --rule-strong: #D2CBC0;
+  --stamp: #1F4E3D;
+  --stamp-hover: #183D30;
+  --stamp-soft: #E9F2EE;
+  --stamp-deep: #14332A;
+  --stamp-deeper: #0E2820;
+  --panel-ink: #F2EEE4;
+  --panel-muted: #B7C6BD;
+  --panel-rule: rgba(242, 238, 228, 0.16);
+  --ochre: #9A5B13;
+  --ochre-soft: #FEF3C7;
+  --terracotta: #9A3412;
+  --terracotta-soft: #FEE2E2;
+
+  --ease-folio: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --dur-micro: 120ms;
+  --dur-ui: 140ms;
+  --dur-enter: 220ms;
+}
+
+html {
+  scroll-behavior: smooth;
+  background-color: var(--paper);
+  color: var(--ink);
 }
 
 body {
-  color: var(--foreground);
-  background: var(--background);
+  color: var(--ink);
+  background-color: var(--paper);
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
-/* Slim Dark Scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: #0b1120;
-}
-::-webkit-scrollbar-thumb {
-  background: #334155;
-  border-radius: 9999px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #475569;
+/* Subtle architectural paper grain applied only to static hero ground */
+.paper-grain {
+  background-color: var(--paper);
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.025'/%3E%3C/svg%3E");
 }
 
-/* Animations */
+/* Mandatory tabular figures for all rupees, roll numbers, percentages, marks */
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Focus visibility: never suppress outline without clear stamp ring */
+:focus-visible {
+  outline: 2px solid var(--stamp);
+  outline-offset: 2px;
+}
+
+/* ============================================================
+   Auth surfaces & folio form primitives
+   ============================================================ */
+
+.auth-panel {
+  background-color: var(--stamp-deep);
+  background-image:
+    radial-gradient(130% 100% at 6% 0%, rgba(242, 238, 228, 0.10) 0%, rgba(242, 238, 228, 0) 56%),
+    linear-gradient(180deg, rgba(14, 40, 32, 0) 0%, rgba(14, 40, 32, 0.6) 100%);
+  color: var(--panel-ink);
+}
+
+/* Faint ruled stationery lines behind the auth panel specimen */
+.auth-ruling {
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 33px,
+    rgba(242, 238, 228, 0.055) 33px,
+    rgba(242, 238, 228, 0.055) 34px
+  );
+}
+
+.auth-eyebrow {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.sheet-card {
+  background-color: var(--sheet);
+  border: 1px solid var(--rule-strong);
+  border-radius: 0.875rem;
+  box-shadow:
+    0 1px 2px rgba(24, 23, 21, 0.04),
+    0 18px 40px -28px rgba(24, 23, 21, 0.35);
+}
+
+/* Unified text control: 48px tall, mobile 16px to stop iOS zoom */
+.field-folio {
+  width: 100%;
+  min-height: 48px;
+  border-radius: 0.5rem;
+  border: 1px solid var(--rule-strong);
+  background-color: var(--sheet);
+  color: var(--ink);
+  font-size: 1rem;
+  line-height: 1.5;
+  box-shadow: inset 0 1px 2px rgba(24, 23, 21, 0.04);
+  transition:
+    border-color var(--dur-ui) var(--ease-folio),
+    box-shadow var(--dur-ui) var(--ease-folio),
+    background-color var(--dur-ui) var(--ease-folio);
+}
+
+@media (min-width: 640px) {
+  .field-folio {
+    font-size: 0.875rem;
+  }
+}
+
+.field-folio::placeholder {
+  color: var(--ink-subtle);
+}
+
+.field-folio:hover:not(:focus) {
+  border-color: #C6BEB1;
+}
+
+.field-folio:focus {
+  outline: none;
+  border-color: var(--stamp);
+  box-shadow:
+    0 0 0 3px rgba(31, 78, 61, 0.13),
+    inset 0 1px 2px rgba(24, 23, 21, 0.04);
+}
+
+.field-folio[aria-invalid="true"] {
+  border-color: var(--terracotta);
+}
+
+.field-folio[aria-invalid="true"]:focus {
+  box-shadow: 0 0 0 3px rgba(154, 52, 18, 0.14);
+}
+
+/* Primary auth action */
+.btn-folio-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 1.25rem;
+  border-radius: 0.5rem;
+  background-color: var(--stamp);
+  color: #FFFFFF;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow:
+    0 1px 2px rgba(24, 23, 21, 0.12),
+    0 12px 22px -16px rgba(31, 78, 61, 0.95);
+}
+
+.btn-folio-primary:hover:not(:disabled) {
+  background-color: var(--stamp-hover);
+}
+
+.btn-folio-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-folio-primary .btn-arrow {
+  transition: transform var(--dur-ui) var(--ease-folio);
+}
+
+.btn-folio-primary:hover:not(:disabled) .btn-arrow {
+  transform: translateX(3px);
+}
+
+/* Tactile button physics within Deccan Folio motion budget (<=140ms) */
+button,
+a.btn-folio {
+  transition:
+    transform var(--dur-micro) var(--ease-folio),
+    background-color var(--dur-ui) var(--ease-folio),
+    border-color var(--dur-ui) var(--ease-folio),
+    color var(--dur-ui) var(--ease-folio),
+    opacity var(--dur-micro) var(--ease-folio);
+}
+
+button:not(:disabled):active,
+a.btn-folio:active {
+  transform: scale(0.985);
+}
+
+/* Hover lift strictly gated to pointer devices; transition defined directly on element */
+.sheet-lift {
+  transition:
+    transform var(--dur-ui) var(--ease-folio),
+    border-color var(--dur-ui) var(--ease-folio),
+    box-shadow var(--dur-ui) var(--ease-folio);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .sheet-lift:hover {
+    transform: translateY(-2px);
+    border-color: var(--rule-strong);
+    box-shadow: 0 4px 14px rgba(24, 23, 21, 0.05);
+  }
+}
+
+/* Modal backdrop opacity-only fade (avoids shifting fixed inset-0 overlays) */
+@keyframes modal-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+.modal-fade {
+  animation: modal-fade var(--dur-ui) var(--ease-folio) forwards;
+}
+
+/* Toast / section entrances */
 @keyframes slide-in {
-  from { transform: translateX(100%); opacity: 0; }
-  to   { transform: translateX(0);   opacity: 1; }
+  from { transform: translateX(16px); opacity: 0; }
+  to   { transform: translateX(0); opacity: 1; }
 }
 .animate-slide-in {
-  animation: slide-in 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: slide-in var(--dur-enter) var(--ease-folio) forwards;
 }
 
 @keyframes fade-in {
   from { opacity: 0; transform: translateY(6px); }
   to   { opacity: 1; transform: translateY(0); }
 }
-.fade-in, .animate-fade-in {
-  animation: fade-in 0.18s ease-out forwards;
+.fade-in,
+.animate-fade-in {
+  animation: fade-in 180ms var(--ease-folio) forwards;
 }
 
-/* Taste-Skill Tactile Feedback & Micro-interactions */
-button:not(:disabled):active,
-a.interactive-button:active {
-  transform: scale(0.98);
+/* Minimal Scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: var(--well);
+}
+::-webkit-scrollbar-thumb {
+  background: #D2CBC0;
+  border-radius: 9999px;
+  transition: background-color var(--dur-ui) var(--ease-folio);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #ACA396;
 }
 
-.card-lift {
-  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s ease, box-shadow 0.18s ease;
+/* Mandatory Accessibility: Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0.01ms !important;
+  }
+  .sheet-lift:hover,
+  button:not(:disabled):active,
+  a.btn-folio:active {
+    transform: none !important;
+  }
 }
 
-.card-lift:hover {
-  transform: translateY(-2px);
-}
-
-/* Skeleton shimmer for loading states */
-@keyframes shimmer {
-  from { background-position: -200% 0; }
-  to   { background-position: 200% 0; }
-}
-.skeleton {
-  background: linear-gradient(90deg, #1e293b 25%, #334155 50%, #1e293b 75%);
-  background-size: 200% 100%;
-  animation: shimmer 1.4s infinite;
-  border-radius: 8px;
-}
-
-/* Robust Print Isolation: hides backdrop, nav, controls, and isolates printable modal */
+/* A4 Print Isolation: unwraps fixed modals cleanly so multipage docs never clip */
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
   html, body {
     background: #ffffff !important;
-    color: #000000 !important;
+    color: #181715 !important;
     height: auto !important;
     overflow: visible !important;
   }
-  
+
   body * {
     visibility: hidden !important;
   }
 
-  .printable-area, .printable-area * {
+  .print-wrapper {
+    position: static !important;
+    inset: auto !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: transparent !important;
+    overflow: visible !important;
+  }
+
+  .printable-area,
+  .printable-area * {
     visibility: visible !important;
   }
 
   .printable-area {
-    position: absolute !important;
-    left: 0 !important;
-    top: 0 !important;
+    position: static !important;
     width: 100% !important;
     max-width: 100% !important;
     margin: 0 !important;
-    padding: 24px !important;
+    padding: 0 !important;
     background: #ffffff !important;
-    color: #0f172a !important;
+    color: #181715 !important;
     box-shadow: none !important;
     border: none !important;
     border-radius: 0 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 
-  nav, button, .no-print {
+  .print-keep {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  nav, header, footer, button, .no-print {
     display: none !important;
   }
 }
