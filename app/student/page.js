@@ -120,7 +120,7 @@ export default function StudentPortalPage() {
   if (loading) {
     return (
       <div className="min-h-screen bg-paper paper-grain p-4 sm:p-8">
-        <div className="max-w-5xl mx-auto space-y-6">
+        <div className="max-w-6xl mx-auto space-y-6">
           <div className="panel p-6 flex items-center justify-between">
             <div className="flex items-center gap-4">
               <div className="w-12 h-12 skeleton" />
@@ -152,7 +152,7 @@ export default function StudentPortalPage() {
   if (errorMsg || !data) {
     return (
       <div className="min-h-screen bg-paper paper-grain text-ink flex flex-col items-center justify-center p-4 text-center">
-        <div className="max-w-md w-full panel p-8 space-y-4 shadow-sm">
+        <div className="max-w-md w-full panel p-8 space-y-4 ">
           <div className="w-12 h-12 rounded-md bg-terracotta-soft text-terracotta border border-terracotta/20 flex items-center justify-center mx-auto">
             <AlertCircle className="w-6 h-6" />
           </div>
@@ -162,7 +162,7 @@ export default function StudentPortalPage() {
           </p>
           <button
             onClick={handleSignOut}
-            className="mt-2 inline-flex items-center justify-center px-5 min-h-[44px] btn-solid text-xs font-semibold rounded-md"
+            className="mt-2 inline-flex items-center justify-center px-5 min-h-[44px] btn-solid text-xs font-semibold rounded-lg"
           >
             Sign Out &amp; Return to Login
           </button>
@@ -243,7 +243,7 @@ export default function StudentPortalPage() {
       <header className="bg-sheet border-b border-rule sticky top-0 z-30 no-print">
         <div className="h-1 w-full" style={{ backgroundColor: accentColor }} />
         <div
-          className="max-w-5xl mx-auto px-4 py-3.5 border-b"
+          className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 border-b"
           style={{ borderColor: accentColor }}
         >
           <div className="flex items-center justify-between gap-3">
@@ -292,7 +292,7 @@ export default function StudentPortalPage() {
       </header>
 
       {/* Main Content */}
-      <main className="max-w-5xl mx-auto w-full px-4 py-6 sm:py-8 space-y-6 flex-1 print-wrapper">
+      <main className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 flex-1 print-wrapper">
         {/* 4-Tab Navigation Strip */}
         <nav
           aria-label="Student correspondence sections"
@@ -559,7 +559,7 @@ export default function StudentPortalPage() {
                 {/* Desktop Hairline Table */}
                 <div className="hidden sm:block border border-rule rounded-md overflow-hidden">
                   <table className="w-full text-xs text-left">
-                    <thead className="bg-paper border-b border-rule text-ink-muted uppercase tracking-wider text-[11px]">
+                    <thead className="bg-well border-b border-rule text-ink-muted uppercase tracking-wider text-[11px]">
                       <tr>
                         <th className="py-2.5 px-4 font-semibold">Session Date</th>
                         <th className="py-2.5 px-4 font-semibold">Recorded Time</th>
@@ -649,7 +649,7 @@ export default function StudentPortalPage() {
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center justify-center gap-2 px-4 min-h-[44px] rounded-md btn-solid text-xs font-semibold shrink-0"
+                className="inline-flex items-center justify-center gap-2 px-4 min-h-[44px] rounded-lg btn-solid text-xs font-semibold shrink-0"
               >
                 <Printer className="w-4 h-4" />
                 <span>Print / Save PDF</span>
@@ -788,7 +788,7 @@ export default function StudentPortalPage() {
                   <>
                     {/* Desktop & Print Table */}
                     <table className="hidden sm:table print:table w-full text-xs text-left border border-rule rounded-md overflow-hidden">
-                      <thead className="bg-well text-ink-muted uppercase text-[10px] font-semibold border-b border-rule">
+                      <thead className="bg-well text-ink-muted uppercase text-[11px] font-semibold border-b border-rule">
                         <tr>
                           <th className="py-2.5 px-3">Date</th>
                           <th className="py-2.5 px-3">Assessment Title</th>
@@ -1017,7 +1017,7 @@ export default function StudentPortalPage() {
                   {/* Desktop Hairline Table */}
                   <div className="hidden sm:block border border-rule rounded-md overflow-hidden">
                     <table className="w-full text-xs text-left">
-                      <thead className="bg-paper border-b border-rule text-ink-muted uppercase tracking-wider text-[11px]">
+                      <thead className="bg-well border-b border-rule text-ink-muted uppercase tracking-wider text-[11px]">
                         <tr>
                           <th className="py-2.5 px-4 font-semibold">Invoice No.</th>
                           <th className="py-2.5 px-4 font-semibold">Particulars</th>

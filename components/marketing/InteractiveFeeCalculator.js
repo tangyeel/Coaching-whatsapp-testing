@@ -27,7 +27,7 @@ export default function InteractiveFeeCalculator({ onSelectRecommendedPlan }) {
 
   return (
     <section className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-rule">
-      <div className="panel-strong p-6 sm:p-10 shadow-sm">
+      <div className="panel-strong p-6 sm:p-10 ">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           <div className="lg:col-span-6 space-y-6">
             <div className="space-y-2">
@@ -146,7 +146,7 @@ export default function InteractiveFeeCalculator({ onSelectRecommendedPlan }) {
             <Link
               href={signupHref}
               onClick={() => onSelectRecommendedPlan && onSelectRecommendedPlan(recommended.label)}
-              className="btn-folio w-full min-h-[46px] px-4 rounded-md btn-solid font-semibold text-xs sm:text-sm flex items-center justify-center gap-2"
+              className="btn-folio w-full min-h-[46px] px-4 rounded-lg btn-solid font-semibold text-xs sm:text-sm flex items-center justify-center gap-2"
             >
               <span>
                 {recommended.tier === "enterprise"

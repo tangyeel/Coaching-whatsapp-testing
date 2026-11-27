@@ -83,7 +83,7 @@ export default function ResetPasswordPage() {
           </p>
         </div>
 
-        <div className="panel-strong p-6 sm:p-8 shadow-sm">
+        <div className="panel-strong p-6 sm:p-8 ">
           {success ? (
             <div className="space-y-4 fade-in py-2">
               <div className="w-11 h-11 bg-stamp-soft text-stamp rounded-md flex items-center justify-center border border-stamp/20">
@@ -97,7 +97,7 @@ export default function ResetPasswordPage() {
               </div>
               <Link
                 href="/login"
-                className="btn-folio w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md btn-solid text-xs sm:text-sm font-semibold"
+                className="btn-folio w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg btn-solid text-xs sm:text-sm font-semibold"
               >
                 <span>Continue to Sign In</span>
                 <ArrowRight className="w-4 h-4" />

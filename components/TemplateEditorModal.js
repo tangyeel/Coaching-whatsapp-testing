@@ -159,7 +159,7 @@ export default function TemplateEditorModal({ isOpen, onClose }) {
                   <button
                     key={t.key}
                     onClick={() => handleSelectTemplate(t.key)}
-                    className={`w-full text-left px-3 min-h-[42px] rounded-md transition-colors text-xs font-semibold flex items-center justify-between border ${
+                    className={`w-full text-left px-3 min-h-[42px] rounded-md  text-xs font-semibold flex items-center justify-between border ${
                       selectedKey === t.key
                         ? "bg-stamp text-white border-stamp"
                         : "bg-paper hover:bg-well text-ink border-rule"

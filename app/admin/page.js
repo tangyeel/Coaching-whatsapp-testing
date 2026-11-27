@@ -608,7 +608,7 @@ export default function GlobalAdminDashboard() {
     <div className="min-h-screen bg-paper text-ink">
       <Navbar profile={profile} institute={{ name: "Global Admin Platform" }} />
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      <main className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
         {/* Header Bar */}
         <header className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 pb-5 border-b border-rule">
           <div>
@@ -1280,7 +1280,7 @@ export default function GlobalAdminDashboard() {
                 type="button"
                 onClick={fetchAnalytics}
                 disabled={loadingAnalytics}
-                className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well border border-rule-strong rounded-md text-xs font-medium text-ink"
+                className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well border border-rule-strong rounded-lg text-xs font-medium text-ink"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loadingAnalytics ? "animate-spin" : ""}`} />
                 <span>Reload</span>
@@ -1454,7 +1454,7 @@ export default function GlobalAdminDashboard() {
                   type="button"
                   onClick={fetchDemoRequests}
                   disabled={loadingDemos}
-                  className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well border border-rule-strong rounded-md text-xs font-medium text-ink"
+                  className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well border border-rule-strong rounded-lg text-xs font-medium text-ink"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${loadingDemos ? "animate-spin" : ""}`} />
                   <span>Reload</span>
@@ -1465,7 +1465,7 @@ export default function GlobalAdminDashboard() {
                     setDemoForm(EMPTY_DEMO_FORM);
                     setShowLogDemoModal(true);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 min-h-[44px] btn-solid rounded-md text-xs font-medium"
+                  className="inline-flex items-center gap-1.5 px-3 min-h-[44px] btn-solid rounded-lg text-xs font-medium"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Log Demo Lead</span>
@@ -1550,7 +1550,7 @@ export default function GlobalAdminDashboard() {
                             aria-label={`Status for ${lead.institute_name}`}
                             value={lead.status || "new"}
                             onChange={(e) => handleUpdateDemoStatus(lead, e.target.value)}
-                            className="bg-paper border border-rule-strong rounded-md px-2.5 min-h-[44px] text-xs font-medium text-ink focus:outline-none focus:border-stamp"
+                            className="bg-paper border border-rule-strong rounded-lg px-2.5 min-h-[44px] text-xs font-medium text-ink focus:outline-none focus:border-stamp"
                           >
                             <option value="new">New</option>
                             <option value="contacted">Contacted</option>
@@ -1602,7 +1602,7 @@ export default function GlobalAdminDashboard() {
                     setAuditInstituteFilter(val);
                     fetchAuditLogs(val);
                   }}
-                  className="bg-sheet border border-rule-strong rounded-md px-3 min-h-[44px] text-base sm:text-xs text-ink focus:outline-none focus:border-stamp"
+                  className="bg-sheet border border-rule-strong rounded-lg px-3 min-h-[44px] text-base sm:text-xs text-ink focus:outline-none focus:border-stamp"
                 >
                   <option value="">All Institutes</option>
                   {institutes.map((inst) => (
@@ -1616,7 +1616,7 @@ export default function GlobalAdminDashboard() {
                   type="button"
                   onClick={() => fetchAuditLogs(auditInstituteFilter)}
                   disabled={loadingAudit}
-                  className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well border border-rule-strong rounded-md text-xs font-medium text-ink"
+                  className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well border border-rule-strong rounded-lg text-xs font-medium text-ink"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${loadingAudit ? "animate-spin" : ""}`} />
                   <span>Reload</span>
@@ -1706,7 +1706,7 @@ export default function GlobalAdminDashboard() {
           aria-labelledby="quota-modal-title"
           className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 modal-fade"
         >
-          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-xl">
+          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
             <div className="flex justify-between items-start border-b border-rule pb-3">
               <div>
                 <h3 id="quota-modal-title" className="font-serif font-medium text-lg text-ink">
@@ -1799,7 +1799,7 @@ export default function GlobalAdminDashboard() {
           aria-labelledby="meta-modal-title"
           className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 modal-fade"
         >
-          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-xl">
+          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
             <div className="flex justify-between items-start border-b border-rule pb-3">
               <div>
                 <h3 id="meta-modal-title" className="font-serif font-medium text-lg text-ink">
@@ -1880,7 +1880,7 @@ export default function GlobalAdminDashboard() {
           aria-labelledby="onboard-modal-title"
           className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 overflow-y-auto modal-fade"
         >
-          <div className="panel-strong w-full max-w-lg p-6 space-y-4 my-8 shadow-xl">
+          <div className="panel-strong w-full max-w-lg p-6 space-y-4 my-8 shadow-sheet-lg">
             <div className="flex justify-between items-start border-b border-rule pb-3">
               <div>
                 <h3 id="onboard-modal-title" className="font-serif font-medium text-lg text-ink">
@@ -2126,7 +2126,7 @@ export default function GlobalAdminDashboard() {
           aria-labelledby="log-demo-modal-title"
           className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 modal-fade"
         >
-          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-xl">
+          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
             <div className="flex justify-between items-start border-b border-rule pb-3">
               <div>
                 <h3 id="log-demo-modal-title" className="font-serif font-medium text-lg text-ink">
@@ -2252,7 +2252,7 @@ export default function GlobalAdminDashboard() {
           aria-labelledby="suspend-modal-title"
           className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 modal-fade"
         >
-          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-xl">
+          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
             <div
               className={`w-11 h-11 rounded-lg flex items-center justify-center border ${
                 suspendModalInst.is_active

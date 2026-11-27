@@ -184,7 +184,7 @@ export default function RoleSandboxSwitcher() {
   }
 
   return (
-    <div className="panel-strong overflow-hidden shadow-sm">
+    <div className="panel-strong overflow-hidden ">
       <div className="bg-paper border-b border-rule px-4 sm:px-6 pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
           <div>
@@ -535,7 +535,7 @@ export default function RoleSandboxSwitcher() {
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-well text-ink-muted uppercase text-[10px] border-b border-rule">
+                  <thead className="bg-well text-ink-muted uppercase text-[11px] border-b border-rule">
                     <tr>
                       <th className="py-2.5 px-3">Student</th>
                       <th className="py-2.5 px-3 text-right">Attendance</th>

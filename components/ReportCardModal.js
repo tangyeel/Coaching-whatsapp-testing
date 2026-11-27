@@ -59,7 +59,7 @@ export default function ReportCardModal({
           <div className="flex items-center gap-2">
             <button
               onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] sm:min-h-[38px] rounded-md btn-solid text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] sm:min-h-[38px] rounded-lg btn-solid text-xs font-semibold"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print Report Card</span>
@@ -190,7 +190,7 @@ export default function ReportCardModal({
               Examination &amp; Test Ledger
             </h3>
             <table className="w-full text-xs text-left border border-rule rounded-md overflow-hidden">
-              <thead className="bg-well text-ink-muted uppercase text-[10px] font-semibold border-b border-rule">
+              <thead className="bg-well text-ink-muted uppercase text-[11px] font-semibold border-b border-rule">
                 <tr>
                   <th className="py-2.5 px-3">Date</th>
                   <th className="py-2.5 px-3">Assessment Title</th>

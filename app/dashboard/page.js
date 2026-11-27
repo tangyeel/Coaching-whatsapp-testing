@@ -903,10 +903,10 @@ export default function InstituteAdminDashboard() {
   ];
 
   const inputClass =
-    "w-full bg-paper border border-rule-strong rounded-md px-3.5 min-h-[44px] text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp transition-colors";
+    "w-full bg-paper border border-rule-strong rounded-lg px-3.5 min-h-[44px] text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp transition-colors";
 
   const selectClass =
-    "bg-paper border border-rule-strong rounded-md px-3 min-h-[44px] text-base sm:text-sm text-ink focus:outline-none focus:border-stamp transition-colors";
+    "bg-paper border border-rule-strong rounded-lg px-3 min-h-[44px] text-base sm:text-sm text-ink focus:outline-none focus:border-stamp transition-colors";
 
   if (loading) {
     return (
@@ -1344,7 +1344,7 @@ export default function InstituteAdminDashboard() {
                   <button
                     type="button"
                     onClick={() => setShowNewStudentModal(true)}
-                    className="inline-flex items-center gap-2 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-md"
+                    className="inline-flex items-center gap-2 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-lg"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Enroll Student</span>
@@ -1426,7 +1426,7 @@ export default function InstituteAdminDashboard() {
                   <button
                     type="button"
                     onClick={() => setShowNewBatchModal(true)}
-                    className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-md"
+                    className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-lg"
                   >
                     <Plus className="w-4 h-4" />
                     <span>New Batch</span>
@@ -1544,7 +1544,7 @@ export default function InstituteAdminDashboard() {
                   <button
                     type="button"
                     onClick={() => setShowNewStudentModal(true)}
-                    className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-md"
+                    className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-lg"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Enroll Student</span>
@@ -1564,7 +1564,7 @@ export default function InstituteAdminDashboard() {
                       placeholder="Search student by name, roll, or phone..."
                       value={searchStudent}
                       onChange={e => setSearchStudent(e.target.value)}
-                      className="w-full bg-paper border border-rule-strong rounded-md pl-10 pr-16 min-h-[44px] text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
+                      className="w-full bg-paper border border-rule-strong rounded-lg pl-10 pr-16 min-h-[44px] text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
                     />
                     <kbd className="hidden sm:inline-block absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-mono bg-well border border-rule rounded text-ink-subtle pointer-events-none">
                       {shortcutHint}
@@ -1903,7 +1903,7 @@ export default function InstituteAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowNewTeacherModal(true)}
-                  className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-md"
+                  className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-lg"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Add Teacher Account</span>
@@ -2039,7 +2039,7 @@ export default function InstituteAdminDashboard() {
                   <button
                     type="button"
                     onClick={() => setShowNewInvoiceModal(true)}
-                    className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-md"
+                    className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-lg"
                   >
                     <Plus className="w-4 h-4" />
                     <span>Issue Fee Invoice</span>
@@ -2199,7 +2199,7 @@ export default function InstituteAdminDashboard() {
                                   });
                                   setShowPaymentModal(true);
                                 }}
-                                className="px-3 min-h-[44px] btn-solid text-xs font-semibold rounded-md"
+                                className="px-3 min-h-[44px] btn-solid text-xs font-semibold rounded-lg"
                               >
                                 Collect
                               </button>
@@ -2303,7 +2303,7 @@ export default function InstituteAdminDashboard() {
                                         });
                                         setShowPaymentModal(true);
                                       }}
-                                      className="px-3 min-h-[44px] btn-solid text-xs font-semibold rounded-md inline-flex items-center justify-center"
+                                      className="px-3 min-h-[44px] btn-solid text-xs font-semibold rounded-lg inline-flex items-center justify-center"
                                     >
                                       Collect
                                     </button>
@@ -2435,7 +2435,7 @@ export default function InstituteAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowBroadcastModal(true)}
-                  className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-md"
+                  className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-lg"
                 >
                   <Send className="w-4 h-4" />
                   <span>New Announcement Broadcast</span>
@@ -2654,7 +2654,7 @@ export default function InstituteAdminDashboard() {
                         className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full"
                       >
                         <span
-                          className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                          className={`relative inline-flex h-6 w-11 items-center rounded-full  ${
                             feeAutopilot ? "bg-stamp" : "bg-rule-strong"
                           }`}
                         >
@@ -2796,7 +2796,7 @@ export default function InstituteAdminDashboard() {
                             value={bannerColor}
                             onChange={e => setBannerColor(e.target.value)}
                             placeholder="#4F46E5"
-                            className="w-32 bg-paper border border-rule-strong rounded-md px-3 min-h-[44px] text-base sm:text-sm font-mono text-ink focus:outline-none focus:border-stamp uppercase"
+                            className="w-32 bg-paper border border-rule-strong rounded-lg px-3 min-h-[44px] text-base sm:text-sm font-mono text-ink focus:outline-none focus:border-stamp uppercase"
                           />
                           <span className="text-xs text-ink-muted">
                             Used on letterhead rules &amp; official badges
@@ -3011,7 +3011,7 @@ export default function InstituteAdminDashboard() {
               <button
                 type="button"
                 onClick={() => setArchiveModalStudent(null)}
-                className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-md text-xs font-semibold"
+                className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-lg text-xs font-semibold"
               >
                 Cancel
               </button>
@@ -3051,7 +3051,7 @@ export default function InstituteAdminDashboard() {
               <button
                 type="button"
                 onClick={() => setArchiveModalBatch(null)}
-                className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-md text-xs font-semibold"
+                className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-lg text-xs font-semibold"
               >
                 Cancel
               </button>
@@ -3120,13 +3120,13 @@ export default function InstituteAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowNewBatchModal(false)}
-                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-md text-xs font-semibold"
+                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-lg text-xs font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[44px] btn-solid rounded-md text-xs font-semibold"
+                  className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-semibold"
                 >
                   Create Batch
                 </button>
@@ -3236,13 +3236,13 @@ export default function InstituteAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowNewStudentModal(false)}
-                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-md text-xs font-semibold"
+                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-lg text-xs font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[44px] btn-solid rounded-md text-xs font-semibold"
+                  className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-semibold"
                 >
                   Enroll Student
                 </button>
@@ -3355,7 +3355,7 @@ export default function InstituteAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowNewTeacherModal(false)}
-                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-md text-xs font-semibold"
+                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-lg text-xs font-semibold"
                 >
                   Cancel
                 </button>
@@ -3416,13 +3416,13 @@ export default function InstituteAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowAssignTeacherModal(false)}
-                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-md text-xs font-semibold"
+                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-lg text-xs font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[44px] btn-solid rounded-md text-xs font-semibold"
+                  className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-semibold"
                 >
                   Confirm Assign
                 </button>
@@ -3521,13 +3521,13 @@ export default function InstituteAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowNewInvoiceModal(false)}
-                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-md text-xs font-semibold"
+                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-lg text-xs font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[44px] btn-solid rounded-md text-xs font-semibold"
+                  className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-semibold"
                 >
                   Generate Invoice
                 </button>
@@ -3627,13 +3627,13 @@ export default function InstituteAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowPaymentModal(false)}
-                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-md text-xs font-semibold"
+                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-lg text-xs font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[44px] btn-solid rounded-md text-xs font-semibold"
+                  className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-semibold"
                 >
                   Confirm Payment
                 </button>
@@ -3755,7 +3755,7 @@ export default function InstituteAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowBulkInvoiceModal(false)}
-                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-md text-xs font-semibold"
+                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-lg text-xs font-semibold"
                 >
                   Cancel
                 </button>

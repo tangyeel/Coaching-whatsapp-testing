@@ -140,7 +140,7 @@ export default function InteractiveHeroDemo() {
           {/* Messages */}
           <div className="px-3 py-4" aria-live="polite" aria-atomic="true">
             <div className="mb-3 flex justify-center">
-              <span className="rounded-md bg-white/80 px-2 py-0.5 text-[9px] font-medium uppercase tracking-wider text-[#5B6B66]">
+              <span className="rounded-md bg-white/80 px-2 py-0.5 text-[9px] font-medium uppercase tracking-wider text-[#667781]">
                 Today
               </span>
             </div>
@@ -164,7 +164,7 @@ export default function InteractiveHeroDemo() {
                 in today&apos;s Class 10 Physics class.
               </p>
               <div className="mt-1 flex items-center justify-end gap-1">
-                <span className="text-[9px] text-[#5C6B73] tnum">
+                <span className="text-[9px] text-[#667781] tnum">
                   {dispatched.time}
                 </span>
                 <CheckCheck

@@ -108,7 +108,7 @@ export async function POST(request) {
           <p>Your institutional tenant <strong>${institute_name}</strong> is live with a 14-day trial on the <strong>${selectedTier}</strong> tier.</p>
           <p>You can sign in immediately at your portal with your registered email.</p>
           <div style="margin: 24px 0;">
-            <a href="${process.env.NEXT_PUBLIC_APP_URL || 'https://schoolportal.local'}/login" style="background: #2563eb; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold;">
+            <a href="${process.env.NEXT_PUBLIC_APP_URL || 'https://schoolportal.local'}/login" style="background: #4F46E5; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold;">
               Sign In to Dashboard
             </a>
           </div>

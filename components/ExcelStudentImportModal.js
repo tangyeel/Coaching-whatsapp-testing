@@ -186,7 +186,7 @@ export default function ExcelStudentImportModal({
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="w-full border border-dashed border-rule-strong hover:border-stamp rounded-lg p-6 text-center cursor-pointer transition-colors bg-paper hover:bg-well/60"
+            className="w-full border border-dashed border-rule-strong hover:border-stamp rounded-lg p-6 text-center cursor-pointer bg-paper hover:bg-well/60"
           >
             <UploadCloud className="w-7 h-7 text-stamp mx-auto mb-2" />
             <p className="text-xs font-semibold text-ink">

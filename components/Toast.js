@@ -53,7 +53,7 @@ export function ToastContainer() {
           <div
             key={t.id}
             role="status"
-            className={`pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-lg bg-sheet border border-rule shadow-lg max-w-sm animate-slide-in ${accents[t.type] || accents.info}`}
+            className={`pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-lg bg-sheet border border-rule shadow-sheet-lg max-w-sm animate-slide-in ${accents[t.type] || accents.info}`}
           >
             <Icon className="w-4 h-4 shrink-0 mt-0.5" />
             <span className="text-xs font-medium text-ink flex-1 leading-relaxed">

@@ -187,7 +187,7 @@ export default function AttendanceAnalyticsView({ batches }) {
         ) : (
           <div className="overflow-x-auto border border-rule rounded-md">
             <table className="w-full text-left text-xs">
-              <thead className="bg-paper text-ink-muted uppercase text-[10px] border-b border-rule">
+              <thead className="bg-well text-ink-muted uppercase text-[11px] border-b border-rule">
                 <tr>
                   <th className="py-2.5 px-3">Student Name</th>
                   <th className="py-2.5 px-3">Roll No</th>

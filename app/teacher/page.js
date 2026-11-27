@@ -598,7 +598,7 @@ export default function TeacherPortal() {
     <div className="min-h-screen bg-paper text-ink flex flex-col">
       <Navbar profile={profile} institute={institute} />
 
-      <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 pt-5 pb-8 space-y-5">
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
         {/* Top Context Bar: Batch Selector + Date Picker + Explicit Holiday / No-Class Toggle */}
         <section
           aria-label="Classroom session context"
@@ -609,7 +609,7 @@ export default function TeacherPortal() {
               <span className="font-mono text-[11px] uppercase tracking-wider text-stamp font-medium block">
                 Faculty Clipboard
               </span>
-              <h1 className="font-serif text-xl sm:text-2xl font-medium text-ink tracking-tight">
+              <h1 className="font-serif text-2xl sm:text-3xl font-medium text-ink tracking-tight">
                 {profile?.full_name ? `${profile.full_name}'s Classroom` : "Classroom Register"}
               </h1>
             </div>
@@ -638,7 +638,7 @@ export default function TeacherPortal() {
                   id="teacher-batch-select"
                   value={selectedBatchId}
                   onChange={(e) => setSelectedBatchId(e.target.value)}
-                  className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-md px-3 py-2 text-base sm:text-sm font-medium text-ink focus:outline-none focus:border-stamp"
+                  className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm font-medium text-ink focus:outline-none focus:border-stamp"
                 >
                   {batches.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -661,7 +661,7 @@ export default function TeacherPortal() {
                   type="date"
                   value={attDate}
                   onChange={(e) => setAttDate(e.target.value)}
-                  className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-md px-3 py-2 text-base sm:text-sm font-medium text-ink tnum focus:outline-none focus:border-stamp"
+                  className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm font-medium text-ink tnum focus:outline-none focus:border-stamp"
                 />
               </div>
 
@@ -686,7 +686,7 @@ export default function TeacherPortal() {
                     <span className="truncate">Holiday / No Class</span>
                   </span>
                   <span
-                    className={`w-9 h-5 rounded-full p-0.5 transition-colors shrink-0 flex items-center ${
+                    className={`w-9 h-5 rounded-full p-0.5  shrink-0 flex items-center ${
                       isHoliday ? "bg-ochre justify-end" : "bg-rule-strong justify-start"
                     }`}
                   >
@@ -808,7 +808,7 @@ export default function TeacherPortal() {
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Filter by student name or roll no..."
                         aria-label="Filter students by name or roll number"
-                        className="w-full min-h-[44px] bg-sheet border border-rule-strong rounded-md pl-9 pr-11 py-2 text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
+                        className="w-full min-h-[44px] bg-sheet border border-rule-strong rounded-lg pl-9 pr-11 py-2 text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
                       />
                       {searchQuery && (
                         <button
@@ -1039,7 +1039,7 @@ export default function TeacherPortal() {
                       setSelectedAssessmentId(e.target.value);
                       fetchAssessmentResults(e.target.value);
                     }}
-                    className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-md px-3 py-2 text-base sm:text-sm text-ink font-medium focus:outline-none focus:border-stamp"
+                    className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm text-ink font-medium focus:outline-none focus:border-stamp"
                   >
                     {assessments.length === 0 ? (
                       <option value="">No assessments created yet</option>
@@ -1186,7 +1186,7 @@ export default function TeacherPortal() {
                                   setMarksState((prev) => ({ ...prev, [s.id]: val }));
                                 }}
                                 placeholder="0"
-                                className="w-24 min-h-[44px] bg-paper border border-rule-strong rounded-md px-2.5 py-2 text-center font-mono font-semibold text-base text-ink tnum focus:outline-none focus:border-stamp shrink-0"
+                                className="w-24 min-h-[44px] bg-paper border border-rule-strong rounded-lg px-2.5 py-2 text-center font-mono font-semibold text-base text-ink tnum focus:outline-none focus:border-stamp shrink-0"
                               />
                             </div>
                           );
@@ -1196,7 +1196,7 @@ export default function TeacherPortal() {
                       {/* Desktop Hairline Marks Ledger Table */}
                       <div className="hidden md:block border border-rule rounded-md overflow-hidden">
                         <table className="w-full text-left text-sm">
-                          <thead className="bg-well text-ink-muted text-[10px] uppercase tracking-wider font-semibold border-b border-rule">
+                          <thead className="bg-well text-ink-muted text-[11px] uppercase tracking-wider font-semibold border-b border-rule">
                             <tr>
                               <th className="py-2.5 px-4">Roll</th>
                               <th className="py-2.5 px-4">Student Name</th>
@@ -1228,7 +1228,7 @@ export default function TeacherPortal() {
                                         setMarksState((prev) => ({ ...prev, [s.id]: val }));
                                       }}
                                       placeholder="0"
-                                      className="w-24 min-h-[40px] bg-paper border border-rule-strong rounded-md px-2.5 py-1 text-right font-mono font-semibold text-sm text-ink tnum focus:outline-none focus:border-stamp"
+                                      className="w-24 min-h-[40px] bg-paper border border-rule-strong rounded-lg px-2.5 py-1 text-right font-mono font-semibold text-sm text-ink tnum focus:outline-none focus:border-stamp"
                                     />
                                   </td>
                                 </tr>
@@ -1297,7 +1297,7 @@ export default function TeacherPortal() {
                   if (e.target === e.currentTarget) setShowNewAssessment(false);
                 }}
               >
-                <div className="panel-strong w-full max-w-md p-5 sm:p-6 space-y-4 shadow-xl">
+                <div className="panel-strong w-full max-w-md p-5 sm:p-6 space-y-4 shadow-sheet-lg">
                   <div className="flex justify-between items-center border-b border-rule pb-3">
                     <h2
                       id="new-assessment-modal-title"
@@ -1331,7 +1331,7 @@ export default function TeacherPortal() {
                           setNewAssessment({ ...newAssessment, title: e.target.value })
                         }
                         placeholder="e.g. Unit Test 03 - Mechanics"
-                        className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-md px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-stamp"
+                        className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-stamp"
                       />
                     </div>
                     <div className="grid grid-cols-2 gap-3">
@@ -1351,7 +1351,7 @@ export default function TeacherPortal() {
                             setNewAssessment({ ...newAssessment, subject: e.target.value })
                           }
                           placeholder="Physics"
-                          className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-md px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-stamp"
+                          className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-stamp"
                         />
                       </div>
                       <div>
@@ -1369,7 +1369,7 @@ export default function TeacherPortal() {
                           onChange={(e) =>
                             setNewAssessment({ ...newAssessment, max_marks: e.target.value })
                           }
-                          className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-md px-3 py-2 text-base sm:text-sm text-ink tnum focus:outline-none focus:border-stamp"
+                          className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm text-ink tnum focus:outline-none focus:border-stamp"
                         />
                       </div>
                     </div>
@@ -1388,7 +1388,7 @@ export default function TeacherPortal() {
                         onChange={(e) =>
                           setNewAssessment({ ...newAssessment, date: e.target.value })
                         }
-                        className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-md px-3 py-2 text-base sm:text-sm text-ink tnum focus:outline-none focus:border-stamp"
+                        className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm text-ink tnum focus:outline-none focus:border-stamp"
                       />
                     </div>
                     <div className="flex gap-2.5 pt-2">
@@ -1401,7 +1401,7 @@ export default function TeacherPortal() {
                       </button>
                       <button
                         type="submit"
-                        className="flex-1 min-h-[44px] py-2 btn-solid rounded-md text-xs font-semibold"
+                        className="flex-1 min-h-[44px] py-2 btn-solid rounded-lg text-xs font-semibold"
                       >
                         Create
                       </button>
@@ -1447,7 +1447,7 @@ export default function TeacherPortal() {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search student by name or roll no..."
                   aria-label="Search batch roster"
-                  className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-md pl-9 pr-11 py-2 text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
+                  className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-lg pl-9 pr-11 py-2 text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
                 />
                 {searchQuery && (
                   <button
@@ -1498,7 +1498,7 @@ export default function TeacherPortal() {
                   {/* Desktop Hairline Roster Table */}
                   <div className="hidden md:block border border-rule rounded-md overflow-hidden">
                     <table className="w-full text-left text-sm">
-                      <thead className="bg-well text-ink-muted text-[10px] uppercase tracking-wider font-semibold border-b border-rule">
+                      <thead className="bg-well text-ink-muted text-[11px] uppercase tracking-wider font-semibold border-b border-rule">
                         <tr>
                           <th className="py-2.5 px-4">Roll</th>
                           <th className="py-2.5 px-4">Student Name</th>

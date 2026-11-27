@@ -52,7 +52,7 @@ export default function InvoiceReceiptModal({
           <div className="flex items-center gap-2">
             <button
               onClick={handlePrint}
-              className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] sm:min-h-[38px] rounded-md btn-solid text-xs font-semibold"
+              className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] sm:min-h-[38px] rounded-lg btn-solid text-xs font-semibold"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print / Save PDF</span>
@@ -173,7 +173,7 @@ export default function InvoiceReceiptModal({
 
           <table className="w-full text-xs text-left mb-6 border-y border-rule print-keep">
             <thead>
-              <tr className="border-b border-rule text-ink-muted uppercase tracking-wider bg-paper">
+              <tr className="border-b border-rule text-ink-muted uppercase tracking-wider bg-well">
                 <th className="py-2.5 px-3 font-semibold">Fee Particulars</th>
                 <th className="py-2.5 px-3 text-right font-semibold">Amount (INR)</th>
               </tr>

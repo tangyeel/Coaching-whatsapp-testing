@@ -72,7 +72,7 @@ export default function MarketingNavbar() {
             {sessionUser ? (
               <Link
                 href="/dashboard"
-                className="btn-folio inline-flex items-center gap-2 px-4 min-h-[40px] rounded-md btn-solid text-sm font-medium"
+                className="btn-folio inline-flex items-center gap-2 px-4 min-h-[40px] rounded-lg btn-solid text-sm font-medium"
               >
                 <span>Open Dashboard</span>
                 <ArrowRight className="w-4 h-4" />
@@ -87,7 +87,7 @@ export default function MarketingNavbar() {
                 </Link>
                 <Link
                   href="/signup"
-                  className="btn-folio inline-flex items-center gap-2 px-4 min-h-[40px] rounded-md btn-solid text-sm font-medium"
+                  className="btn-folio inline-flex items-center gap-2 px-4 min-h-[40px] rounded-lg btn-solid text-sm font-medium"
                 >
                   <span>Start free</span>
                   <ArrowRight className="w-4 h-4" />
@@ -123,7 +123,7 @@ export default function MarketingNavbar() {
           />
           <div
             id="mobile-nav-drawer"
-            className="md:hidden fixed inset-x-0 top-16 z-50 bg-sheet border-b border-rule-strong shadow-xl px-4 pt-3 pb-6 space-y-1.5 max-h-[calc(100vh-4rem)] overflow-y-auto modal-fade"
+            className="md:hidden fixed inset-x-0 top-16 z-50 bg-sheet border-b border-rule-strong shadow-sheet-lg px-4 pt-3 pb-6 space-y-1.5 max-h-[calc(100vh-4rem)] overflow-y-auto modal-fade"
           >
           <Link
             href="/#how"

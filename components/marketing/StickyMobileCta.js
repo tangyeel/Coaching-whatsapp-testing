@@ -26,7 +26,7 @@ export default function StickyMobileCta() {
   return (
     <div
       id="sticky-mobile-cta"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-sheet border-t border-rule px-4 pt-2.5 shadow-lg animate-fade-in"
+      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-sheet border-t border-rule px-4 pt-2.5 shadow-sheet-lg animate-fade-in"
       style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 10px)" }}
     >
       <div className="flex items-center gap-2.5 max-w-md mx-auto">

@@ -204,7 +204,7 @@ export default function AdmitFormClient({ slug }) {
       <main className="max-w-3xl mx-auto w-full flex-1 print-wrapper">
         {/* Elevated Official Correspondence Sheet */}
         <div
-          className={`panel overflow-hidden shadow-sm ${
+          className={`panel overflow-hidden ${
             submissionRecord ? "printable-area print:overflow-visible" : ""
           }`}
         >
@@ -379,7 +379,7 @@ export default function AdmitFormClient({ slug }) {
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex items-center justify-center gap-2 px-5 min-h-[44px] rounded-md btn-solid text-sm font-semibold"
+                  className="inline-flex items-center justify-center gap-2 px-5 min-h-[44px] rounded-lg btn-solid text-sm font-semibold"
                 >
                   <Printer className="w-4 h-4" />
                   <span>Print Acknowledgement</span>
@@ -607,7 +607,7 @@ export default function AdmitFormClient({ slug }) {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full sm:w-auto min-h-[48px] px-6 py-2.5 rounded-md btn-solid font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50 shrink-0"
+                  className="w-full sm:w-auto min-h-[48px] px-6 py-2.5 rounded-lg btn-solid font-semibold text-sm flex items-center justify-center gap-2 disabled:opacity-50 shrink-0"
                 >
                   {submitting ? (
                     <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />

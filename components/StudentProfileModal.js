@@ -77,7 +77,7 @@ export default function StudentProfileModal({ isOpen, onClose, student }) {
               <button
                 key={tab.id}
                 onClick={() => setActiveSubTab(tab.id)}
-                className={`flex items-center gap-1.5 py-3 border-b-2 font-semibold transition-colors tnum ${
+                className={`flex items-center gap-1.5 py-3 border-b-2 font-semibold  tnum ${
                   activeSubTab === tab.id
                     ? "border-stamp text-stamp"
                     : "border-transparent text-ink-muted hover:text-ink"
@@ -147,7 +147,7 @@ export default function StudentProfileModal({ isOpen, onClose, student }) {
             <div className="space-y-4 fade-in">
               <div className="border border-rule rounded-md overflow-hidden text-xs">
                 <table className="w-full text-left">
-                  <thead className="bg-well text-ink-muted uppercase font-semibold border-b border-rule">
+                  <thead className="bg-well text-ink-muted text-[11px] uppercase tracking-wider font-semibold border-b border-rule">
                     <tr>
                       <th className="py-2.5 px-3">Invoice #</th>
                       <th className="py-2.5 px-3">Description</th>
