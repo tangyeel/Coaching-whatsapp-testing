@@ -26,7 +26,7 @@ export default function ReportCardModal({
     window.print();
   };
 
-  const accentColor = institute?.banner_color || "#1F4E3D";
+  const accentColor = institute?.banner_color || "#4F46E5";
   const crestInk = getContrastInk(accentColor);
   const netActive = Math.max(0, (attendanceStats?.total || 0) - (attendanceStats?.holidays || 0));
   const attendancePct =

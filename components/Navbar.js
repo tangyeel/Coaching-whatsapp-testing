@@ -35,7 +35,7 @@ export default function Navbar({ profile, institute, fullWidth = false }) {
   const RoleIcon = roleInfo.icon;
 
   const isGlobal = profile?.role === "global_admin";
-  const accentColor = isGlobal ? "#181715" : institute?.banner_color || "#1F4E3D";
+  const accentColor = isGlobal ? "#0D1224" : institute?.banner_color || "#4F46E5";
   const crestInk = getContrastInk(accentColor);
 
   return (

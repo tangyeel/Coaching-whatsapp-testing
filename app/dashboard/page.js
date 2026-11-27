@@ -159,7 +159,7 @@ export default function InstituteAdminDashboard() {
   // Settings State: Branding & Logo
   const [logoFile, setLogoFile] = useState(null);
   const [logoPreview, setLogoPreview] = useState(null);
-  const [bannerColor, setBannerColor] = useState("#1F4E3D");
+  const [bannerColor, setBannerColor] = useState("#4F46E5");
   const [isSavingBranding, setIsSavingBranding] = useState(false);
   const [brandingSuccess, setBrandingSuccess] = useState("");
 
@@ -202,7 +202,7 @@ export default function InstituteAdminDashboard() {
           invoice_prefix: data.institute.invoice_prefix || "INV",
           receipt_prefix: data.institute.receipt_prefix || "REC",
         });
-        setBannerColor(data.institute.banner_color || "#1F4E3D");
+        setBannerColor(data.institute.banner_color || "#4F46E5");
         setLogoPreview(data.institute.logo_url || null);
         setFeeAutopilot(Boolean(data.institute.fee_reminder_autopilot));
         setTestPhone(data.institute.contact_phone || "");
@@ -2795,7 +2795,7 @@ export default function InstituteAdminDashboard() {
                             type="text"
                             value={bannerColor}
                             onChange={e => setBannerColor(e.target.value)}
-                            placeholder="#1F4E3D"
+                            placeholder="#4F46E5"
                             className="w-32 bg-paper border border-rule-strong rounded-md px-3 min-h-[44px] text-base sm:text-sm font-mono text-ink focus:outline-none focus:border-stamp uppercase"
                           />
                           <span className="text-xs text-ink-muted">

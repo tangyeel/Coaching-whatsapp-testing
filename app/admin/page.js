@@ -922,7 +922,7 @@ export default function GlobalAdminDashboard() {
                                 ) : (
                                   <div
                                     className="w-8 h-8 rounded flex items-center justify-center text-xs font-serif font-semibold text-white shrink-0 border border-black/10"
-                                    style={{ backgroundColor: inst.banner_color || "#1F4E3D" }}
+                                    style={{ backgroundColor: inst.banner_color || "#4F46E5" }}
                                   >
                                     {inst.name?.[0] || "I"}
                                   </div>

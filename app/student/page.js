@@ -173,7 +173,7 @@ export default function StudentPortalPage() {
 
   const { student, attendance, invoices, assessments } = data;
   const institute = student.institute || {};
-  const accentColor = institute.banner_color || "#1F4E3D";
+  const accentColor = institute.banner_color || "#4F46E5";
   const crestInk = getContrastInk(accentColor);
 
   // Financial totals in paise

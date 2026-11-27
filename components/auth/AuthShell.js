@@ -4,8 +4,8 @@ import { ArrowLeft, Check, ShieldCheck, Printer } from "lucide-react";
 /**
  * Shared split-screen shell for /login, /signup and the password flows.
  *
- * Left: deep forest "letterpress" panel with the brand, an editorial line and a
- * roll-call specimen built from real product vocabulary (no invented metrics).
+ * Left: deep indigo panel with the brand, an editorial line and a roll-call
+ * specimen built from real product vocabulary (no invented metrics).
  * Right: paper ground carrying the focused form column.
  */
 export default function AuthShell({
@@ -26,7 +26,7 @@ export default function AuthShell({
 
         <div className="relative">
           <Link href="/" className="inline-flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-lg border border-[color:var(--panel-rule)] bg-[rgba(242,238,228,0.08)] font-serif text-lg font-medium text-[color:var(--panel-ink)]">
+            <span className="flex h-10 w-10 items-center justify-center rounded-lg border border-[color:var(--panel-rule)] bg-[rgba(241,242,255,0.09)] font-serif text-lg font-medium text-[color:var(--panel-ink)]">
               C
             </span>
             <span className="flex flex-col leading-tight">
@@ -43,7 +43,7 @@ export default function AuthShell({
         <div className="relative my-10 space-y-6">
           <h2 className="font-serif text-[30px] font-medium leading-[1.18] tracking-[-0.015em] text-[color:var(--panel-ink)] xl:text-[34px]">
             The quiet ledger behind a{" "}
-            <em className="italic font-normal text-[#D8C79E]">well-run</em> coaching
+            <em className="italic font-normal text-[#C4B5FD]">well-run</em> coaching
             institute.
           </h2>
           <p className="max-w-sm text-[13px] leading-relaxed text-[color:var(--panel-muted)]">
@@ -52,7 +52,7 @@ export default function AuthShell({
           </p>
 
           {/* Roll-call specimen */}
-          <div className="max-w-sm rounded-xl border border-[color:var(--panel-rule)] bg-[rgba(242,238,228,0.05)] p-4">
+          <div className="max-w-sm rounded-xl border border-[color:var(--panel-rule)] bg-[rgba(241,242,255,0.06)] p-4">
             <div className="flex items-center justify-between gap-3 border-b border-[color:var(--panel-rule)] pb-2.5">
               <span className="auth-eyebrow font-mono text-[color:var(--panel-muted)]">
                 Daily roll-call
@@ -80,8 +80,8 @@ export default function AuthShell({
                   <span
                     className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide ${
                       row.tone === "ok"
-                        ? "bg-[rgba(207,233,217,0.14)] text-[#CFE9D9]"
-                        : "bg-[rgba(243,198,180,0.14)] text-[#F3C6B4]"
+                        ? "bg-[rgba(196,181,253,0.16)] text-[#DDD6FE]"
+                        : "bg-[rgba(253,164,175,0.16)] text-[#FDA4AF]"
                     }`}
                   >
                     {row.state}
@@ -103,7 +103,7 @@ export default function AuthShell({
             { icon: Printer, text: "A4 print parity for receipts and report cards" },
           ].map(({ icon: Icon, text }) => (
             <div key={text} className="flex items-center gap-2.5">
-              <Icon className="h-3.5 w-3.5 shrink-0 text-[#D8C79E]" aria-hidden="true" />
+              <Icon className="h-3.5 w-3.5 shrink-0 text-[#C4B5FD]" aria-hidden="true" />
               <span className="text-[11.5px] text-[color:var(--panel-muted)]">{text}</span>
             </div>
           ))}

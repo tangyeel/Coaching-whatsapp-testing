@@ -60,7 +60,7 @@ export const viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#FBF9F5",
+  themeColor: "#F6F7FC",
 };
 
 export default function RootLayout({ children }) {
@@ -70,6 +70,9 @@ export default function RootLayout({ children }) {
       className={`${newsreader.variable} ${inter.variable} ${jetbrainsMono.variable}`}
     >
       <body className="bg-paper text-ink font-sans min-h-screen antialiased selection:bg-stamp selection:text-white">
+        <noscript>
+          <style>{`.reveal{opacity:1 !important;transform:none !important}`}</style>
+        </noscript>
         {children}
         <ToastContainer />
       </body>

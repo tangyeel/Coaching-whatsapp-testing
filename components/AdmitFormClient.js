@@ -195,7 +195,7 @@ export default function AdmitFormClient({ slug }) {
     );
   }
 
-  const accentColor = institute.banner_color || "#1F4E3D";
+  const accentColor = institute.banner_color || "#4F46E5";
   const crestInk = getContrastInk(accentColor);
   const currentYear = new Date().getFullYear();
 

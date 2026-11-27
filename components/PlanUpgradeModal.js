@@ -94,7 +94,7 @@ export default function PlanUpgradeModal({
           }
         },
         theme: {
-          color: "#1F4E3D",
+          color: "#4F46E5",
         },
       };
 

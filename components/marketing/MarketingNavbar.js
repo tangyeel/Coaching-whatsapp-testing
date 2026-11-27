@@ -42,7 +42,7 @@ export default function MarketingNavbar() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           <Link href="/" className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-md bg-stamp flex items-center justify-center text-white font-serif text-lg font-medium tracking-tight">
+            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-stamp to-iris flex items-center justify-center text-white font-serif text-lg font-medium tracking-tight shadow-glow">
               C
             </div>
             <span className="font-serif text-xl font-medium text-ink tracking-tight">

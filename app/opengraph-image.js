@@ -12,13 +12,13 @@ export default function OpenGraphImage() {
         style={{
           width: "100%",
           height: "100%",
-          backgroundColor: "#FBF9F5",
-          color: "#181715",
+          backgroundColor: "#F6F7FC",
+          color: "#0D1224",
           display: "flex",
           flexDirection: "column",
           justifyContent: "space-between",
           padding: "64px",
-          border: "12px solid #E5E0D5",
+          border: "12px solid #E2E5F1",
           fontFamily: "Georgia, serif",
         }}
       >
@@ -28,7 +28,7 @@ export default function OpenGraphImage() {
               width: "52px",
               height: "52px",
               borderRadius: "8px",
-              backgroundColor: "#1F4E3D",
+              backgroundColor: "#4F46E5",
               color: "#FFFFFF",
               display: "flex",
               alignItems: "center",
@@ -42,10 +42,10 @@ export default function OpenGraphImage() {
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: "20px", maxWidth: "960px" }}>
-          <div style={{ fontSize: "58px", lineHeight: 1.12, color: "#181715" }}>
+          <div style={{ fontSize: "58px", lineHeight: 1.12, color: "#0D1224" }}>
             WhatsApp Attendance, Fee Reminders &amp; Report Cards for Indian Coaching Institutes.
           </div>
-          <div style={{ fontSize: "24px", fontFamily: "sans-serif", color: "#5C5852" }}>
+          <div style={{ fontSize: "24px", fontFamily: "sans-serif", color: "#4B5369" }}>
             Classroom roll-call, Meta Cloud Utility alerts, and printable A4 stationery.
           </div>
         </div>
@@ -56,8 +56,8 @@ export default function OpenGraphImage() {
             justifyContent: "space-between",
             fontSize: "20px",
             fontFamily: "sans-serif",
-            color: "#1F4E3D",
-            borderTop: "2px solid #E5E0D5",
+            color: "#4F46E5",
+            borderTop: "2px solid #E2E5F1",
             paddingTop: "24px",
           }}
         >

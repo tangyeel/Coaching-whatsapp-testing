@@ -36,12 +36,18 @@ export default function PricingSection({ onSelectPlan, compact = false }) {
           return (
             <div
               key={plan.tier}
-              className={`sheet-lift rounded-lg flex flex-col justify-between p-6 border ${
+              className={`sheet-lift relative overflow-hidden rounded-xl flex flex-col justify-between p-6 border ${
                 isHighlighted
-                  ? "bg-sheet border-stamp ring-1 ring-stamp"
+                  ? "bg-sheet border-stamp/40 ring-1 ring-stamp/30 shadow-sheet"
                   : "bg-sheet border-rule"
               }`}
             >
+              {isHighlighted && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-stamp via-iris to-stamp"
+                />
+              )}
               <div>
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <h3 className="font-serif text-xl font-medium text-ink">{plan.label}</h3>
@@ -85,7 +91,7 @@ export default function PricingSection({ onSelectPlan, compact = false }) {
               <Link
                 href={actionHref}
                 onClick={() => onSelectPlan && onSelectPlan(plan.label)}
-                className={`btn-folio w-full min-h-[44px] px-4 rounded-md text-xs font-semibold flex items-center justify-center gap-1.5 ${
+                className={`btn-folio w-full min-h-[44px] px-4 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 ${
                   isHighlighted
                     ? "bg-stamp hover:bg-stamp-hover text-white"
                     : "bg-paper hover:bg-well text-ink border border-rule-strong"

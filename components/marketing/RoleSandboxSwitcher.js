@@ -308,7 +308,7 @@ export default function RoleSandboxSwitcher() {
 
               <div
                 ref={chatScrollRef}
-                className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#FAF7F2]"
+                className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#F6F7FC]"
               >
                 {messages.map((m) => {
                   const isUser = m.sender === "user";

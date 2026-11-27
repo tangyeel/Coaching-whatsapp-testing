@@ -1,38 +1,27 @@
 "use client";
 import { useState } from "react";
-import { CheckCheck, ArrowRight } from "lucide-react";
+import { CheckCheck, ChevronLeft, Video, Phone } from "lucide-react";
+
+const WA = {
+  header: "#075E54",
+  accent: "#128C7E",
+  wallpaper: "#ECE5DD",
+  bubble: "#DCF8C6",
+  tick: "#34B7F1",
+};
+
+const INITIAL = [
+  { id: 1, roll: "101", name: "Ananya Roy", parent: "Subhash Roy", phone: "+91 98765 43210", status: "present" },
+  { id: 2, roll: "102", name: "Rahul Verma", parent: "Pooja Verma", phone: "+91 98111 22334", status: "absent" },
+  { id: 3, roll: "103", name: "Priya Patel", parent: "Kirit Patel", phone: "+91 98222 33445", status: "present" },
+];
 
 export default function InteractiveHeroDemo() {
-  const [students, setStudents] = useState([
-    {
-      id: 1,
-      roll: "101",
-      name: "Ananya Roy",
-      parent: "Subhash Roy",
-      phone: "+91 98765 43210",
-      status: "present",
-    },
-    {
-      id: 2,
-      roll: "102",
-      name: "Rahul Verma",
-      parent: "Pooja Verma",
-      phone: "+91 98111 22334",
-      status: "absent",
-    },
-    {
-      id: 3,
-      roll: "103",
-      name: "Priya Patel",
-      parent: "Kirit Patel",
-      phone: "+91 98222 33445",
-      status: "present",
-    },
-  ]);
-
+  const [students, setStudents] = useState(INITIAL);
   const [dispatched, setDispatched] = useState({
     student: "Rahul Verma",
-    parent: "Pooja Verma (+91 98111 22334)",
+    parent: "Pooja Verma",
+    phone: "+91 98111 22334",
     time: "10:04 AM",
     status: "absent",
   });
@@ -45,7 +34,8 @@ export default function InteractiveHeroDemo() {
         if (nextStatus === "absent") {
           setDispatched({
             student: s.name,
-            parent: `${s.parent} (${s.phone})`,
+            parent: s.parent,
+            phone: s.phone,
             time: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
             status: "absent",
           });
@@ -56,103 +46,140 @@ export default function InteractiveHeroDemo() {
   }
 
   const absentCount = students.filter((s) => s.status === "absent").length;
-  const presentCount = students.length - absentCount;
 
   return (
     <div
-      className="bg-sheet border border-rule-strong rounded-lg shadow-sm overflow-hidden text-left"
-      aria-label="Interactive roll-call and parent WhatsApp preview"
+      className="overflow-hidden rounded-2xl border border-rule-strong bg-sheet shadow-sheet"
+      aria-label="Sample roll-call and the WhatsApp message the parent receives"
     >
-      {/* Top Specimen Strip */}
-      <div className="px-4 py-2.5 bg-well border-b border-rule flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[11px] font-mono font-medium text-ink-muted">
-          Sample · Class 10 Physics
-        </span>
-      </div>
-
-      {/* Interactive Roll-Call Ledger */}
-      <div className="p-4 sm:p-5 space-y-3 border-b border-rule bg-sheet">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-xs font-semibold text-ink">
-              Tap a name to mark them absent
-            </p>
-            <p className="text-[11px] text-ink-muted tnum">
-              {presentCount} present, {absentCount} absent
-            </p>
-          </div>
+      {/* Roll call */}
+      <div className="p-4 sm:p-5">
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="text-[11px] font-mono uppercase tracking-[0.14em] text-ink-subtle">
+            Sample · Class 10 Physics
+          </p>
+          <p className="text-[11px] font-mono text-ink-muted tnum">
+            {students.length - absentCount} present · {absentCount} absent
+          </p>
         </div>
 
-        <div className="border border-rule rounded-md divide-y divide-rule overflow-hidden">
+        <ul className="mt-3 divide-y divide-rule rounded-xl border border-rule bg-paper/60">
           {students.map((s) => {
             const isAbsent = s.status === "absent";
             return (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => toggleStudent(s.id)}
-                className={`w-full min-h-[48px] px-3.5 py-2.5 flex items-center justify-between text-left transition-colors ${
-                  isAbsent ? "bg-terracotta-soft/45 hover:bg-terracotta-soft/70" : "bg-sheet hover:bg-paper"
-                }`}
-              >
-                <div className="min-w-0 pr-3">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-[11px] text-ink-subtle tnum">
-                      #{s.roll}
-                    </span>
-                    <span className="text-sm font-medium text-ink truncate">{s.name}</span>
-                  </div>
-                  <div className="text-[11px] text-ink-muted truncate tnum">
-                    Guardian: {s.parent} · {s.phone}
-                  </div>
-                </div>
-
-                <span
-                  className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-mono font-semibold ${
-                    isAbsent
-                      ? "bg-terracotta text-white"
-                      : "bg-stamp-soft text-stamp"
-                  }`}
+              <li key={s.id}>
+                <button
+                  type="button"
+                  onClick={() => toggleStudent(s.id)}
+                  aria-pressed={isAbsent}
+                  className="flex min-h-[48px] w-full items-center gap-3 px-3 py-2 text-left outline-none hover:bg-well focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-stamp/40"
                 >
-                  {isAbsent ? "Absent" : "Present"}
-                </span>
-              </button>
+                  <span
+                    aria-hidden="true"
+                    className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-[11px] font-semibold ${
+                      isAbsent
+                        ? "bg-terracotta-soft text-terracotta"
+                        : "bg-stamp-soft text-stamp"
+                    }`}
+                  >
+                    {s.name.split(" ").map((w) => w[0]).join("")}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">
+                    {s.name}
+                  </span>
+                  <span
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                      isAbsent
+                        ? "bg-terracotta text-white"
+                        : "bg-stamp-soft text-stamp"
+                    }`}
+                  >
+                    {isAbsent ? "Absent" : "Present"}
+                  </span>
+                </button>
+              </li>
             );
           })}
-        </div>
+        </ul>
       </div>
 
-      {/* Simulated Parent WhatsApp Dispatch */}
-      <div className="p-4 sm:p-5 bg-paper space-y-3">
-        <div className="flex items-center justify-between text-[11px] text-ink-muted">
-          <span className="font-semibold text-ink flex items-center gap-1.5 min-w-0">
-            <span className="shrink-0">What the parent gets</span>
-            <ArrowRight className="w-3 h-3 text-stamp shrink-0" />
-            <span className="font-normal text-ink-muted truncate">{dispatched.parent}</span>
-          </span>
+      {/* WhatsApp preview */}
+      <div className="border-t border-rule bg-paper p-4 sm:p-5">
+        <p className="mb-3 text-[11px] font-mono uppercase tracking-[0.14em] text-ink-subtle">
+          What the parent gets
+        </p>
+
+        <div
+          className="overflow-hidden rounded-2xl ring-1 ring-black/10"
+          style={{ backgroundColor: WA.wallpaper }}
+        >
+          {/* Chat header */}
+          <div
+            className="flex items-center gap-2.5 px-3 py-2.5 text-white"
+            style={{ backgroundColor: WA.header }}
+          >
+            <ChevronLeft className="h-4 w-4 shrink-0 opacity-80" aria-hidden="true" />
+            <span
+              aria-hidden="true"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/20 text-[11px] font-semibold"
+            >
+              {dispatched.parent.split(" ").map((w) => w[0]).join("")}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[13px] font-semibold leading-tight">
+                {dispatched.parent}
+              </p>
+              <p className="truncate text-[10px] leading-tight text-white/70 tnum">
+                {dispatched.phone}
+              </p>
+            </div>
+            <Video className="h-4 w-4 shrink-0 opacity-80" aria-hidden="true" />
+            <Phone className="h-4 w-4 shrink-0 opacity-80" aria-hidden="true" />
+          </div>
+
+          {/* Messages */}
+          <div className="px-3 py-4" aria-live="polite" aria-atomic="true">
+            <div className="mb-3 flex justify-center">
+              <span className="rounded-md bg-white/80 px-2 py-0.5 text-[9px] font-medium uppercase tracking-wider text-[#5B6B66]">
+                Today
+              </span>
+            </div>
+
+            <div
+              key={`${dispatched.student}-${dispatched.time}`}
+              className="flash-in ml-auto max-w-[92%] rounded-lg rounded-tr-[3px] px-3 py-2 shadow-[0_1px_1px_rgba(11,20,26,0.13)]"
+              style={{ backgroundColor: WA.bubble }}
+            >
+              <p
+                className="text-[10px] font-bold uppercase tracking-wide"
+                style={{ color: "#065E52" }}
+              >
+                Sankalp Science Academy
+              </p>
+              <p className="mt-1 text-[13px] leading-snug text-[#111B21]">
+                Dear Parent,{" "}
+                <strong>
+                  {dispatched.student} was marked {dispatched.status}
+                </strong>{" "}
+                in today&apos;s Class 10 Physics class.
+              </p>
+              <div className="mt-1 flex items-center justify-end gap-1">
+                <span className="text-[9px] text-[#5C6B73] tnum">
+                  {dispatched.time}
+                </span>
+                <CheckCheck
+                  className="h-3 w-3"
+                  style={{ color: WA.tick }}
+                  aria-label="Delivered"
+                />
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div className="bg-sheet border border-rule border-l-[3px] border-l-stamp rounded-md p-3.5 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-stamp">
-              Sankalp Science Academy · Official Notice
-            </span>
-
-          </div>
-          <p className="text-xs text-ink leading-relaxed">
-            Dear Parent, <strong>{dispatched.student}</strong> was marked{" "}
-            <span className="font-semibold text-terracotta">ABSENT</span> for today&apos;s{" "}
-            <strong>Class 10 Physics</strong> session. Reply <span className="font-mono">ATTENDANCE</span>{" "}
-            anytime to check full session records.
-          </p>
-          <div className="flex items-center justify-between pt-1.5 border-t border-rule text-[10px] font-mono text-ink-muted tnum">
-            <span>Delivered</span>
-            <span className="inline-flex items-center gap-1 text-stamp font-semibold">
-              {dispatched.time}
-              <CheckCheck className="w-3.5 h-3.5" />
-            </span>
-          </div>
-        </div>
+        <p className="mt-3 text-center text-[11px] text-ink-muted">
+          Sent from the school WhatsApp number. No app for parents to install.
+        </p>
       </div>
     </div>
   );
