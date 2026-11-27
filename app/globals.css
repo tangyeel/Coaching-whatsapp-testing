@@ -42,8 +42,22 @@ body {
   from { opacity: 0; transform: translateY(6px); }
   to   { opacity: 1; transform: translateY(0); }
 }
-.fade-in {
+.fade-in, .animate-fade-in {
   animation: fade-in 0.18s ease-out forwards;
+}
+
+/* Taste-Skill Tactile Feedback & Micro-interactions */
+button:not(:disabled):active,
+a.interactive-button:active {
+  transform: scale(0.98);
+}
+
+.card-lift {
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.card-lift:hover {
+  transform: translateY(-2px);
 }
 
 /* Skeleton shimmer for loading states */

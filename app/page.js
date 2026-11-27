@@ -4,6 +4,9 @@ import Link from "next/link";
 import MarketingNavbar from "@/components/marketing/MarketingNavbar";
 import PricingSection from "@/components/marketing/PricingSection";
 import DemoRequestSection from "@/components/marketing/DemoRequestSection";
+import InteractiveHeroDemo from "@/components/marketing/InteractiveHeroDemo";
+import InteractiveFeeCalculator from "@/components/marketing/InteractiveFeeCalculator";
+import InteractiveWhatsAppChatDemo from "@/components/marketing/InteractiveWhatsAppChatDemo";
 import {
   MessageSquare,
   CheckCircle2,
@@ -19,6 +22,9 @@ import {
   Users,
   Smartphone,
   Lock,
+  Zap,
+  BarChart3,
+  Bot,
 } from "lucide-react";
 
 export default function HomePage() {
@@ -53,71 +59,79 @@ export default function HomePage() {
   ];
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 selection:bg-blue-600 selection:text-white">
+    <div className="min-h-screen bg-[#090d16] text-slate-100 selection:bg-blue-600 selection:text-white">
       <MarketingNavbar />
 
       <main>
         {/* ========================================================================= */}
-        {/* HERO SECTION */}
+        {/* 1. HERO SECTION (Taste-Skill App Frame Hero) */}
         {/* ========================================================================= */}
-        <section className="relative overflow-hidden pt-12 pb-20 sm:pt-20 sm:pb-28 border-b border-slate-800/60">
+        <section className="relative overflow-hidden pt-12 pb-20 sm:pt-20 sm:pb-28 border-b border-slate-800/80">
           {/* Subtle Ambient Background Gradients */}
-          <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[400px] bg-gradient-to-tr from-blue-600/15 via-indigo-500/10 to-transparent rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[450px] bg-gradient-to-tr from-blue-600/15 via-indigo-500/10 to-transparent rounded-full blur-3xl pointer-events-none" />
 
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 text-center">
             {/* Pill Banner */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-slate-300 text-xs font-medium mb-6 shadow-sm">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-slate-900 border border-slate-800 text-slate-300 text-xs font-mono font-medium mb-6 shadow-sm">
               <span className="flex h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Built for Indian Coaching Classes & Tuition Academies</span>
+              <span>Built for Indian Coaching Institutes</span>
               <span className="text-slate-600">|</span>
-              <span className="text-blue-400 flex items-center gap-1 font-semibold">
+              <span className="text-emerald-400 flex items-center gap-1 font-semibold">
                 Official Meta Cloud API
               </span>
             </div>
 
-            {/* Main Headline */}
-            <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-white max-w-4xl mx-auto leading-[1.15]">
-              The WhatsApp-First Operating System for <span className="bg-gradient-to-r from-blue-400 via-indigo-300 to-blue-500 bg-clip-text text-transparent">Coaching Institutes</span>
+            {/* Main Category Headline (Taste-Skill: Category & Buyer) */}
+            <h1 className="text-4xl sm:text-6xl lg:text-7xl font-extrabold tracking-tight text-white max-w-4xl mx-auto leading-[1.12]">
+              The WhatsApp Operating System for{" "}
+              <span className="bg-gradient-to-r from-blue-400 via-indigo-300 to-blue-500 bg-clip-text text-transparent">
+                Coaching Institutes
+              </span>
             </h1>
 
-            {/* Sub-headline */}
+            {/* Sub-headline: Pure mechanism and clear numbers */}
             <p className="mt-6 text-base sm:text-xl text-slate-400 max-w-2xl mx-auto leading-relaxed">
-              Automate daily absent alerts, recover pending fees 6x faster with reminder autopilot, generate print-ready report cards, and give teachers 60-second attendance roll calls.
+              Takes attendance roll calls in under 60 seconds, alerts absent parents over official WhatsApp in 1.1s, and collects pending fees on autopilot.
             </p>
 
-            {/* CTAs */}
+            {/* Action Buttons: Verb + Object */}
             <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
               <a
                 href="#demo"
-                className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold text-sm sm:text-base shadow-xl shadow-blue-600/25 transition-all hover:scale-[1.02] flex items-center justify-center gap-2"
+                className="w-full sm:w-auto px-8 py-3.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold text-sm sm:text-base shadow-xl shadow-blue-600/25 transition-all active:scale-[0.98] flex items-center justify-center gap-2"
               >
-                Request 15-Minute Live Demo
+                <span>Book 15-Minute Live Demo</span>
                 <ArrowRight className="w-4 h-4" />
               </a>
               <a
-                href="#features"
-                className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 font-medium text-sm sm:text-base transition-colors"
+                href="#interactive-demo"
+                className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-800 font-medium text-sm sm:text-base transition-all active:scale-[0.98]"
               >
-                See How It Works
+                Test Interactive Roll-Call
               </a>
+            </div>
+
+            {/* Live Interactive Hero Software Canvas */}
+            <div id="interactive-demo" className="mt-8">
+              <InteractiveHeroDemo />
             </div>
 
             {/* Trust Metric Badges */}
             <div className="mt-14 pt-10 border-t border-slate-900 grid grid-cols-2 sm:grid-cols-4 gap-6 max-w-4xl mx-auto text-left">
-              <div className="bg-slate-900/40 border border-slate-800/80 rounded-2xl p-4">
-                <div className="text-2xl sm:text-3xl font-extrabold text-white">99.8%</div>
+              <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-4 card-lift">
+                <div className="text-2xl sm:text-3xl font-extrabold text-white font-mono">99.8%</div>
                 <div className="text-xs text-slate-400 mt-1">Parent Message Read Rate</div>
               </div>
-              <div className="bg-slate-900/40 border border-slate-800/80 rounded-2xl p-4">
-                <div className="text-2xl sm:text-3xl font-extrabold text-emerald-400">6x Faster</div>
+              <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-4 card-lift">
+                <div className="text-2xl sm:text-3xl font-extrabold text-emerald-400 font-mono">6x Faster</div>
                 <div className="text-xs text-slate-400 mt-1">Fee Collection Recovery</div>
               </div>
-              <div className="bg-slate-900/40 border border-slate-800/80 rounded-2xl p-4">
-                <div className="text-2xl sm:text-3xl font-extrabold text-blue-400">&lt; 60s</div>
+              <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-4 card-lift">
+                <div className="text-2xl sm:text-3xl font-extrabold text-blue-400 font-mono">&lt; 60s</div>
                 <div className="text-xs text-slate-400 mt-1">Batch Roll-Call Duration</div>
               </div>
-              <div className="bg-slate-900/40 border border-slate-800/80 rounded-2xl p-4">
-                <div className="text-2xl sm:text-3xl font-extrabold text-indigo-400">100%</div>
+              <div className="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-4 card-lift">
+                <div className="text-2xl sm:text-3xl font-extrabold text-indigo-400 font-mono">100%</div>
                 <div className="text-xs text-slate-400 mt-1">Meta Utility Approved</div>
               </div>
             </div>
@@ -125,64 +139,68 @@ export default function HomePage() {
         </section>
 
         {/* ========================================================================= */}
-        {/* PROBLEM VS SOLUTION SECTION */}
+        {/* 2. PROBLEM VS SOLUTION SECTION */}
         {/* ========================================================================= */}
         <section className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
           <div className="text-center max-w-3xl mx-auto mb-16">
             <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
-              Stop chasing parents. Start automating.
+              Manual registers vs automated WhatsApp orchestration
             </h2>
-            <p className="mt-4 text-slate-400 text-sm sm:text-base">
-              Traditional coaching administration wastes hours on phone calls, manual registers, and awkward payment follow-ups. Here is the modern way:
+            <p className="mt-3 text-slate-400 text-sm sm:text-base">
+              Traditional coaching administration wastes hours on phone calls, manual registers, and awkward payment follow-ups.
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             {/* The Old Way */}
-            <div className="bg-red-950/20 border border-red-900/30 rounded-2xl p-6 sm:p-8 space-y-4">
-              <span className="text-xs font-bold uppercase tracking-wider text-red-400">The Friction-Heavy Way</span>
-              <h3 className="text-xl font-bold text-white">Manual Notebooks & Phone Calls</h3>
+            <div className="bg-rose-950/20 border border-rose-900/40 rounded-2xl p-6 sm:p-8 space-y-4 card-lift">
+              <span className="text-xs font-mono font-bold uppercase tracking-wider text-rose-400">
+                Manual Administration
+              </span>
+              <h3 className="text-xl font-bold text-white">Paper registers & awkward phone calls</h3>
               <ul className="space-y-3 text-sm text-slate-400">
                 <li className="flex items-start gap-2.5">
-                  <span className="text-red-400 font-bold">✕</span>
-                  <span>Teachers write attendance on paper; front desk calls 40 absent parents daily.</span>
+                  <span className="text-rose-400 font-bold shrink-0">✕</span>
+                  <span>Teachers write attendance on paper; front desk manually calls 40 absent parents daily.</span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <span className="text-red-400 font-bold">✕</span>
-                  <span>Admin sends uncomfortable manual WhatsApp texts chasing pending fee installments.</span>
+                  <span className="text-rose-400 font-bold shrink-0">✕</span>
+                  <span>Admin sends uncomfortable manual WhatsApp texts chasing overdue fee installments.</span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <span className="text-red-400 font-bold">✕</span>
-                  <span>Paper receipts get lost, causing arguments over who paid what and when.</span>
+                  <span className="text-rose-400 font-bold shrink-0">✕</span>
+                  <span>Paper receipts get lost, creating arguments over who paid which installment.</span>
                 </li>
                 <li className="flex items-start gap-2.5">
-                  <span className="text-red-400 font-bold">✕</span>
-                  <span>Report cards take 2 days of copy-pasting into spreadsheets before parent-teacher meets.</span>
+                  <span className="text-rose-400 font-bold shrink-0">✕</span>
+                  <span>Report cards take 2 days of copy-pasting spreadsheet formulas before parent meetings.</span>
                 </li>
               </ul>
             </div>
 
             {/* The CoachingPulse Way */}
-            <div className="bg-blue-950/20 border border-blue-900/40 rounded-2xl p-6 sm:p-8 space-y-4 relative overflow-hidden">
+            <div className="bg-blue-950/25 border border-blue-900/50 rounded-2xl p-6 sm:p-8 space-y-4 relative overflow-hidden card-lift">
               <div className="absolute top-0 right-0 w-32 h-32 bg-blue-500/10 rounded-full blur-2xl pointer-events-none" />
-              <span className="text-xs font-bold uppercase tracking-wider text-blue-400">The CoachingPulse Way</span>
-              <h3 className="text-xl font-bold text-white">Automated WhatsApp Orchestration</h3>
+              <span className="text-xs font-mono font-bold uppercase tracking-wider text-blue-400">
+                CoachingPulse Autopilot
+              </span>
+              <h3 className="text-xl font-bold text-white">Automated WhatsApp orchestration</h3>
               <ul className="space-y-3 text-sm text-slate-300">
                 <li className="flex items-start gap-2.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <span>Teacher taps "Absent" on phone → Meta WhatsApp dispatches personalized message instantly.</span>
+                  <span>Teacher taps &quot;Absent&quot; on mobile → Meta WhatsApp dispatches personalized alert in 1.1s.</span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <span>Autopilot cron engine sends scheduled fee alerts at 7 days, 2 days, and due date.</span>
+                  <span>Autopilot cron engine dispatches polite fee reminders 7 days and 2 days before due date.</span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <span>Instant digital receipts with your academy logo and print-isolation for paper copies.</span>
+                  <span>Instant digital receipts with your academy branding and print-isolation for physical copies.</span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                  <span>One-click printable student report cards with subject-wise percentages & letter grades.</span>
+                  <span>One-click printable student report cards with subject-wise percentages and letter grades.</span>
                 </li>
               </ul>
             </div>
@@ -190,7 +208,27 @@ export default function HomePage() {
         </section>
 
         {/* ========================================================================= */}
-        {/* CORE FEATURES GRID */}
+        {/* 3. INTERACTIVE 24/7 PARENT DESK DEMO */}
+        {/* ========================================================================= */}
+        <section className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-slate-900">
+          <div className="text-center max-w-3xl mx-auto mb-14">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs font-semibold uppercase tracking-wider mb-3">
+              <Bot className="w-3.5 h-3.5" />
+              Automated Inbound Messaging
+            </div>
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
+              24/7 parent auto-desk on WhatsApp
+            </h2>
+            <p className="mt-3 text-slate-400 text-sm sm:text-base">
+              Parents get answers to fees, attendance percentages, and receipts instantly without calling your front desk.
+            </p>
+          </div>
+
+          <InteractiveWhatsAppChatDemo />
+        </section>
+
+        {/* ========================================================================= */}
+        {/* 4. CORE FEATURES GRID */}
         {/* ========================================================================= */}
         <section id="features" className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-slate-900">
           <div className="text-center max-w-3xl mx-auto mb-16">
@@ -204,7 +242,7 @@ export default function HomePage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {/* Feature 1 */}
-            <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 hover:border-slate-700 transition-all">
+            <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 hover:border-slate-700 transition-all card-lift">
               <div className="w-10 h-10 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center mb-4">
                 <MessageSquare className="w-5 h-5" />
               </div>
@@ -215,7 +253,7 @@ export default function HomePage() {
             </div>
 
             {/* Feature 2 */}
-            <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 hover:border-slate-700 transition-all">
+            <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 hover:border-slate-700 transition-all card-lift">
               <div className="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center mb-4">
                 <Receipt className="w-5 h-5" />
               </div>
@@ -226,7 +264,7 @@ export default function HomePage() {
             </div>
 
             {/* Feature 3 */}
-            <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 hover:border-slate-700 transition-all">
+            <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 hover:border-slate-700 transition-all card-lift">
               <div className="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center mb-4">
                 <Users className="w-5 h-5" />
               </div>
@@ -237,7 +275,7 @@ export default function HomePage() {
             </div>
 
             {/* Feature 4 */}
-            <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 hover:border-slate-700 transition-all">
+            <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 hover:border-slate-700 transition-all card-lift">
               <div className="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center mb-4">
                 <FileSpreadsheet className="w-5 h-5" />
               </div>
@@ -248,18 +286,18 @@ export default function HomePage() {
             </div>
 
             {/* Feature 5 */}
-            <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 hover:border-slate-700 transition-all">
+            <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 hover:border-slate-700 transition-all card-lift">
               <div className="w-10 h-10 rounded-xl bg-cyan-500/10 text-cyan-400 flex items-center justify-center mb-4">
                 <GraduationCap className="w-5 h-5" />
               </div>
               <h3 className="text-lg font-bold text-white mb-2">Print-Isolated Report Cards</h3>
               <p className="text-xs sm:text-sm text-slate-400 leading-relaxed">
-                Professional student report cards and fee receipts styled with your academy's logo and accent color. Clean print isolation produces crisp physical copies without web UI clutter.
+                Professional student report cards and fee receipts styled with your academy&apos;s logo and accent color. Clean print isolation produces crisp physical copies without web UI clutter.
               </p>
             </div>
 
             {/* Feature 6 */}
-            <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 hover:border-slate-700 transition-all">
+            <div className="bg-slate-900/60 border border-slate-800 rounded-2xl p-6 hover:border-slate-700 transition-all card-lift">
               <div className="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center mb-4">
                 <ShieldCheck className="w-5 h-5" />
               </div>
@@ -272,7 +310,12 @@ export default function HomePage() {
         </section>
 
         {/* ========================================================================= */}
-        {/* HOW IT WORKS (3 SIMPLE STEPS) */}
+        {/* 5. INTERACTIVE FEE RECOVERY CALCULATOR */}
+        {/* ========================================================================= */}
+        <InteractiveFeeCalculator onSelectRecommendedPlan={(plan) => setSelectedPlan(plan)} />
+
+        {/* ========================================================================= */}
+        {/* 6. HOW IT WORKS (3 Simple Steps) */}
         {/* ========================================================================= */}
         <section id="how-it-works" className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-slate-900">
           <div className="text-center max-w-3xl mx-auto mb-16">
@@ -282,7 +325,7 @@ export default function HomePage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8 relative">
-            <div className="bg-slate-900/40 border border-slate-800 rounded-2xl p-6 relative">
+            <div className="bg-slate-900/40 border border-slate-800 rounded-2xl p-6 relative card-lift">
               <div className="w-8 h-8 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-sm mb-4">
                 1
               </div>
@@ -292,7 +335,7 @@ export default function HomePage() {
               </p>
             </div>
 
-            <div className="bg-slate-900/40 border border-slate-800 rounded-2xl p-6 relative">
+            <div className="bg-slate-900/40 border border-slate-800 rounded-2xl p-6 relative card-lift">
               <div className="w-8 h-8 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-sm mb-4">
                 2
               </div>
@@ -302,7 +345,7 @@ export default function HomePage() {
               </p>
             </div>
 
-            <div className="bg-slate-900/40 border border-slate-800 rounded-2xl p-6 relative">
+            <div className="bg-slate-900/40 border border-slate-800 rounded-2xl p-6 relative card-lift">
               <div className="w-8 h-8 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-sm mb-4">
                 3
               </div>
@@ -315,17 +358,17 @@ export default function HomePage() {
         </section>
 
         {/* ========================================================================= */}
-        {/* PRICING SECTION */}
+        {/* 7. PRICING SECTION */}
         {/* ========================================================================= */}
         <PricingSection onSelectPlan={(plan) => setSelectedPlan(plan)} />
 
         {/* ========================================================================= */}
-        {/* DEMO REQUEST SECTION */}
+        {/* 8. DEMO REQUEST SECTION */}
         {/* ========================================================================= */}
         <DemoRequestSection preselectedPlan={selectedPlan} />
 
         {/* ========================================================================= */}
-        {/* FAQ ACCORDION */}
+        {/* 9. FAQ ACCORDION */}
         {/* ========================================================================= */}
         <section id="faq" className="py-20 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto border-t border-slate-900">
           <div className="text-center mb-12">
@@ -350,7 +393,11 @@ export default function HomePage() {
                     className="w-full py-4 px-6 text-left flex items-center justify-between text-white font-semibold text-sm sm:text-base hover:text-blue-400 transition-colors"
                   >
                     <span>{item.q}</span>
-                    <ChevronDown className={`w-4 h-4 shrink-0 transition-transform ${isOpen ? "rotate-180 text-blue-400" : "text-slate-500"}`} />
+                    <ChevronDown
+                      className={`w-4 h-4 shrink-0 transition-transform ${
+                        isOpen ? "rotate-180 text-blue-400" : "text-slate-500"
+                      }`}
+                    />
                   </button>
                   {isOpen && (
                     <div className="px-6 pb-5 text-xs sm:text-sm text-slate-400 leading-relaxed border-t border-slate-800/60 pt-3">
@@ -378,10 +425,18 @@ export default function HomePage() {
           </div>
 
           <div className="flex flex-wrap items-center gap-6 text-xs text-slate-400">
-            <Link href="/privacy" className="hover:text-white transition-colors">Privacy Policy</Link>
-            <Link href="/terms" className="hover:text-white transition-colors">Terms of Service</Link>
-            <Link href="/pricing" className="hover:text-white transition-colors">Pricing & Plans</Link>
-            <Link href="/login" className="hover:text-white transition-colors">Admin Login</Link>
+            <Link href="/privacy" className="hover:text-white transition-colors">
+              Privacy Policy
+            </Link>
+            <Link href="/terms" className="hover:text-white transition-colors">
+              Terms of Service
+            </Link>
+            <Link href="/pricing" className="hover:text-white transition-colors">
+              Pricing &amp; Plans
+            </Link>
+            <Link href="/login" className="hover:text-white transition-colors">
+              Admin Login
+            </Link>
           </div>
         </div>
       </footer>
