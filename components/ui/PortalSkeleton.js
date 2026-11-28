@@ -19,7 +19,7 @@ export default function PortalSkeleton({ label = "Loading", tiles = 4, rows = 5 
         </div>
       </div>
 
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+      <main id="main-content" tabIndex={-1} className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
         <div className="space-y-3">
           <div className="h-2.5 w-40 rounded-full bg-well animate-pulse" />
           <div className="h-7 w-72 max-w-full rounded-lg bg-well animate-pulse" />

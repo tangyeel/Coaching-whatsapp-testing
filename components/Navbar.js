@@ -3,6 +3,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { getContrastInk } from "@/lib/utils";
 import { GraduationCap, LogOut, Shield, School, UserCheck } from "lucide-react";
+import ThemeToggle from "@/components/ui/ThemeToggle";
 
 export default function Navbar({ profile, institute, fullWidth = false }) {
   const router = useRouter();
@@ -21,7 +22,7 @@ export default function Navbar({ profile, institute, fullWidth = false }) {
     },
     institute_admin: {
       label: "Director",
-      color: "bg-stamp-soft text-stamp border-stamp/20",
+      color: "bg-stamp-soft text-stamp-ink border-stamp/20",
       icon: School,
     },
     teacher: {
@@ -86,6 +87,8 @@ export default function Navbar({ profile, institute, fullWidth = false }) {
             <div className="text-xs font-medium text-ink">{profile?.full_name || "Staff"}</div>
             <div className="text-[11px] text-ink-muted">{profile?.email}</div>
           </div>
+
+          <ThemeToggle />
 
           <button
             onClick={handleSignOut}

@@ -31,7 +31,7 @@ export default function InteractiveFeeCalculator({ onSelectRecommendedPlan }) {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           <div className="lg:col-span-6 space-y-6">
             <div className="space-y-2">
-              <div className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-stamp uppercase tracking-wider">
+              <div className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-stamp-ink uppercase tracking-wider">
                 <Calculator className="w-3.5 h-3.5" />
                 <span>WhatsApp Quota Estimator</span>
               </div>
@@ -48,7 +48,7 @@ export default function InteractiveFeeCalculator({ onSelectRecommendedPlan }) {
                 <label htmlFor="calc-students" className="text-ink">
                   Active Students
                 </label>
-                <span className="text-stamp font-mono text-sm font-bold tnum">
+                <span className="text-stamp-ink font-mono text-sm font-bold tnum">
                   {studentCount} Students
                 </span>
               </div>
@@ -128,7 +128,7 @@ export default function InteractiveFeeCalculator({ onSelectRecommendedPlan }) {
               </div>
               <div className="p-3 panel">
                 <span className="text-ink-muted block">Plan Included Allowance</span>
-                <span className="font-mono font-bold text-stamp text-base mt-0.5 block">
+                <span className="font-mono font-bold text-stamp-ink text-base mt-0.5 block">
                   {recommended.quota.toLocaleString("en-IN")} msgs/mo
                 </span>
               </div>
@@ -137,7 +137,7 @@ export default function InteractiveFeeCalculator({ onSelectRecommendedPlan }) {
             <ul className="space-y-1.5 text-xs text-ink-muted">
               {recommended.features.slice(0, 3).map((feat, idx) => (
                 <li key={idx} className="flex items-center gap-2">
-                  <Check className="w-3.5 h-3.5 text-stamp shrink-0" />
+                  <Check className="w-3.5 h-3.5 text-stamp-ink shrink-0" />
                   <span>{feat}</span>
                 </li>
               ))}

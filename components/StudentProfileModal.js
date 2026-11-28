@@ -50,7 +50,7 @@ export default function StudentProfileModal({ isOpen, onClose, student }) {
       <div className="panel-strong w-full max-w-3xl overflow-hidden shadow-sheet-lg flex flex-col max-h-[90vh]">
         <div className="flex items-center justify-between px-5 py-4 border-b border-rule bg-paper">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-md bg-stamp-soft border border-stamp/20 text-stamp flex items-center justify-center font-serif font-medium text-lg">
+            <div className="w-10 h-10 rounded-md bg-stamp-soft border border-stamp/20 text-stamp-ink flex items-center justify-center font-serif font-medium text-lg">
               {student.full_name?.charAt(0) || "S"}
             </div>
             <div>
@@ -82,7 +82,7 @@ export default function StudentProfileModal({ isOpen, onClose, student }) {
                 onClick={() => setActiveSubTab(tab.id)}
                 className={`flex items-center gap-1.5 py-3 border-b-2 font-semibold  tnum ${
                   activeSubTab === tab.id
-                    ? "border-stamp text-stamp"
+                    ? "border-stamp text-stamp-ink"
                     : "border-transparent text-ink-muted hover:text-ink"
                 }`}
               >
@@ -130,7 +130,7 @@ export default function StudentProfileModal({ isOpen, onClose, student }) {
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
                     Paid to Date
                   </span>
-                  <span className="text-lg font-bold tnum text-stamp mt-0.5 block">
+                  <span className="text-lg font-bold tnum text-stamp-ink mt-0.5 block">
                     {formatCurrency(totalPaid)}
                   </span>
                 </div>
@@ -138,7 +138,7 @@ export default function StudentProfileModal({ isOpen, onClose, student }) {
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
                     Balance Pending
                   </span>
-                  <span className="text-lg font-bold tnum text-ochre mt-0.5 block">
+                  <span className="text-lg font-bold tnum text-ochre-ink mt-0.5 block">
                     {formatCurrency(balanceRemaining)}
                   </span>
                 </div>
@@ -182,15 +182,15 @@ export default function StudentProfileModal({ isOpen, onClose, student }) {
                           <td className="py-2.5 px-3 text-right tnum text-ink-muted">
                             {formatCurrency(inv.amount_due)}
                           </td>
-                          <td className="py-2.5 px-3 text-right tnum font-semibold text-stamp">
+                          <td className="py-2.5 px-3 text-right tnum font-semibold text-stamp-ink">
                             {formatCurrency(inv.amount_paid)}
                           </td>
                           <td className="py-2.5 px-3 text-center">
                             <span
                               className={`px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase ${
                                 inv.status === "paid"
-                                  ? "bg-stamp-soft text-stamp"
-                                  : "bg-ochre-soft text-ochre"
+                                  ? "bg-stamp-soft text-stamp-ink"
+                                  : "bg-ochre-soft text-ochre-ink"
                               }`}
                             >
                               {inv.status}

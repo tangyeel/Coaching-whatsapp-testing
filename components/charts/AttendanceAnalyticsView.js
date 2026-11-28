@@ -43,7 +43,7 @@ export default function AttendanceAnalyticsView({ batches }) {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h2 className="font-serif text-xl font-medium text-ink flex items-center gap-2">
-            <TrendingUp className="w-5 h-5 text-stamp" />
+            <TrendingUp className="w-5 h-5 text-stamp-ink" />
             <span>Attendance Ledger &amp; Retention Trends</span>
           </h2>
           <p className="text-xs text-ink-muted mt-0.5">
@@ -76,7 +76,7 @@ export default function AttendanceAnalyticsView({ batches }) {
         <div className="lg:col-span-7 panel p-5 sm:p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-stamp" />
+              <Calendar className="w-4 h-4 text-stamp-ink" />
               <span>30-Day Session Turnout</span>
             </h3>
             <span className="text-xs font-mono text-ink-muted tnum">
@@ -128,7 +128,7 @@ export default function AttendanceAnalyticsView({ batches }) {
         {/* Batch Health Comparison */}
         <div className="lg:col-span-5 panel p-5 sm:p-6 space-y-4">
           <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
-            <Users className="w-4 h-4 text-stamp" />
+            <Users className="w-4 h-4 text-stamp-ink" />
             <span>Batch Average Index</span>
           </h3>
 
@@ -169,19 +169,19 @@ export default function AttendanceAnalyticsView({ batches }) {
       <div className="panel p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-ochre" />
+            <AlertTriangle className="w-4 h-4 text-ochre-ink" />
             <h3 className="text-xs font-semibold text-ink uppercase tracking-wider">
               Frequent Absentees (3+ Absences in 30 Days)
             </h3>
           </div>
-          <span className="text-[11px] px-2.5 py-0.5 rounded-md bg-ochre-soft text-ochre font-mono font-semibold tnum">
+          <span className="text-[11px] px-2.5 py-0.5 rounded-md bg-ochre-soft text-ochre-ink font-mono font-semibold tnum">
             {atRiskStudents.length} Students Flagged
           </span>
         </div>
 
         {atRiskStudents.length === 0 ? (
           <div className="py-6 text-center text-xs text-ink-muted flex items-center justify-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-stamp" />
+            <CheckCircle2 className="w-4 h-4 text-stamp-ink" />
             <span>No students have 3 or more absences in the past 30 days.</span>
           </div>
         ) : (
@@ -205,7 +205,7 @@ export default function AttendanceAnalyticsView({ batches }) {
                     </td>
                     <td className="py-2.5 px-3 text-ink-muted">{s.batch}</td>
                     <td className="py-2.5 px-3 text-center">
-                      <span className="px-2 py-0.5 rounded-md bg-terracotta-soft text-terracotta font-mono font-semibold tnum">
+                      <span className="px-2 py-0.5 rounded-md bg-terracotta-soft text-terracotta-ink font-mono font-semibold tnum">
                         {s.absence_count} Days
                       </span>
                     </td>

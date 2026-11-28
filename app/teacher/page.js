@@ -592,7 +592,11 @@ export default function TeacherPortal() {
     <div className="min-h-screen bg-paper text-ink flex flex-col">
       <Navbar profile={profile} institute={institute} />
 
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6"
+      >
         {/* Top Context Bar: Batch Selector + Date Picker + Explicit Holiday / No-Class Toggle */}
         <section
           aria-label="Classroom session context"
@@ -600,7 +604,7 @@ export default function TeacherPortal() {
         >
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-rule pb-3">
             <div>
-              <span className="font-mono text-[11px] uppercase tracking-wider text-stamp font-medium block">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-stamp-ink font-medium block">
                 Faculty Clipboard
               </span>
               <h1 className="font-serif text-2xl sm:text-3xl font-medium text-ink tracking-tight">
@@ -608,7 +612,7 @@ export default function TeacherPortal() {
               </h1>
             </div>
             <div className="inline-flex items-center gap-2 self-start sm:self-auto px-2.5 py-1 rounded bg-well border border-rule text-xs font-medium text-ink-muted tnum">
-              <Users className="w-3.5 h-3.5 text-stamp" />
+              <Users className="w-3.5 h-3.5 text-stamp-ink" />
               <span>{students.length} students enrolled</span>
             </div>
           </div>
@@ -671,7 +675,7 @@ export default function TeacherPortal() {
                   onClick={() => setIsHoliday((prev) => !prev)}
                   className={`w-full min-h-[44px] px-3 py-2 rounded-md border text-sm font-medium flex items-center justify-between gap-2 ${
                     isHoliday
-                      ? "bg-ochre-soft border-ochre/40 text-ochre"
+                      ? "bg-ochre-soft border-ochre/40 text-ochre-ink"
                       : "bg-paper border-rule-strong text-ink hover:bg-well"
                   }`}
                 >
@@ -696,7 +700,7 @@ export default function TeacherPortal() {
             <div className="pt-1">
               <label
                 htmlFor="holiday-title-input"
-                className="block text-[11px] font-semibold uppercase tracking-wider text-ochre mb-1.5"
+                className="block text-[11px] font-semibold uppercase tracking-wider text-ochre-ink mb-1.5"
               >
                 Holiday / Cancellation Note
               </label>
@@ -777,7 +781,7 @@ export default function TeacherPortal() {
           >
             {isHoliday ? (
               <div className="panel p-6 sm:p-10 text-center space-y-3">
-                <div className="w-11 h-11 rounded-full bg-ochre-soft text-ochre flex items-center justify-center mx-auto border border-ochre/20">
+                <div className="w-11 h-11 rounded-full bg-ochre-soft text-ochre-ink flex items-center justify-center mx-auto border border-ochre/20">
                   <CalendarOff className="w-5 h-5" />
                 </div>
                 <h2 className="font-serif text-lg font-medium text-ink">
@@ -838,7 +842,7 @@ export default function TeacherPortal() {
                         disabled={students.length === 0 || absentCount === 0}
                         className="flex-1 sm:flex-initial min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md border border-rule-strong bg-sheet hover:bg-well disabled:opacity-45 text-ink text-xs font-medium"
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5 text-stamp" />
+                        <CheckCircle2 className="w-3.5 h-3.5 text-stamp-ink" />
                         <span>All Present</span>
                       </button>
                     </div>
@@ -907,7 +911,7 @@ export default function TeacherPortal() {
                               className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold uppercase tracking-wide border transition-colors ${
                                 isAbsent
                                   ? "bg-terracotta text-white border-terracotta"
-                                  : "bg-stamp-soft text-stamp border-stamp/25"
+                                  : "bg-stamp-soft text-stamp-ink border-stamp/25"
                               }`}
                             >
                               {isAbsent ? (
@@ -935,19 +939,19 @@ export default function TeacherPortal() {
                 {/* Live Counts & Status */}
                 <div className="flex items-center justify-between sm:justify-start gap-3">
                   {isHoliday ? (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ochre">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ochre-ink">
                       <CalendarOff className="w-3.5 h-3.5" />
                       <span>Holiday session selected</span>
                     </span>
                   ) : (
                     <div className="flex items-center gap-2 text-xs font-medium tnum">
-                      <span className="px-2 py-0.5 rounded-md bg-stamp-soft text-stamp font-semibold">
+                      <span className="px-2 py-0.5 rounded-md bg-stamp-soft text-stamp-ink font-semibold">
                         {presentCount} Present
                       </span>
                       <span
                         className={`px-2 py-0.5 rounded-md font-semibold ${
                           absentCount > 0
-                            ? "bg-terracotta-soft text-terracotta"
+                            ? "bg-terracotta-soft text-terracotta-ink"
                             : "bg-well text-ink-muted"
                         }`}
                       >
@@ -960,8 +964,8 @@ export default function TeacherPortal() {
                     <span
                       className={`text-xs font-medium ${
                         attMessage.startsWith("Failed") || attMessage.startsWith("Error")
-                          ? "text-terracotta"
-                          : "text-stamp"
+                          ? "text-terracotta-ink"
+                          : "text-stamp-ink"
                       }`}
                     >
                       {attMessage}
@@ -1054,7 +1058,7 @@ export default function TeacherPortal() {
                     disabled={!selectedAssessmentId}
                     className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-paper hover:bg-well disabled:opacity-45 text-ink text-xs font-semibold rounded-md border border-rule-strong"
                   >
-                    <UploadCloud className="w-3.5 h-3.5 text-stamp" />
+                    <UploadCloud className="w-3.5 h-3.5 text-stamp-ink" />
                     <span>Import .xlsx</span>
                   </button>
                   <input
@@ -1129,7 +1133,7 @@ export default function TeacherPortal() {
                           <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
                             Highest Score
                           </span>
-                          <div className="text-xl font-bold font-mono text-stamp tnum mt-1">
+                          <div className="text-xl font-bold font-mono text-stamp-ink tnum mt-1">
                             {maxScore}
                           </div>
                         </div>
@@ -1137,7 +1141,7 @@ export default function TeacherPortal() {
                           <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
                             Lowest Score
                           </span>
-                          <div className="text-xl font-bold font-mono text-ochre tnum mt-1">
+                          <div className="text-xl font-bold font-mono text-ochre-ink tnum mt-1">
                             {minScore}
                           </div>
                         </div>
@@ -1237,8 +1241,8 @@ export default function TeacherPortal() {
                         <span
                           className={`text-xs font-medium ${
                             marksMessage.startsWith("Failed") || marksMessage.startsWith("Error")
-                              ? "text-terracotta"
-                              : "text-stamp"
+                              ? "text-terracotta-ink"
+                              : "text-stamp-ink"
                           }`}
                         >
                           {marksMessage}
@@ -1480,7 +1484,7 @@ export default function TeacherPortal() {
                         <button
                           type="button"
                           onClick={() => openReportCard(s)}
-                          className="shrink-0 min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 bg-stamp-soft hover:bg-stamp text-stamp hover:text-white border border-stamp/25 text-xs font-semibold rounded-md"
+                          className="shrink-0 min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 bg-stamp-soft hover:bg-stamp text-stamp-ink hover:text-white border border-stamp/25 text-xs font-semibold rounded-md"
                         >
                           <FileText className="w-3.5 h-3.5" />
                           <span>Report Card</span>
@@ -1514,7 +1518,7 @@ export default function TeacherPortal() {
                               <button
                                 type="button"
                                 onClick={() => openReportCard(s)}
-                                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-stamp-soft hover:bg-stamp text-stamp hover:text-white border border-stamp/25 text-xs font-semibold rounded-md"
+                                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-stamp-soft hover:bg-stamp text-stamp-ink hover:text-white border border-stamp/25 text-xs font-semibold rounded-md"
                               >
                                 <FileText className="w-3.5 h-3.5" />
                                 <span>View Report Card</span>

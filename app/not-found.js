@@ -9,7 +9,7 @@ export default function NotFound() {
   return (
     <main className="min-h-screen bg-paper text-ink flex items-center justify-center px-5 py-16">
       <div className="w-full max-w-lg panel p-8 sm:p-10 text-center">
-        <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-stamp-soft text-stamp">
+        <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-stamp-soft text-stamp-ink">
           <Compass className="w-6 h-6" aria-hidden="true" />
         </span>
         <p className="mt-5 panel-eyebrow">Error 404</p>

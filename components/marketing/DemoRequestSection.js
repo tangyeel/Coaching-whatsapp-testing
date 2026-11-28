@@ -113,15 +113,15 @@ export default function DemoRequestSection({ preselectedPlan = "" }) {
 
             <ul className="space-y-3 pt-2 text-sm text-ink">
               <li className="flex items-start gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-stamp shrink-0 mt-1" />
+                <CheckCircle2 className="w-4 h-4 text-stamp-ink shrink-0 mt-1" />
                 <span>15 minutes, on the phone</span>
               </li>
               <li className="flex items-start gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-stamp shrink-0 mt-1" />
+                <CheckCircle2 className="w-4 h-4 text-stamp-ink shrink-0 mt-1" />
                 <span>We help with your WhatsApp number setup</span>
               </li>
               <li className="flex items-start gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-stamp shrink-0 mt-1" />
+                <CheckCircle2 className="w-4 h-4 text-stamp-ink shrink-0 mt-1" />
                 <span>No pressure, no card details</span>
               </li>
             </ul>
@@ -130,7 +130,7 @@ export default function DemoRequestSection({ preselectedPlan = "" }) {
           <div className="lg:col-span-7 bg-paper border border-rule rounded-lg p-5 sm:p-7">
             {submitted ? (
               <div className="py-6 space-y-4">
-                <div className="w-11 h-11 rounded-md bg-stamp-soft text-stamp flex items-center justify-center border border-stamp/20">
+                <div className="w-11 h-11 rounded-md bg-stamp-soft text-stamp-ink flex items-center justify-center border border-stamp/20">
                   <CheckCircle2 className="w-6 h-6" />
                 </div>
                 <h3 className="font-serif text-2xl font-medium text-ink">
@@ -187,7 +187,7 @@ export default function DemoRequestSection({ preselectedPlan = "" }) {
                       }`}
                     />
                     {errors.institute_name && (
-                      <p className="text-xs text-terracotta" role="alert">
+                      <p className="text-xs text-terracotta-ink" role="alert">
                         {errors.institute_name}
                       </p>
                     )}
@@ -220,7 +220,7 @@ export default function DemoRequestSection({ preselectedPlan = "" }) {
                       }`}
                     />
                     {errors.contact_name && (
-                      <p className="text-xs text-terracotta" role="alert">
+                      <p className="text-xs text-terracotta-ink" role="alert">
                         {errors.contact_name}
                       </p>
                     )}
@@ -324,7 +324,7 @@ export default function DemoRequestSection({ preselectedPlan = "" }) {
 
                 {submitError && (
                   <div
-                    className="p-3 bg-terracotta-soft border border-terracotta/25 rounded-md text-xs text-terracotta flex items-center gap-2"
+                    className="p-3 bg-terracotta-soft border border-terracotta/25 rounded-md text-xs text-terracotta-ink flex items-center gap-2"
                     role="alert"
                   >
                     <AlertCircle className="w-4 h-4 shrink-0" />

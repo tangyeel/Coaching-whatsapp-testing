@@ -46,7 +46,7 @@ export default function TermsOfServicePage() {
             {/* Document Header */}
             <header className="border-b border-rule-strong pb-8 mb-8">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-well border border-rule text-ink-muted text-xs font-mono font-medium mb-3">
-                <FileText className="w-3.5 h-3.5 text-stamp" />
+                <FileText className="w-3.5 h-3.5 text-stamp-ink" />
                 <span>Legal Agreement</span>
               </div>
               <h1 className="font-serif text-3xl sm:text-4xl font-medium tracking-tight text-ink mb-3">
@@ -70,7 +70,7 @@ export default function TermsOfServicePage() {
                   <li key={sec.id}>
                     <a
                       href={`#${sec.id}`}
-                      className="text-ink hover:text-stamp underline-offset-4 hover:underline transition-colors inline-block py-1"
+                      className="text-ink hover:text-stamp-ink underline-offset-4 hover:underline transition-colors inline-block py-1"
                     >
                       {sec.title}
                     </a>
@@ -90,7 +90,7 @@ export default function TermsOfServicePage() {
                 </h2>
                 <p className="text-ink-muted">
                   By accessing, registering an institute, logging into the administrative portal, or dispatching communications through our APIs, you acknowledge that you have read, understood, and agreed to be legally bound by these Terms of Service and our{" "}
-                  <Link href="/privacy" className="text-stamp underline underline-offset-4">
+                  <Link href="/privacy" className="text-stamp-ink underline underline-offset-4">
                     Privacy Policy
                   </Link>
                   . If you do not agree, you must discontinue use immediately.

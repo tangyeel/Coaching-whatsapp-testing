@@ -1,4 +1,10 @@
 /** @type {import('tailwindcss').Config} */
+
+// Every colour is a CSS channel variable defined in app/globals.css, so the
+// light and dark themes are a swap of numbers rather than a second class set.
+// The <alpha-value> placeholder keeps utilities like bg-stamp/10 working.
+const token = (name) => `rgb(var(--c-${name}) / <alpha-value>)`;
+
 module.exports = {
   content: [
     "./pages/**/*.{js,ts,jsx,tsx,mdx}",
@@ -13,36 +19,41 @@ module.exports = {
         mono: ["var(--font-mono)", "ui-monospace", "SFMono-Regular", "monospace"],
       },
       colors: {
-        paper: "#F1F3FB",
-        sheet: "#FFFFFF",
-        well: "#E6E9F6",
+        paper: token("paper"),
+        sheet: token("sheet"),
+        well: token("well"),
         ink: {
-          DEFAULT: "#0D1224",
-          muted: "#4B5369",
-          subtle: "#5C6478",
+          DEFAULT: token("ink"),
+          muted: token("ink-muted"),
+          subtle: token("ink-subtle"),
         },
         rule: {
-          DEFAULT: "#E2E5F1",
-          strong: "#CCD2E4",
+          DEFAULT: token("rule"),
+          strong: token("rule-strong"),
         },
         stamp: {
-          DEFAULT: "#4F46E5",
-          hover: "#4338CA",
-          soft: "#EDEEFF",
-          deep: "#16173F",
-          deeper: "#0B0C26",
+          DEFAULT: token("stamp"),
+          // -ink is the readable accent on a themed background
+          ink: token("stamp-ink"),
+          hover: token("stamp-hover"),
+          soft: token("stamp-soft"),
+          deep: token("stamp-deep"),
+          deeper: token("stamp-deeper"),
         },
         iris: {
-          DEFAULT: "#7C3AED",
-          soft: "#F4EBFF",
+          DEFAULT: token("iris"),
+          ink: token("iris-ink"),
+          soft: token("iris-soft"),
         },
         ochre: {
-          DEFAULT: "#B45309",
-          soft: "#FEF5E7",
+          DEFAULT: token("ochre"),
+          ink: token("ochre-ink"),
+          soft: token("ochre-soft"),
         },
         terracotta: {
-          DEFAULT: "#E11D48",
-          soft: "#FFE7ED",
+          DEFAULT: token("terracotta"),
+          ink: token("terracotta-ink"),
+          soft: token("terracotta-soft"),
         },
       },
       boxShadow: {

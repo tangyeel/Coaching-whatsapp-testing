@@ -141,7 +141,7 @@ export default function InvoiceReceiptModal({
               </div>
               <div className="mt-1">
                 {isReceipt ? (
-                  <span className="inline-flex items-center gap-1 text-stamp bg-stamp-soft px-2 py-0.5 rounded-md text-[11px] font-semibold">
+                  <span className="inline-flex items-center gap-1 text-stamp-ink bg-stamp-soft px-2 py-0.5 rounded-md text-[11px] font-semibold">
                     <CheckCircle2 className="w-3 h-3" />
                     <span>Paid via {String(data.payment_mode || "Cash").toUpperCase()}</span>
                   </span>
@@ -149,8 +149,8 @@ export default function InvoiceReceiptModal({
                   <span
                     className={`inline-block px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase ${
                       invoice.status === "paid"
-                        ? "bg-stamp-soft text-stamp"
-                        : "bg-ochre-soft text-ochre"
+                        ? "bg-stamp-soft text-stamp-ink"
+                        : "bg-ochre-soft text-ochre-ink"
                     }`}
                   >
                     {invoice.status}

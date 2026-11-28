@@ -112,7 +112,7 @@ export default function OnboardingChecklist({
           <div>
             <h3 className="text-sm font-semibold text-ink flex items-center gap-2">
               <span>Institute Setup Complete</span>
-              <span className="px-2 py-0.5 rounded-md text-[11px] bg-sheet text-stamp font-mono font-semibold border border-stamp/20 tnum">
+              <span className="px-2 py-0.5 rounded-md text-[11px] bg-sheet text-stamp-ink font-mono font-semibold border border-stamp/20 tnum">
                 5 / 5
               </span>
             </h3>
@@ -123,7 +123,7 @@ export default function OnboardingChecklist({
         </div>
         <button
           onClick={handleDismiss}
-          className="text-xs font-medium text-ink hover:text-stamp px-3 min-h-[44px] sm:min-h-[38px] rounded-md bg-sheet border border-rule"
+          className="text-xs font-medium text-ink hover:text-stamp-ink px-3 min-h-[44px] sm:min-h-[38px] rounded-md bg-sheet border border-rule"
         >
           Dismiss
         </button>
@@ -139,7 +139,7 @@ export default function OnboardingChecklist({
             <h3 className="font-serif text-lg font-medium text-ink">
               Institute Setup Checklist
             </h3>
-            <span className="text-xs font-mono text-stamp bg-stamp-soft border border-stamp/20 px-2 py-0.5 rounded-md tnum">
+            <span className="text-xs font-mono text-stamp-ink bg-stamp-soft border border-stamp/20 px-2 py-0.5 rounded-md tnum">
               {completedCount} of {steps.length} done
             </span>
           </div>
@@ -180,7 +180,7 @@ export default function OnboardingChecklist({
             >
               <div className="flex items-start gap-2.5">
                 {step.isDone ? (
-                  <CheckCircle2 className="w-4 h-4 text-stamp shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-4 h-4 text-stamp-ink shrink-0 mt-0.5" />
                 ) : (
                   <Circle className="w-4 h-4 text-rule-strong shrink-0 mt-0.5" />
                 )}
@@ -213,7 +213,7 @@ export default function OnboardingChecklist({
                 {!step.isDone && onNavigate && (
                   <button
                     onClick={() => onNavigate(step.tab)}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-stamp hover:text-stamp-hover"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-stamp-ink hover:text-stamp-hover"
                   >
                     <span>Open</span>
                     <ArrowRight className="w-3 h-3" />

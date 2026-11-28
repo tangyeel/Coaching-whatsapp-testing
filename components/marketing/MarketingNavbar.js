@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { ArrowRight, Menu, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import ThemeToggle from "@/components/ui/ThemeToggle";
 
 export default function MarketingNavbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -69,6 +70,7 @@ export default function MarketingNavbar() {
           </nav>
 
           <div className="hidden md:flex items-center gap-3">
+            <ThemeToggle className="rounded-md" />
             {sessionUser ? (
               <Link
                 href="/dashboard"
@@ -96,7 +98,8 @@ export default function MarketingNavbar() {
             )}
           </div>
 
-          <div className="flex md:hidden">
+          <div className="flex md:hidden items-center gap-2">
+            <ThemeToggle className="rounded-md" />
             <button
               ref={toggleBtnRef}
               id="mobile-menu-toggle"

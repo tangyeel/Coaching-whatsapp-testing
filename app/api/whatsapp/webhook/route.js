@@ -1,9 +1,26 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseIntent, buildInboundReply } from "@/lib/replyHandler";
-import crypto from "crypto";
+import { safeCompare, verifyWebhookSignature } from "@/lib/whatsappSignature.mjs";
 
 export const dynamic = "force-dynamic";
+
+// Meta retries a delivery it thinks failed. Re-answering the same message id
+// would send the parent the same reply twice, so recently seen ids are held
+// briefly. Per-instance, which is enough because a retry lands on one instance.
+const seenMessageIds = new Map();
+const SEEN_TTL_MS = 10 * 60 * 1000;
+
+function rememberMessage(id) {
+  if (!id) return false;
+  const now = Date.now();
+  for (const [key, at] of seenMessageIds) {
+    if (now - at > SEEN_TTL_MS) seenMessageIds.delete(key);
+  }
+  if (seenMessageIds.has(id)) return true;
+  seenMessageIds.set(id, now);
+  return false;
+}
 
 /**
  * Verification handshake for Meta Cloud API webhook subscription.
@@ -14,9 +31,15 @@ export async function GET(request) {
   const token = searchParams.get("hub.verify_token");
   const challenge = searchParams.get("hub.challenge");
 
-  const expectedToken = process.env.WHATSAPP_VERIFY_TOKEN || "school_portal_verify_token";
+  // Fail closed: a hard-coded fallback token would let anyone subscribe to a
+  // deployment that forgot the variable, so a missing token is a server error.
+  const expectedToken = process.env.WHATSAPP_VERIFY_TOKEN;
+  if (!expectedToken) {
+    console.error("[Meta Webhook] WHATSAPP_VERIFY_TOKEN is not set; refusing the handshake.");
+    return new Response("Webhook verification is not configured", { status: 500 });
+  }
 
-  if (mode === "subscribe" && token === expectedToken) {
+  if (mode === "subscribe" && safeCompare(token || "", expectedToken)) {
     console.log("[Meta Webhook] Successfully verified webhook subscription.");
     return new Response(challenge, { status: 200 });
   }
@@ -32,16 +55,17 @@ export async function POST(request) {
     const rawBody = await request.text();
     const appSecret = process.env.META_APP_SECRET;
 
-    // Optional cryptographic signature check if META_APP_SECRET is configured
     if (appSecret) {
+      // With a secret configured, an unsigned POST is treated as forged. The
+      // previous version only checked the signature when the header was
+      // present, which let anyone post events by simply omitting it.
       const signature = request.headers.get("x-hub-signature-256");
-      if (signature) {
-        const expected = "sha256=" + crypto.createHmac("sha256", appSecret).update(rawBody).digest("hex");
-        if (signature !== expected) {
-          console.warn("[Meta Webhook] Signature verification failed.");
-          return new Response("Invalid signature", { status: 403 });
-        }
+      if (!verifyWebhookSignature(appSecret, rawBody, signature)) {
+        console.warn("[Meta Webhook] Signature verification failed.");
+        return new Response("Invalid signature", { status: 403 });
       }
+    } else {
+      console.warn("[Meta Webhook] META_APP_SECRET is not set; accepting unsigned events.");
     }
 
     const body = JSON.parse(rawBody || "{}");
@@ -64,6 +88,7 @@ export async function POST(request) {
 
           for (const msg of messages) {
             if (msg.type !== "text") continue; // Process text commands
+            if (rememberMessage(msg.id)) continue; // Meta retry, already answered
 
             const senderPhone = msg.from;
             const textContent = msg.text?.body?.trim() || "";

@@ -86,7 +86,7 @@ export default function ResetPasswordPage() {
         <div className="panel-strong p-6 sm:p-8 ">
           {success ? (
             <div className="space-y-4 fade-in py-2">
-              <div className="w-11 h-11 bg-stamp-soft text-stamp rounded-md flex items-center justify-center border border-stamp/20">
+              <div className="w-11 h-11 bg-stamp-soft text-stamp-ink rounded-md flex items-center justify-center border border-stamp/20">
                 <CheckCircle2 className="w-6 h-6" />
               </div>
               <div className="space-y-1">
@@ -172,7 +172,7 @@ export default function ResetPasswordPage() {
                 <span
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-mono border ${
                     hasMinChars
-                      ? "bg-stamp-soft text-stamp border-stamp/25"
+                      ? "bg-stamp-soft text-stamp-ink border-stamp/25"
                       : "bg-well text-ink-muted border-rule"
                   }`}
                 >
@@ -182,7 +182,7 @@ export default function ResetPasswordPage() {
                 <span
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-mono border ${
                     passwordsMatch
-                      ? "bg-stamp-soft text-stamp border-stamp/25"
+                      ? "bg-stamp-soft text-stamp-ink border-stamp/25"
                       : "bg-well text-ink-muted border-rule"
                   }`}
                 >
@@ -193,7 +193,7 @@ export default function ResetPasswordPage() {
 
               {error && (
                 <div
-                  className="flex items-start gap-2 p-3 text-xs text-terracotta bg-terracotta-soft border border-terracotta/25 rounded-md"
+                  className="flex items-start gap-2 p-3 text-xs text-terracotta-ink bg-terracotta-soft border border-terracotta/25 rounded-md"
                   role="alert"
                 >
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />

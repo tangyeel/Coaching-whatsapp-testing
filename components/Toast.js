@@ -45,9 +45,9 @@ export function ToastContainer() {
         const Icon =
           t.type === "success" ? CheckCircle2 : t.type === "error" ? AlertCircle : Info;
         const accents = {
-          success: "border-l-[3px] border-l-stamp text-stamp",
-          error: "border-l-[3px] border-l-terracotta text-terracotta",
-          info: "border-l-[3px] border-l-ochre text-ochre",
+          success: "border-l-[3px] border-l-stamp text-stamp-ink",
+          error: "border-l-[3px] border-l-terracotta text-terracotta-ink",
+          info: "border-l-[3px] border-l-ochre text-ochre-ink",
         };
         return (
           <div

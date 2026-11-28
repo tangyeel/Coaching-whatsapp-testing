@@ -83,7 +83,7 @@ export default function LoginPage() {
   return (
     <AuthShell backHref="/" backLabel="Back to CoachingPulse">
       <div className="mb-7">
-        <span className="auth-eyebrow block font-mono text-stamp">Staff &amp; faculty access</span>
+        <span className="auth-eyebrow block font-mono text-stamp-ink">Staff &amp; faculty access</span>
         <h1 className="mt-2 font-serif text-[30px] font-medium leading-[1.15] tracking-[-0.02em] text-ink sm:text-[34px]">
           Sign in to your workspace
         </h1>
@@ -129,7 +129,7 @@ export default function LoginPage() {
               />
             </div>
             {fieldErrors.email && (
-              <p id="login-email-error" className="text-xs font-medium text-terracotta" role="alert">
+              <p id="login-email-error" className="text-xs font-medium text-terracotta-ink" role="alert">
                 {fieldErrors.email}
               </p>
             )}
@@ -143,7 +143,7 @@ export default function LoginPage() {
               </label>
               <Link
                 href="/forgot-password"
-                className="text-xs font-medium text-stamp underline-offset-4 hover:text-stamp-hover hover:underline"
+                className="text-xs font-medium text-stamp-ink underline-offset-4 hover:text-stamp-hover hover:underline"
               >
                 Forgot password?
               </Link>
@@ -193,7 +193,7 @@ export default function LoginPage() {
             {fieldErrors.password && (
               <p
                 id="login-password-error"
-                className="text-xs font-medium text-terracotta"
+                className="text-xs font-medium text-terracotta-ink"
                 role="alert"
               >
                 {fieldErrors.password}
@@ -203,7 +203,7 @@ export default function LoginPage() {
 
           {error && (
             <div
-              className="flex items-start gap-2 rounded-lg border border-terracotta/25 bg-terracotta-soft p-3 text-xs leading-relaxed text-terracotta"
+              className="flex items-start gap-2 rounded-lg border border-terracotta/25 bg-terracotta-soft p-3 text-xs leading-relaxed text-terracotta-ink"
               role="alert"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -231,7 +231,7 @@ export default function LoginPage() {
         New coaching centre?{" "}
         <Link
           href="/signup"
-          className="font-semibold text-stamp underline underline-offset-4 hover:text-stamp-hover"
+          className="font-semibold text-stamp-ink underline underline-offset-4 hover:text-stamp-hover"
         >
           Start your 14-day trial
         </Link>

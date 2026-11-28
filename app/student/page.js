@@ -16,20 +16,21 @@ import {
 } from "lucide-react";
 import { formatCurrency, formatDate, getContrastInk } from "@/lib/utils";
 import InvoiceReceiptModal from "@/components/InvoiceReceiptModal";
+import ThemeToggle from "@/components/ui/ThemeToggle";
 
 function getAttendanceBadge(status) {
   const normalized = String(status || "").toLowerCase();
   if (normalized === "present") {
     return {
       label: "Present",
-      pill: "bg-stamp-soft text-stamp border-stamp/25",
+      pill: "bg-stamp-soft text-stamp-ink border-stamp/25",
       leftBorder: "border-l-stamp",
     };
   }
   if (normalized === "late") {
     return {
       label: "Late",
-      pill: "bg-ochre-soft text-ochre border-ochre/25",
+      pill: "bg-ochre-soft text-ochre-ink border-ochre/25",
       leftBorder: "border-l-ochre",
     };
   }
@@ -42,7 +43,7 @@ function getAttendanceBadge(status) {
   }
   return {
     label: normalized ? normalized.charAt(0).toUpperCase() + normalized.slice(1) : "Absent",
-    pill: "bg-terracotta-soft text-terracotta border-terracotta/25",
+    pill: "bg-terracotta-soft text-terracotta-ink border-terracotta/25",
     leftBorder: "border-l-terracotta",
   };
 }
@@ -52,20 +53,20 @@ function getInvoiceBadge(status) {
   if (normalized === "paid") {
     return {
       label: "Paid",
-      pill: "bg-stamp-soft text-stamp border-stamp/25",
+      pill: "bg-stamp-soft text-stamp-ink border-stamp/25",
       leftBorder: "border-l-stamp",
     };
   }
   if (normalized === "overdue") {
     return {
       label: "Overdue",
-      pill: "bg-terracotta-soft text-terracotta border-terracotta/25",
+      pill: "bg-terracotta-soft text-terracotta-ink border-terracotta/25",
       leftBorder: "border-l-terracotta",
     };
   }
   return {
     label: normalized === "partial" ? "Partial" : "Due",
-    pill: "bg-ochre-soft text-ochre border-ochre/25",
+    pill: "bg-ochre-soft text-ochre-ink border-ochre/25",
     leftBorder: "border-l-ochre",
   };
 }
@@ -153,7 +154,7 @@ export default function StudentPortalPage() {
     return (
       <div className="min-h-screen bg-paper paper-grain text-ink flex flex-col items-center justify-center p-4 text-center">
         <div className="max-w-md w-full panel p-8 space-y-4 ">
-          <div className="w-12 h-12 rounded-md bg-terracotta-soft text-terracotta border border-terracotta/20 flex items-center justify-center mx-auto">
+          <div className="w-12 h-12 rounded-md bg-terracotta-soft text-terracotta-ink border border-terracotta/20 flex items-center justify-center mx-auto">
             <AlertCircle className="w-6 h-6" />
           </div>
           <h1 className="font-serif text-2xl font-medium text-ink">Student Record Not Found</h1>
@@ -280,19 +281,26 @@ export default function StudentPortalPage() {
               </div>
             </div>
 
-            <button
-              onClick={handleSignOut}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-[44px] min-w-[44px] rounded-md border border-rule bg-paper hover:bg-well text-ink text-xs font-semibold shrink-0"
-            >
-              <LogOut className="w-3.5 h-3.5 text-ink-muted" />
-              <span className="hidden sm:inline">Sign Out</span>
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <ThemeToggle />
+              <button
+                onClick={handleSignOut}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-[44px] min-w-[44px] rounded-md border border-rule bg-paper hover:bg-well text-ink text-xs font-semibold shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5 text-ink-muted" />
+                <span className="hidden sm:inline">Sign Out</span>
+              </button>
+            </div>
           </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 flex-1 print-wrapper">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 flex-1 print-wrapper"
+      >
         {/* 4-Tab Navigation Strip */}
         <nav
           aria-label="Student correspondence sections"
@@ -331,7 +339,7 @@ export default function StudentPortalPage() {
                 </span>
                 <div
                   className={`text-2xl sm:text-3xl font-bold tnum mt-1.5 ${
-                    attendance.percentage >= 80 ? "text-stamp" : "text-ochre"
+                    attendance.percentage >= 80 ? "text-stamp-ink" : "text-ochre-ink"
                   }`}
                 >
                   {attendance.percentage}%
@@ -347,7 +355,7 @@ export default function StudentPortalPage() {
                 </span>
                 <div
                   className={`text-2xl sm:text-3xl font-bold tnum mt-1.5 ${
-                    totalDuePaise === 0 ? "text-ink" : "text-terracotta"
+                    totalDuePaise === 0 ? "text-ink" : "text-terracotta-ink"
                   }`}
                 >
                   {formatCurrency(totalDuePaise)}
@@ -396,7 +404,7 @@ export default function StudentPortalPage() {
                   <button
                     type="button"
                     onClick={() => setActiveTab("attendance")}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-stamp hover:underline min-h-[44px] px-2"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-stamp-ink hover:underline min-h-[44px] px-2"
                   >
                     <span>Full Log</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -453,7 +461,7 @@ export default function StudentPortalPage() {
                   <button
                     type="button"
                     onClick={() => setActiveTab("report-card")}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-stamp hover:underline min-h-[44px] px-2"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-stamp-ink hover:underline min-h-[44px] px-2"
                   >
                     <span>Report Card</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -500,7 +508,7 @@ export default function StudentPortalPage() {
                       </div>
                       <div className="text-right shrink-0">
                         {assessments[0].is_absent ? (
-                          <span className="px-2 py-0.5 rounded-md bg-terracotta-soft text-terracotta text-[11px] font-semibold">
+                          <span className="px-2 py-0.5 rounded-md bg-terracotta-soft text-terracotta-ink text-[11px] font-semibold">
                             Absent
                           </span>
                         ) : (
@@ -509,7 +517,7 @@ export default function StudentPortalPage() {
                               {assessments[0].marks_obtained || 0} /{" "}
                               {assessments[0].assessment?.max_marks || 100}
                             </div>
-                            <div className="text-[11px] font-semibold text-stamp tnum">
+                            <div className="text-[11px] font-semibold text-stamp-ink tnum">
                               {Math.round(
                                 ((assessments[0].marks_obtained || 0) /
                                   (assessments[0].assessment?.max_marks || 100)) *
@@ -545,7 +553,7 @@ export default function StudentPortalPage() {
                   {attendance.percentage}% overall)
                 </p>
               </div>
-              <span className="inline-flex items-center self-start sm:self-auto px-3 py-1 rounded border border-stamp/25 bg-stamp-soft text-stamp text-xs font-semibold tnum">
+              <span className="inline-flex items-center self-start sm:self-auto px-3 py-1 rounded border border-stamp/25 bg-stamp-soft text-stamp-ink text-xs font-semibold tnum">
                 {attendance.percentage}% Present
               </span>
             </div>
@@ -750,7 +758,7 @@ export default function StudentPortalPage() {
                       {attendance.present} present of {attendance.total} logged sessions
                     </span>
                   </div>
-                  <div className="text-3xl font-bold text-stamp tnum">
+                  <div className="text-3xl font-bold text-stamp-ink tnum">
                     {attendance.percentage}%
                   </div>
                 </div>
@@ -824,7 +832,7 @@ export default function StudentPortalPage() {
                               </td>
                               <td className="py-2.5 px-3 text-right">
                                 {res.is_absent ? (
-                                  <span className="px-2 py-0.5 rounded-md bg-terracotta-soft text-terracotta text-[11px] font-semibold">
+                                  <span className="px-2 py-0.5 rounded-md bg-terracotta-soft text-terracotta-ink text-[11px] font-semibold">
                                     Absent
                                   </span>
                                 ) : (
@@ -869,7 +877,7 @@ export default function StudentPortalPage() {
                               </div>
                               <div className="text-right shrink-0">
                                 {res.is_absent ? (
-                                  <span className="px-2 py-0.5 rounded-md bg-terracotta-soft text-terracotta text-xs font-semibold">
+                                  <span className="px-2 py-0.5 rounded-md bg-terracotta-soft text-terracotta-ink text-xs font-semibold">
                                     Absent
                                   </span>
                                 ) : (
@@ -877,7 +885,7 @@ export default function StudentPortalPage() {
                                     <div className="font-mono font-bold text-sm text-ink tnum">
                                       {obtained} / {max}
                                     </div>
-                                    <div className="text-xs font-semibold text-stamp tnum">
+                                    <div className="text-xs font-semibold text-stamp-ink tnum">
                                       {pct}%
                                     </div>
                                   </>
@@ -940,12 +948,12 @@ export default function StudentPortalPage() {
                   </p>
                 </div>
                 {totalDuePaise === 0 ? (
-                  <span className="inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1 rounded bg-stamp-soft border border-stamp/25 text-stamp text-xs font-semibold">
+                  <span className="inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1 rounded bg-stamp-soft border border-stamp/25 text-stamp-ink text-xs font-semibold">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Account Settled</span>
                   </span>
                 ) : (
-                  <span className="inline-flex items-center self-start sm:self-auto px-3 py-1 rounded bg-ochre-soft border border-ochre/25 text-ochre text-xs font-semibold tnum">
+                  <span className="inline-flex items-center self-start sm:self-auto px-3 py-1 rounded bg-ochre-soft border border-ochre/25 text-ochre-ink text-xs font-semibold tnum">
                     {unpaidCount} Pending {unpaidCount === 1 ? "Installment" : "Installments"}
                   </span>
                 )}
@@ -956,7 +964,7 @@ export default function StudentPortalPage() {
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
                     Amount Paid
                   </span>
-                  <div className="text-2xl sm:text-3xl font-bold text-stamp tnum mt-1">
+                  <div className="text-2xl sm:text-3xl font-bold text-stamp-ink tnum mt-1">
                     {formatCurrency(totalPaidPaise)}
                   </div>
                   <span className="text-xs text-ink-muted block mt-1">
@@ -974,7 +982,7 @@ export default function StudentPortalPage() {
                   </span>
                   <div
                     className={`text-2xl sm:text-3xl font-bold tnum mt-1 ${
-                      totalDuePaise > 0 ? "text-terracotta" : "text-ink"
+                      totalDuePaise > 0 ? "text-terracotta-ink" : "text-ink"
                     }`}
                   >
                     {formatCurrency(totalDuePaise)}
@@ -1118,7 +1126,7 @@ export default function StudentPortalPage() {
                               <span className="text-ink-muted block">Balance Due</span>
                               <span
                                 className={`font-bold text-sm tnum ${
-                                  balance > 0 ? "text-terracotta" : "text-stamp"
+                                  balance > 0 ? "text-terracotta-ink" : "text-stamp-ink"
                                 }`}
                               >
                                 {formatCurrency(balance)}

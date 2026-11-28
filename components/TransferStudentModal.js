@@ -74,7 +74,7 @@ export default function TransferStudentModal({
       <div className="panel-strong w-full max-w-md overflow-hidden shadow-sheet-lg">
         <div className="flex items-center justify-between px-5 py-4 border-b border-rule bg-paper">
           <div className="flex items-center gap-2 text-ink">
-            <ArrowRightLeft className="w-4 h-4 text-ochre" />
+            <ArrowRightLeft className="w-4 h-4 text-ochre-ink" />
             <h3 className="font-semibold text-sm">Transfer Student Batch</h3>
           </div>
           <button
@@ -88,7 +88,7 @@ export default function TransferStudentModal({
 
         <form onSubmit={handleTransfer} className="p-5 sm:p-6 space-y-4">
           <div className="p-3 bg-ochre-soft border border-ochre/20 rounded-md flex items-start gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-ochre shrink-0 mt-0.5" />
+            <AlertTriangle className="w-4 h-4 text-ochre-ink shrink-0 mt-0.5" />
             <p className="text-xs text-ink leading-relaxed">
               Batch transfers are logged in the institute audit trail. Historical marks and attendance records remain intact.
             </p>
@@ -149,7 +149,7 @@ export default function TransferStudentModal({
           </label>
 
           {error && (
-            <p className="text-xs text-terracotta bg-terracotta-soft border border-terracotta/20 p-2.5 rounded-md">
+            <p className="text-xs text-terracotta-ink bg-terracotta-soft border border-terracotta/20 p-2.5 rounded-md">
               {error}
             </p>
           )}

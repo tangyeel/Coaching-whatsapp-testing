@@ -126,7 +126,7 @@ export default function TemplateEditorModal({ isOpen, onClose }) {
       <div className="panel-strong w-full max-w-4xl overflow-hidden shadow-sheet-lg max-h-[90vh] flex flex-col">
         <div className="flex items-center justify-between px-5 py-4 border-b border-rule bg-paper shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-md bg-stamp-soft text-stamp flex items-center justify-center border border-stamp/20">
+            <div className="w-9 h-9 rounded-md bg-stamp-soft text-stamp-ink flex items-center justify-center border border-stamp/20">
               <MessageSquare className="w-4 h-4" />
             </div>
             <div>
@@ -174,7 +174,7 @@ export default function TemplateEditorModal({ isOpen, onClose }) {
                         className={`text-[11px] px-1.5 py-0.5 rounded-md font-mono uppercase ${
                           selectedKey === t.key
                             ? "bg-white/20 text-white"
-                            : "bg-stamp-soft text-stamp"
+                            : "bg-stamp-soft text-stamp-ink"
                         }`}
                       >
                         Custom
@@ -193,7 +193,7 @@ export default function TemplateEditorModal({ isOpen, onClose }) {
                       <h4 className="text-sm font-semibold text-ink">{currentTemplate.label}</h4>
                       <p className="text-[11px] text-ink-muted">
                         Key:{" "}
-                        <span className="font-mono text-stamp">{currentTemplate.key}</span>
+                        <span className="font-mono text-stamp-ink">{currentTemplate.key}</span>
                       </p>
                     </div>
 
@@ -219,7 +219,7 @@ export default function TemplateEditorModal({ isOpen, onClose }) {
                           onClick={() => insertVariable(v)}
                           className="px-2.5 min-h-[32px] rounded bg-paper hover:bg-well text-ink text-xs font-mono border border-rule flex items-center gap-1"
                         >
-                          <Tag className="w-3 h-3 text-stamp" />
+                          <Tag className="w-3 h-3 text-stamp-ink" />
                           <span>{`{{${v}}}`}</span>
                         </button>
                       ))}
@@ -239,7 +239,7 @@ export default function TemplateEditorModal({ isOpen, onClose }) {
                   </div>
 
                   <div className="p-4 bg-paper border border-rule rounded-md space-y-1.5">
-                    <div className="text-[11px] font-mono uppercase tracking-wider text-stamp font-semibold">
+                    <div className="text-[11px] font-mono uppercase tracking-wider text-stamp-ink font-semibold">
                       Sample Simulation Preview
                     </div>
                     <div className="bg-sheet border border-rule border-l-[3px] border-l-stamp rounded p-3 text-xs text-ink leading-relaxed">

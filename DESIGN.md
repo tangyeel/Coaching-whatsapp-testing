@@ -3,7 +3,7 @@
 Built from the shipped tokens and components in `E:\Whatsapp_Production\school-portal`.
 
 ## 1. Visual World & Palette (`tailwind.config.js`, `app/globals.css`)
-- **Canvas (`--paper`):** `#F6F7FC` — Cool gallery ground across marketing, auth, teacher, student, dashboard, and admin shells.
+- **Canvas (`--paper`):** `#F1F3FB` — Cool gallery ground across marketing, auth, teacher, student, dashboard, and admin shells.
 - **Elevated Sheet (`--sheet`):** `#FFFFFF` — Cards, interactive tables, forms, modals, and A4 printable sheets.
 - **Recessed Well (`--well`):** `#ECEEF8` — Table headers, code/currency input prefixes (`+91`), summary slips, and secondary badges.
 - **Ink Scale:**
@@ -16,6 +16,9 @@ Built from the shipped tokens and components in `E:\Whatsapp_Production\school-p
   - `--iris`: `#7C3AED` violet & `--iris-soft`: `#F4EBFF` (Gradient accents, secondary highlights)
   - `--ochre`: `#B45309` & `--ochre-soft`: `#FEF5E7` (Pending dues, Late, Holiday flags)
   - `--terracotta`: `#E11D48` & `--terracotta-soft`: `#FFE7ED` (Absent, Overdue, Destructive actions)
+- **Theme Mechanism:** Every colour is a space-separated RGB channel (`--c-paper: 241 243 251`) consumed by `tailwind.config.js` as `rgb(var(--c-*) / <alpha-value>)`, so opacity utilities keep working and a theme is a number swap. `app/globals.css` keeps hex aliases (`--paper: rgb(var(--c-paper))`) for hand-written rules.
+- **Dark Theme (`[data-theme="dark"]`):** `#0B0D19` canvas, `#141727` sheet, `#1C2033` well, ink `#E7EAF6` (`13:1` on sheet). Brand hues deliberately stay at their daylight values because they are solid surfaces under white labels and inside gradients; accent *text* uses the `-ink` variants (`text-stamp-ink` `#A5B4FC`, `text-ochre-ink` `#FBBF24`, `text-terracotta-ink` `#FB7185`, `text-iris-ink` `#C4B5FD`) which are lifted for AA contrast. Never write `text-stamp` for accent text: it is the surface token.
+- **Theme Switch:** `components/ui/ThemeToggle.js` flips `data-theme` + `color-scheme` + `theme-color` and persists to `localStorage["cp-theme"]`. `app/layout.js` ships a blocking inline script so a dark-mode user never sees a white flash; `suppressHydrationWarning` on `<html>` covers the pre-hydration attribute. Print always resolves to paper white through a `@media print` token reset.
 - **Two-Slot White-Label Contract (`lib/utils.js#getContrastInk`):** Institutes customize only `institute.logo_url` and `institute.banner_color`; crest text automatically switches between `#0D1224` and `#FFFFFF` using WCAG sRGB relative luminance (`L > 0.179`).
 
 ## 2. Typography (`app/layout.js`)
@@ -35,6 +38,12 @@ Built from the shipped tokens and components in `E:\Whatsapp_Production\school-p
 - **Mobile (`390px`):** Inputs use `text-base sm:text-sm min-h-[44px]` to prevent iOS Safari auto-zoom. Primary touch targets clear `>=44px` (`min-h-[56px]` on `/teacher` roll-call rows). `PhoneInputIN` (`components/ui/PhoneInputIN.js`) normalizes pasted `+91`/`0` prefixes and validates `^[6-9]\d{9}$` onBlur/onSubmit only.
 - **Desktop (`1280px` / `1440px`):** Marketing sections share `max-w-7xl` rails; `/dashboard` pairs `fullWidth` `Navbar` with an `overflow-y-auto` persistent `lg:w-60` left rail and modal-guarded `Cmd+K` / `Ctrl+K` student jump.
 - **Print (`@media print` in `app/globals.css`):** A4 portrait (`12mm` margin), unwraps `.print-wrapper` modal overlays to `position: static`, isolates `.printable-area`, and enforces `break-inside: avoid` via `.print-keep` (`InvoiceReceiptModal.js`, `ReportCardModal.js`, `/student`, `AdmitFormClient.js`).
+
+## 4a. Abuse Limits (`lib/rateLimit.mjs`)
+- **Never key a limit on the network for signed-in work.** Ten teachers share one staff-room IP; every authenticated limit is keyed on `user.id` (`messages:send` 600/hour, `messages:broadcast` 60/hour), so one teacher's roll-call never throttles another's.
+- **Anonymous forms** (`/api/admit`, `/api/demo-requests`) are the only IP-keyed paths, and their ceilings sit above a busy front desk: 12 admissions per 10 minutes per network, 3 per hour per parent number, 8 demo requests per hour.
+- Rejections return `429` with `Retry-After` and calm, actionable copy; the store is per instance, so it is a brake, not a quota. The WhatsApp monthly quota remains the hard ceiling.
+- The Meta webhook fails closed: no `WHATSAPP_VERIFY_TOKEN` means no handshake, and a configured `META_APP_SECRET` makes an unsigned POST a `403` (verified with `crypto.timingSafeEqual`).
 
 ## 5. Do and Do Not
 - **Do:** Keep visible marketing copy factual inside `lib/content.js` and `lib/plans.js`. Keep teacher views (`/teacher`) strictly isolated from financial data. Lazy-load heavy client bundles (`xlsx` dynamic import) on interaction.

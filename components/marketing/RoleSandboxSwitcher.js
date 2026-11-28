@@ -188,7 +188,7 @@ export default function RoleSandboxSwitcher() {
       <div className="bg-paper border-b border-rule px-4 sm:px-6 pt-4">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
           <div>
-            <span className="text-[11px] font-mono uppercase tracking-wider text-stamp font-semibold">
+            <span className="text-[11px] font-mono uppercase tracking-wider text-stamp-ink font-semibold">
               {ROLE_SANDBOX_DATA.instituteSub}
             </span>
             <h2 className="font-serif text-xl sm:text-2xl font-medium text-ink">
@@ -220,7 +220,7 @@ export default function RoleSandboxSwitcher() {
                 onClick={() => setActiveRole(tab.id)}
                 className={`inline-flex items-center gap-2 px-3.5 min-h-[44px] text-xs font-semibold border-b-2 whitespace-nowrap ${
                   isActive
-                    ? "border-stamp text-stamp bg-sheet rounded-t-md"
+                    ? "border-stamp text-stamp-ink bg-sheet rounded-t-md"
                     : "border-transparent text-ink-muted hover:text-ink"
                 }`}
               >
@@ -266,7 +266,7 @@ export default function RoleSandboxSwitcher() {
                       disabled={isTyping}
                       className="px-3 min-h-[44px] sm:min-h-[38px] rounded-md bg-paper hover:bg-well border border-rule text-xs font-medium text-ink flex items-center gap-1.5"
                     >
-                      <span className="font-mono font-semibold text-stamp">{chip.label}</span>
+                      <span className="font-mono font-semibold text-stamp-ink">{chip.label}</span>
                       <span className="text-ink-muted hidden sm:inline">- {chip.desc}</span>
                     </button>
                   ))}
@@ -280,7 +280,7 @@ export default function RoleSandboxSwitcher() {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-ink-muted">Parsed Keyword Intent:</span>
-                  <span className="font-mono font-semibold text-stamp uppercase">{lastIntent}</span>
+                  <span className="font-mono font-semibold text-stamp-ink uppercase">{lastIntent}</span>
                 </div>
               </div>
             </div>
@@ -329,7 +329,7 @@ export default function RoleSandboxSwitcher() {
                         </div>
                         <div className="flex items-center justify-end gap-1 text-[11px] font-mono text-ink-subtle mt-1 tnum">
                           <span>{m.time}</span>
-                          {isUser && <CheckCheck className="w-3.5 h-3.5 text-stamp" />}
+                          {isUser && <CheckCheck className="w-3.5 h-3.5 text-stamp-ink" />}
                         </div>
                       </div>
                     </div>
@@ -385,11 +385,11 @@ export default function RoleSandboxSwitcher() {
               </p>
               <div className="p-4 rounded-md bg-paper border border-rule space-y-2 text-xs text-ink-muted">
                 <div className="flex items-center gap-2 text-ink font-semibold">
-                  <Check className="w-4 h-4 text-stamp" />
+                  <Check className="w-4 h-4 text-stamp-ink" />
                   <span>Toggle Holiday mode to pause absent alerts</span>
                 </div>
                 <div className="flex items-center gap-2 text-ink font-semibold">
-                  <Check className="w-4 h-4 text-stamp" />
+                  <Check className="w-4 h-4 text-stamp-ink" />
                   <span>Upload test marks individually or via .xlsx sheet</span>
                 </div>
               </div>
@@ -413,7 +413,7 @@ export default function RoleSandboxSwitcher() {
 
               {teacherHoliday ? (
                 <div className="p-6 text-center space-y-2">
-                  <span className="inline-block px-2.5 py-1 rounded bg-ochre-soft text-ochre font-mono text-xs font-semibold">
+                  <span className="inline-block px-2.5 py-1 rounded bg-ochre-soft text-ochre-ink font-mono text-xs font-semibold">
                     Holiday Mode Active
                   </span>
                   <p className="text-xs text-ink-muted">
@@ -439,7 +439,7 @@ export default function RoleSandboxSwitcher() {
                         </div>
                         <span
                           className={`px-3 py-1 rounded text-xs font-mono font-semibold ${
-                            isAbsent ? "bg-terracotta text-white" : "bg-stamp-soft text-stamp"
+                            isAbsent ? "bg-terracotta text-white" : "bg-stamp-soft text-stamp-ink"
                           }`}
                         >
                           {isAbsent ? "Absent" : "Present"}
@@ -480,7 +480,7 @@ export default function RoleSandboxSwitcher() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-mono uppercase tracking-wider text-stamp bg-stamp-soft px-2 py-0.5 rounded-md font-semibold">
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-stamp-ink bg-stamp-soft px-2 py-0.5 rounded-md font-semibold">
                     Sample Simulation
                   </span>
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-paper border border-rule text-[11px] font-mono text-ink">
@@ -492,7 +492,7 @@ export default function RoleSandboxSwitcher() {
               <div className="grid grid-cols-2 gap-3 tnum">
                 <div className="p-3 bg-paper border border-rule border-l-[3px] border-l-stamp rounded">
                   <div className="text-[11px] font-semibold uppercase text-ink-muted">Attendance</div>
-                  <div className="text-xl font-bold text-stamp">92%</div>
+                  <div className="text-xl font-bold text-stamp-ink">92%</div>
                 </div>
                 <div className="p-3 bg-paper border border-rule rounded">
                   <div className="text-[11px] font-semibold uppercase text-ink-muted">Latest Test</div>
@@ -531,7 +531,7 @@ export default function RoleSandboxSwitcher() {
             <div className="lg:col-span-7 border border-rule-strong rounded-lg overflow-hidden bg-sheet">
               <div className="px-4 py-3 bg-paper border-b border-rule flex items-center justify-between text-xs font-semibold text-ink">
                 <span>Sample Batch Fee Register</span>
-                <span className="font-mono text-stamp tnum">Autopilot Active (7d / 2d / Due)</span>
+                <span className="font-mono text-stamp-ink tnum">Autopilot Active (7d / 2d / Due)</span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
@@ -555,7 +555,7 @@ export default function RoleSandboxSwitcher() {
                           <td className="py-2.5 px-3 text-right tnum">
                             <span
                               className={`px-2 py-0.5 rounded-md font-mono font-semibold text-[11px] ${
-                                isDue ? "bg-ochre-soft text-ochre" : "bg-stamp-soft text-stamp"
+                                isDue ? "bg-ochre-soft text-ochre-ink" : "bg-stamp-soft text-stamp-ink"
                               }`}
                             >
                               {s.feeStatus}

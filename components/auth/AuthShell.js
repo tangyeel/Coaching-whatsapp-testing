@@ -111,7 +111,7 @@ export default function AuthShell({
       </aside>
 
       {/* ---------------- Form column ---------------- */}
-      <main className="relative flex min-h-screen flex-col px-5 py-5 sm:px-8 sm:py-8 lg:min-h-0 lg:px-12 lg:py-10">
+      <main id="main-content" tabIndex={-1} className="relative flex min-h-screen flex-col px-5 py-5 sm:px-8 sm:py-8 lg:min-h-0 lg:px-12 lg:py-10">
         <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-4">
           <Link href="/" className="inline-flex items-center gap-2 lg:invisible">
             <span className="flex h-8 w-8 items-center justify-center rounded-md bg-stamp font-serif text-base font-medium text-white">

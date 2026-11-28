@@ -8,10 +8,22 @@ import {
   sleep,
 } from "@/lib/whatsapp";
 import { normalizePhone } from "@/lib/utils";
+import { checkRateLimit, tooManyRequests } from "@/lib/rateLimit.mjs";
 
 export async function POST(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
+
+  // Keyed on the signed-in user, never on the IP: a staff room shares one
+  // connection, so an IP bucket would throttle every teacher at once. 600
+  // sends an hour is far above a real roll-call burst and still stops a loop.
+  const senderLimit = checkRateLimit(`messages:send:${auth.user?.id || auth.profile?.id}`, 600, 60 * 60 * 1000);
+  if (!senderLimit.allowed) {
+    return tooManyRequests(
+      senderLimit.resetInMs,
+      "You have sent a very large number of WhatsApp messages in the last hour. Please try again later."
+    );
+  }
 
   const body = await request.json();
   const { template_key, recipients, custom_token, custom_phone_id, custom_template_name } = body;

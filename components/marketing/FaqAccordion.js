@@ -16,12 +16,12 @@ export default function FaqAccordion({ items = [] }) {
               aria-expanded={isOpen}
               aria-controls={`faq-panel-${idx}`}
               onClick={() => setOpenIdx(isOpen ? null : idx)}
-              className="w-full py-4 text-left flex items-center justify-between gap-4 text-ink font-medium text-sm sm:text-base hover:text-stamp "
+              className="w-full py-4 text-left flex items-center justify-between gap-4 text-ink font-medium text-sm sm:text-base hover:text-stamp-ink "
             >
               <span>{item.q}</span>
               <ChevronDown
                 className={`w-4 h-4 shrink-0 text-ink-muted transition-transform duration-150 ${
-                  isOpen ? "rotate-180 text-stamp" : ""
+                  isOpen ? "rotate-180 text-stamp-ink" : ""
                 }`}
               />
             </button>

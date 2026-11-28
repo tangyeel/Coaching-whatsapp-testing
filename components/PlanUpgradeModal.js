@@ -169,14 +169,14 @@ export default function PlanUpgradeModal({
                       ₹{plan.price_inr.toLocaleString("en-IN")}
                       <span className="text-xs text-ink-muted font-normal">/mo</span>
                     </div>
-                    <div className="text-xs text-stamp font-medium mt-1 tnum">
+                    <div className="text-xs text-stamp-ink font-medium mt-1 tnum">
                       {plan.quota.toLocaleString("en-IN")} WhatsApp msgs / mo
                     </div>
 
                     <ul className="mt-4 space-y-1.5 text-[11px] text-ink-muted">
                       {plan.features.slice(0, 4).map((f, i) => (
                         <li key={i} className="flex items-start gap-1.5">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-stamp shrink-0 mt-0.5" />
+                          <CheckCircle2 className="w-3.5 h-3.5 text-stamp-ink shrink-0 mt-0.5" />
                           <span>{f}</span>
                         </li>
                       ))}
@@ -202,7 +202,7 @@ export default function PlanUpgradeModal({
           </div>
 
           {errorMsg && (
-            <div className="flex items-center gap-2 p-3 bg-terracotta-soft border border-terracotta/25 rounded-md text-terracotta text-xs">
+            <div className="flex items-center gap-2 p-3 bg-terracotta-soft border border-terracotta/25 rounded-md text-terracotta-ink text-xs">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -211,7 +211,7 @@ export default function PlanUpgradeModal({
 
         <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-6 py-4 border-t border-rule bg-paper shrink-0">
           <div className="flex items-center gap-2 text-xs text-ink-muted">
-            <ShieldCheck className="w-4 h-4 text-stamp shrink-0" />
+            <ShieldCheck className="w-4 h-4 text-stamp-ink shrink-0" />
             <span>UPI, NetBanking &amp; Cards via Razorpay · Cancel anytime</span>
           </div>
 

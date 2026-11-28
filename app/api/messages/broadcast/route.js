@@ -3,6 +3,7 @@ import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { dispatchWithRetry, formatTemplateParameters } from "@/lib/whatsapp";
 import { logAudit } from "@/lib/audit";
+import { checkRateLimit, tooManyRequests } from "@/lib/rateLimit.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +16,20 @@ export async function POST(request) {
 
     if (!authContext.isInstituteAdmin && !authContext.isGlobalAdmin) {
       return NextResponse.json({ success: false, error: "Forbidden: Admin privileges required" }, { status: 403 });
+    }
+
+    // Per broadcaster, not per network: 60 announcements an hour is generous
+    // for one office and impossible for an accidental retry loop.
+    const broadcastLimit = checkRateLimit(
+      `messages:broadcast:${authContext.user?.id || authContext.profile?.id}`,
+      60,
+      60 * 60 * 1000
+    );
+    if (!broadcastLimit.allowed) {
+      return tooManyRequests(
+        broadcastLimit.resetInMs,
+        "Too many announcements in the last hour. Please wait before sending another."
+      );
     }
 
     const body = await request.json().catch(() => ({}));

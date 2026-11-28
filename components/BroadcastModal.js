@@ -95,7 +95,7 @@ export default function BroadcastModal({
       <div className="panel-strong w-full max-w-lg overflow-hidden shadow-sheet-lg">
         <div className="flex items-center justify-between px-5 py-4 border-b border-rule bg-paper">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-md bg-stamp-soft text-stamp flex items-center justify-center border border-stamp/20">
+            <div className="w-9 h-9 rounded-md bg-stamp-soft text-stamp-ink flex items-center justify-center border border-stamp/20">
               <MessageSquare className="w-4 h-4" />
             </div>
             <div>
@@ -119,7 +119,7 @@ export default function BroadcastModal({
         <div className="p-5 sm:p-6">
           {result ? (
             <div className="text-center py-6 space-y-4">
-              <div className="w-12 h-12 bg-stamp-soft text-stamp rounded-full flex items-center justify-center mx-auto border border-stamp/20">
+              <div className="w-12 h-12 bg-stamp-soft text-stamp-ink rounded-full flex items-center justify-center mx-auto border border-stamp/20">
                 <CheckCircle2 className="w-6 h-6" />
               </div>
               <h4 className="font-serif text-xl font-medium text-ink">
@@ -129,7 +129,7 @@ export default function BroadcastModal({
                 Delivered to <strong className="text-ink">{result.sentCount}</strong> parent
                 WhatsApp numbers
                 {result.failedCount > 0 && (
-                  <span className="text-ochre font-medium">
+                  <span className="text-ochre-ink font-medium">
                     {" "}
                     ({result.failedCount} failed)
                   </span>
@@ -165,7 +165,7 @@ export default function BroadcastModal({
 
               <div className="p-3 bg-paper rounded-md border border-rule flex items-center justify-between text-xs tnum">
                 <div className="flex items-center gap-2 text-ink">
-                  <Users className="w-4 h-4 text-stamp" />
+                  <Users className="w-4 h-4 text-stamp-ink" />
                   <span>
                     Recipients: <strong>{targetCount}</strong> students
                   </span>
@@ -174,7 +174,7 @@ export default function BroadcastModal({
                   Remaining Quota:{" "}
                   <span
                     className={
-                      isOverQuota ? "text-terracotta font-bold" : "text-stamp font-bold"
+                      isOverQuota ? "text-terracotta-ink font-bold" : "text-stamp-ink font-bold"
                     }
                   >
                     {quotaRemaining ?? "Unlimited"}
@@ -216,7 +216,7 @@ export default function BroadcastModal({
               </div>
 
               {errorMsg && (
-                <div className="flex items-center gap-2 p-3 bg-terracotta-soft border border-terracotta/25 rounded-md text-terracotta text-xs">
+                <div className="flex items-center gap-2 p-3 bg-terracotta-soft border border-terracotta/25 rounded-md text-terracotta-ink text-xs">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{errorMsg}</span>
                 </div>

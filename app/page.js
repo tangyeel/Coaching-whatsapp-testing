@@ -87,7 +87,7 @@ export default function HomePage() {
 
       <MarketingNavbar />
 
-      <main className="pb-16 md:pb-0">
+      <main id="main-content" tabIndex={-1} className="pb-16 md:pb-0">
         {/* 1. HERO */}
         <section
           id="hero-section"
@@ -155,7 +155,7 @@ export default function HomePage() {
                 >
                   {HERO_COPY.proofChips.map((chip) => (
                     <li key={chip} className="inline-flex items-center gap-1.5">
-                      <Check className="w-3.5 h-3.5 text-stamp" />
+                      <Check className="w-3.5 h-3.5 text-stamp-ink" />
                       {chip}
                     </li>
                   ))}
@@ -182,7 +182,7 @@ export default function HomePage() {
         <section id="how" className="py-16 sm:py-24">
           <div className="max-w-6xl mx-auto px-5 sm:px-8">
             <Reveal>
-              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-stamp">
+              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-stamp-ink">
                 How it works
               </p>
               <h2 className="mt-3 font-serif text-2xl sm:text-3xl font-medium text-ink tracking-tight max-w-xl">
@@ -196,11 +196,11 @@ export default function HomePage() {
                   <div className="card-iris group relative h-full overflow-hidden rounded-xl border border-rule bg-sheet p-6 sheet-lift hover:border-stamp/30">
                     <span
                       aria-hidden="true"
-                      className="pointer-events-none absolute -right-2 -top-5 font-serif text-[72px] font-medium leading-none text-stamp/10"
+                      className="pointer-events-none absolute -right-2 -top-5 font-serif text-[72px] font-medium leading-none text-stamp-ink/10"
                     >
                       {step.number}
                     </span>
-                    <span className="inline-flex items-center rounded-md bg-stamp-soft px-2 py-1 font-mono text-[11px] font-semibold text-stamp tnum">
+                    <span className="inline-flex items-center rounded-md bg-stamp-soft px-2 py-1 font-mono text-[11px] font-semibold text-stamp-ink tnum">
                       {step.number}
                     </span>
                     <h3 className="mt-4 font-serif text-xl font-medium text-ink">
@@ -223,7 +223,7 @@ export default function HomePage() {
         >
           <div className="max-w-6xl mx-auto px-5 sm:px-8">
             <Reveal>
-              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-stamp">
+              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-stamp-ink">
                 What you get
               </p>
               <h2 className="mt-3 font-serif text-2xl sm:text-3xl font-medium text-ink tracking-tight max-w-xl">
@@ -237,7 +237,7 @@ export default function HomePage() {
                 return (
                   <Reveal key={feature.title} delay={index * 80}>
                     <article className="group h-full bg-sheet border border-rule rounded-xl p-6 sheet-lift">
-                      <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-stamp-soft text-stamp transition-transform duration-200 ease-out group-hover:scale-110 group-hover:bg-stamp group-hover:text-white">
+                      <span className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-stamp-soft text-stamp-ink transition-transform duration-200 ease-out group-hover:scale-110 group-hover:bg-stamp group-hover:text-white">
                         <Icon className="w-5 h-5" aria-hidden="true" />
                       </span>
                       <h3 className="mt-4 font-serif text-lg font-medium text-ink">
@@ -272,7 +272,7 @@ export default function HomePage() {
                   <ul className="mt-4 space-y-3">
                     {COMPARISON.leftPoints.map((point) => (
                       <li key={point} className="flex items-start gap-2.5 text-sm text-ink-muted">
-                        <X className="w-4 h-4 text-terracotta shrink-0 mt-0.5" aria-hidden="true" />
+                        <X className="w-4 h-4 text-terracotta-ink shrink-0 mt-0.5" aria-hidden="true" />
                         <span>{point}</span>
                       </li>
                     ))}
@@ -292,7 +292,7 @@ export default function HomePage() {
                   <ul className="mt-4 space-y-3">
                     {COMPARISON.rightPoints.map((point) => (
                       <li key={point} className="flex items-start gap-2.5 text-sm text-ink">
-                        <Check className="w-4 h-4 text-stamp shrink-0 mt-0.5" aria-hidden="true" />
+                        <Check className="w-4 h-4 text-stamp-ink shrink-0 mt-0.5" aria-hidden="true" />
                         <span>{point}</span>
                       </li>
                     ))}
@@ -310,7 +310,7 @@ export default function HomePage() {
         <section id="faq" className="py-16 sm:py-24 border-t border-rule">
           <div className="max-w-3xl mx-auto px-5 sm:px-8">
             <Reveal>
-              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-stamp">
+              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-stamp-ink">
                 Questions
               </p>
               <h2 className="mt-3 font-serif text-2xl sm:text-3xl font-medium text-ink tracking-tight">
@@ -352,7 +352,7 @@ export default function HomePage() {
                 </p>
                 <Link
                   href="/signup"
-                  className="btn-folio group mt-7 inline-flex items-center justify-center gap-2 min-h-[52px] px-7 rounded-lg bg-white text-stamp font-semibold text-sm hover:bg-stamp-soft"
+                  className="btn-folio group mt-7 inline-flex items-center justify-center gap-2 min-h-[52px] px-7 rounded-lg bg-white text-stamp-ink font-semibold text-sm hover:bg-stamp-soft"
                 >
                   <span>Start free for 14 days</span>
                   <ArrowRight className="w-4 h-4 transition-transform duration-200 ease-out group-hover:translate-x-1" />

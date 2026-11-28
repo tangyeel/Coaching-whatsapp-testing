@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail } from "@/lib/email";
+import { checkRateLimit, getClientIp, tooManyRequests } from "@/lib/rateLimit.mjs";
 
 export async function POST(request) {
   try {
@@ -14,16 +15,25 @@ export async function POST(request) {
       );
     }
 
+    // Public and unauthenticated: each accepted request sends platform email.
+    const ipLimit = checkRateLimit(`demo:ip:${getClientIp(request)}`, 8, 60 * 60 * 1000);
+    if (!ipLimit.allowed) {
+      return tooManyRequests(
+        ipLimit.resetInMs,
+        "We already have your recent requests. Our team will reach out shortly, or write to us directly."
+      );
+    }
+
     const admin = createAdminClient();
     
     // Save lead to database
     const { data, error } = await admin.from("demo_requests").insert({
-      institute_name: institute_name.trim(),
-      contact_name: contact_name.trim(),
-      contact_phone: contact_phone.trim(),
-      contact_email: (contact_email || "").trim(),
+      institute_name: String(institute_name).trim().slice(0, 120),
+      contact_name: String(contact_name).trim().slice(0, 120),
+      contact_phone: String(contact_phone).trim().slice(0, 20),
+      contact_email: String(contact_email || "").trim().slice(0, 160),
       student_count_estimate: student_count_estimate || null,
-      notes: (notes || "").trim(),
+      notes: String(notes || "").trim().slice(0, 500),
       status: "new",
     }).select().single();
 

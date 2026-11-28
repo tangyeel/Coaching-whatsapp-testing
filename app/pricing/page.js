@@ -158,7 +158,7 @@ export default function PricingPage() {
 
               <h1 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-medium text-ink tracking-[-0.025em] leading-[1.1]">
                 Published INR rates with{" "}
-                <em className="italic text-stamp font-normal">no callback walls</em>
+                <em className="italic text-stamp-ink font-normal">no callback walls</em>
               </h1>
 
               <p className="text-sm sm:text-base text-ink-muted leading-relaxed max-w-2xl mx-auto">
@@ -192,7 +192,7 @@ export default function PricingPage() {
           {/* Indian INR Feature & Payment Rails Ledger */}
           <section className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-rule">
             <div className="max-w-3xl mb-10">
-              <span className="text-xs font-mono font-semibold uppercase tracking-wider text-stamp block mb-2">
+              <span className="text-xs font-mono font-semibold uppercase tracking-wider text-stamp-ink block mb-2">
                 Procurement &amp; Capabilities Ledger
               </span>
               <h2 className="font-serif text-3xl sm:text-4xl font-medium text-ink tracking-tight">
@@ -216,7 +216,7 @@ export default function PricingPage() {
                         <th
                           key={plan.tier}
                           className={`py-3.5 px-4 font-serif text-base font-medium w-[18%] ${
-                            plan.highlight ? "text-stamp bg-stamp-soft/50" : "text-ink"
+                            plan.highlight ? "text-stamp-ink bg-stamp-soft/50" : "text-ink"
                           }`}
                         >
                           <div>{plan.label}</div>
@@ -234,7 +234,7 @@ export default function PricingPage() {
                         <td className={`py-3 px-4 text-ink-muted ${row.numeric ? "font-mono tnum text-ink font-medium" : ""}`}>
                           {row.starter}
                         </td>
-                        <td className={`py-3 px-4 bg-stamp-soft/20 text-ink ${row.numeric ? "font-mono tnum font-semibold text-stamp" : ""}`}>
+                        <td className={`py-3 px-4 bg-stamp-soft/20 text-ink ${row.numeric ? "font-mono tnum font-semibold text-stamp-ink" : ""}`}>
                           {row.growth}
                         </td>
                         <td className={`py-3 px-4 text-ink-muted ${row.numeric ? "font-mono tnum text-ink font-medium" : ""}`}>
@@ -282,7 +282,7 @@ export default function PricingPage() {
             {/* Payment Rails Strip */}
             <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-5">
               <div className="panel p-5 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-stamp">
+                <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-stamp-ink">
                   <Landmark className="w-4 h-4" />
                   <span>Razorpay UPI &amp; Cards</span>
                 </div>
@@ -290,7 +290,7 @@ export default function PricingPage() {
                 <p className="text-xs text-ink-muted leading-relaxed">{PAYMENT_RAILS[0].detail}</p>
               </div>
               <div className="panel p-5 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-stamp">
+                <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-stamp-ink">
                   <ShieldCheck className="w-4 h-4" />
                   <span>30-Day Plan Billing</span>
                 </div>
@@ -298,7 +298,7 @@ export default function PricingPage() {
                 <p className="text-xs text-ink-muted leading-relaxed">{PAYMENT_RAILS[1].detail}</p>
               </div>
               <div className="panel p-5 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-stamp">
+                <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-stamp-ink">
                   <FileCheck2 className="w-4 h-4" />
                   <span>Taxes &amp; Fee Recording</span>
                 </div>

@@ -14,7 +14,7 @@ export default function PricingSection({ onSelectPlan, compact = false }) {
     >
       {!compact && (
         <div className="max-w-3xl mb-10">
-          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-stamp">
+          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-stamp-ink">
             Pricing
           </p>
           <h2 className="mt-3 font-serif text-2xl sm:text-3xl font-medium text-ink tracking-tight">
@@ -76,7 +76,7 @@ export default function PricingSection({ onSelectPlan, compact = false }) {
                     </span>
                     <span className="text-xs text-ink-muted">/ month</span>
                   </div>
-                  <div className="mt-1.5 text-xs font-mono font-semibold text-stamp tnum">
+                  <div className="mt-1.5 text-xs font-mono font-semibold text-stamp-ink tnum">
                     {plan.quota.toLocaleString("en-IN")} WhatsApp msgs / mo
                   </div>
                 </div>
@@ -84,7 +84,7 @@ export default function PricingSection({ onSelectPlan, compact = false }) {
                 <ul className="space-y-2.5 mb-6">
                   {displayFeatures.map((feat, idx) => (
                     <li key={idx} className="flex items-start gap-2 text-xs text-ink">
-                      <Check className="w-3.5 h-3.5 text-stamp shrink-0 mt-0.5" />
+                      <Check className="w-3.5 h-3.5 text-stamp-ink shrink-0 mt-0.5" />
                       <span>{feat}</span>
                     </li>
                   ))}

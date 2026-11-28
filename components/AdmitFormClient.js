@@ -183,7 +183,7 @@ export default function AdmitFormClient({ slug }) {
     return (
       <div className="min-h-screen bg-paper paper-grain text-ink flex flex-col items-center justify-center p-6 text-center">
         <div className="max-w-md w-full panel p-8 space-y-4">
-          <div className="w-12 h-12 rounded-md bg-terracotta-soft text-terracotta border border-terracotta/20 flex items-center justify-center mx-auto">
+          <div className="w-12 h-12 rounded-md bg-terracotta-soft text-terracotta-ink border border-terracotta/20 flex items-center justify-center mx-auto">
             <AlertCircle className="w-6 h-6" />
           </div>
           <h1 className="font-serif text-2xl font-medium text-ink">Admission Folio Unavailable</h1>
@@ -201,7 +201,7 @@ export default function AdmitFormClient({ slug }) {
 
   return (
     <div className="min-h-screen bg-paper paper-grain text-ink flex flex-col justify-between py-6 sm:py-10 px-4 print-wrapper">
-      <main className="max-w-3xl mx-auto w-full flex-1 print-wrapper">
+      <main id="main-content" tabIndex={-1} className="max-w-3xl mx-auto w-full flex-1 print-wrapper">
         {/* Elevated Official Correspondence Sheet */}
         <div
           className={`panel overflow-hidden ${
@@ -270,7 +270,7 @@ export default function AdmitFormClient({ slug }) {
             <div className="p-5 sm:p-9 space-y-6">
               <div className="bg-stamp-soft/70 border border-stamp/25 rounded-md p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 print-keep">
                 <div className="flex items-start gap-3">
-                  <CheckCircle2 className="w-5 h-5 text-stamp shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-5 h-5 text-stamp-ink shrink-0 mt-0.5" />
                   <div>
                     <h2 className="font-serif text-xl font-medium text-ink">
                       Admission Acknowledgement Slip
@@ -285,7 +285,7 @@ export default function AdmitFormClient({ slug }) {
                   <div className="text-[11px] font-mono uppercase tracking-wider text-ink-muted">
                     Status
                   </div>
-                  <div className="text-xs font-semibold text-stamp mt-0.5">
+                  <div className="text-xs font-semibold text-stamp-ink mt-0.5">
                     Received · Pending Review
                   </div>
                 </div>
@@ -404,7 +404,7 @@ export default function AdmitFormClient({ slug }) {
                 </h2>
                 <p className="text-xs sm:text-sm text-ink-muted mt-1 leading-relaxed">
                   Complete the particulars below for official student registration with {institute.name}.
-                  Fields marked with <span className="text-terracotta font-semibold">*</span> are required.
+                  Fields marked with <span className="text-terracotta-ink font-semibold">*</span> are required.
                 </p>
               </div>
 
@@ -420,7 +420,7 @@ export default function AdmitFormClient({ slug }) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label htmlFor="student_name" className="block text-xs font-semibold text-ink">
-                      Student Full Name <span className="text-terracotta">*</span>
+                      Student Full Name <span className="text-terracotta-ink">*</span>
                     </label>
                     <input
                       id="student_name"
@@ -481,7 +481,7 @@ export default function AdmitFormClient({ slug }) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5">
                     <label htmlFor="parent_name" className="block text-xs font-semibold text-ink">
-                      Parent / Guardian Full Name <span className="text-terracotta">*</span>
+                      Parent / Guardian Full Name <span className="text-terracotta-ink">*</span>
                     </label>
                     <input
                       id="parent_name"
@@ -515,7 +515,7 @@ export default function AdmitFormClient({ slug }) {
 
                 {/* Clear WhatsApp Opt-In Correspondence Notice */}
                 <div className="bg-paper border border-rule border-l-[3px] border-l-stamp rounded-md p-3.5 flex items-start gap-3">
-                  <MessageSquare className="w-4 h-4 text-stamp shrink-0 mt-0.5" />
+                  <MessageSquare className="w-4 h-4 text-stamp-ink shrink-0 mt-0.5" />
                   <p className="text-xs text-ink-muted leading-relaxed">
                     <strong className="text-ink">WhatsApp Correspondence Opt-In:</strong> By submitting
                     this application, you authorize {institute.name} to send admission status updates,
@@ -593,7 +593,7 @@ export default function AdmitFormClient({ slug }) {
               {errorMsg && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2.5 p-3.5 bg-terracotta-soft border border-terracotta/25 rounded-md text-terracotta text-xs font-medium"
+                  className="flex items-start gap-2.5 p-3.5 bg-terracotta-soft border border-terracotta/25 rounded-md text-terracotta-ink text-xs font-medium"
                 >
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>{errorMsg}</span>

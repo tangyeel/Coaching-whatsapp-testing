@@ -62,16 +62,32 @@ export const viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#F1F3FB",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F1F3FB" },
+    { media: "(prefers-color-scheme: dark)", color: "#0B0D19" },
+  ],
 };
+
+// Runs before first paint so a dark-mode user never sees a white flash.
+const themeInitScript = `(function(){try{var s=localStorage.getItem("cp-theme");var d=window.matchMedia("(prefers-color-scheme: dark)").matches;if(s==="dark"||(s!=="light"&&d)){document.documentElement.dataset.theme="dark";document.documentElement.style.colorScheme="dark";}}catch(e){}})();`;
 
 export default function RootLayout({ children }) {
   return (
     <html
       lang="en"
+      suppressHydrationWarning
       className={`${newsreader.variable} ${inter.variable} ${jetbrainsMono.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+      </head>
       <body className="bg-paper text-ink font-sans min-h-screen antialiased selection:bg-stamp selection:text-white">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:border focus:border-rule-strong focus:bg-sheet focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-ink focus:shadow-sheet-lg"
+        >
+          Skip to content
+        </a>
         <noscript>
           <style>{`.reveal{opacity:1 !important;transform:none !important}`}</style>
         </noscript>

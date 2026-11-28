@@ -56,7 +56,7 @@ export default function PhoneInputIN({
       {label && (
         <label htmlFor={id} className="block text-xs font-semibold text-ink">
           {label}
-          {required && <span className="text-terracotta ml-0.5">*</span>}
+          {required && <span className="text-terracotta-ink ml-0.5">*</span>}
         </label>
       )}
 
@@ -94,7 +94,7 @@ export default function PhoneInputIN({
 
         {isValid && !error && (
           <span
-            className="pr-3 text-stamp shrink-0"
+            className="pr-3 text-stamp-ink shrink-0"
             title="Valid 10-digit Indian mobile number"
             aria-label="Valid mobile number"
           >
@@ -104,7 +104,7 @@ export default function PhoneInputIN({
       </div>
 
       {error ? (
-        <p id={`${id}-error`} className="text-xs text-terracotta font-medium" role="alert">
+        <p id={`${id}-error`} className="text-xs text-terracotta-ink font-medium" role="alert">
           {error}
         </p>
       ) : (

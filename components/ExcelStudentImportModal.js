@@ -144,7 +144,7 @@ export default function ExcelStudentImportModal({
       <div className="panel-strong w-full max-w-2xl overflow-hidden shadow-sheet-lg flex flex-col max-h-[90vh]">
         <div className="flex items-center justify-between px-5 py-4 border-b border-rule bg-paper">
           <div className="flex items-center gap-2">
-            <FileSpreadsheet className="w-4 h-4 text-stamp" />
+            <FileSpreadsheet className="w-4 h-4 text-stamp-ink" />
             <h2 id="excel-import-title" className="font-semibold text-sm text-ink">
               Import Student Roster (.xlsx)
             </h2>
@@ -183,7 +183,7 @@ export default function ExcelStudentImportModal({
             onClick={() => fileInputRef.current?.click()}
             className="w-full border border-dashed border-rule-strong hover:border-stamp rounded-lg p-6 text-center cursor-pointer bg-paper hover:bg-well/60"
           >
-            <UploadCloud className="w-7 h-7 text-stamp mx-auto mb-2" />
+            <UploadCloud className="w-7 h-7 text-stamp-ink mx-auto mb-2" />
             <p className="text-xs font-semibold text-ink">
               {fileName ? fileName : "Choose an .xlsx or .xls spreadsheet"}
             </p>
@@ -202,7 +202,7 @@ export default function ExcelStudentImportModal({
           </button>
 
           {error && (
-            <div className="p-3 bg-terracotta-soft border border-terracotta/25 rounded-md text-xs text-terracotta flex items-center gap-2">
+            <div className="p-3 bg-terracotta-soft border border-terracotta/25 rounded-md text-xs text-terracotta-ink flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -215,9 +215,9 @@ export default function ExcelStudentImportModal({
                   Preview ({parsedRows.length} rows detected)
                 </span>
                 <div className="flex gap-3 text-[11px] tnum">
-                  <span className="text-stamp font-semibold">{validCount} Ready</span>
+                  <span className="text-stamp-ink font-semibold">{validCount} Ready</span>
                   {invalidCount > 0 && (
-                    <span className="text-terracotta font-semibold">{invalidCount} Incomplete</span>
+                    <span className="text-terracotta-ink font-semibold">{invalidCount} Incomplete</span>
                   )}
                 </div>
               </div>
@@ -249,11 +249,11 @@ export default function ExcelStudentImportModal({
                         <td className="py-1.5 px-3 text-ink-muted tnum">{r.roll_no || "-"}</td>
                         <td className="py-1.5 px-3 text-right">
                           {r.isValid ? (
-                            <span className="text-stamp text-[11px] font-bold uppercase">
+                            <span className="text-stamp-ink text-[11px] font-bold uppercase">
                               Ready
                             </span>
                           ) : (
-                            <span className="text-terracotta text-[11px] font-bold uppercase">
+                            <span className="text-terracotta-ink text-[11px] font-bold uppercase">
                               Incomplete
                             </span>
                           )}

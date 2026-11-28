@@ -801,7 +801,7 @@ export default function InstituteAdminDashboard() {
     usagePercentage >= 75 ? "bg-ochre" :
     "bg-stamp";
 
-  const supportEmail = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@schoolportal.com";
+  const supportEmail = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@coachingpulse.in";
 
   // Every dialog in this ledger shares one keyboard contract: Escape closes the
   // open one, Tab stays inside it, and focus returns to the trigger afterwards.
@@ -999,16 +999,16 @@ export default function InstituteAdminDashboard() {
                     }`}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
-                      <TabIcon className={`w-4 h-4 shrink-0 ${isActive ? "text-stamp" : "text-ink-subtle"}`} />
+                      <TabIcon className={`w-4 h-4 shrink-0 ${isActive ? "text-stamp-ink" : "text-ink-subtle"}`} />
                       <span className="truncate">{tab.label}</span>
                     </span>
                     {tab.count !== null && tab.count !== undefined && (
                       <span
                         className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono font-semibold tnum shrink-0 ${
                           tab.warn
-                            ? "bg-terracotta-soft text-terracotta border border-terracotta/20"
+                            ? "bg-terracotta-soft text-terracotta-ink border border-terracotta/20"
                             : isActive
-                            ? "bg-stamp-soft text-stamp"
+                            ? "bg-stamp-soft text-stamp-ink"
                             : "bg-well text-ink-muted"
                         }`}
                       >
@@ -1057,7 +1057,7 @@ export default function InstituteAdminDashboard() {
               >
                 <span className="truncate font-mono">/admit/{institute.slug}</span>
                 {copiedAdmitLink ? (
-                  <Check className="w-3.5 h-3.5 text-stamp shrink-0" />
+                  <Check className="w-3.5 h-3.5 text-stamp-ink shrink-0" />
                 ) : (
                   <Copy className="w-3.5 h-3.5 text-ink-muted shrink-0" />
                 )}
@@ -1067,7 +1067,11 @@ export default function InstituteAdminDashboard() {
         </aside>
 
         {/* Main Workspace Content */}
-        <main className="flex-1 min-w-0 max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 min-w-0 max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6"
+        >
           {/* Mobile & Tablet Horizontal Navigation Strip + Quick Search */}
           <div className="lg:hidden space-y-3 no-print">
             <div className="flex items-center gap-2">
@@ -1086,7 +1090,7 @@ export default function InstituteAdminDashboard() {
                   className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-md bg-sheet border border-rule text-xs font-medium text-ink shrink-0"
                   title="Copy Public Admission Link"
                 >
-                  {copiedAdmitLink ? <Check className="w-3.5 h-3.5 text-stamp" /> : <Copy className="w-3.5 h-3.5 text-ink-muted" />}
+                  {copiedAdmitLink ? <Check className="w-3.5 h-3.5 text-stamp-ink" /> : <Copy className="w-3.5 h-3.5 text-ink-muted" />}
                   <span>Admit Link</span>
                 </button>
               )}
@@ -1108,7 +1112,7 @@ export default function InstituteAdminDashboard() {
                         : "text-ink-muted hover:text-ink font-medium"
                     }`}
                   >
-                    <TabIcon className={`w-3.5 h-3.5 ${isActive ? "text-stamp" : "text-ink-subtle"}`} />
+                    <TabIcon className={`w-3.5 h-3.5 ${isActive ? "text-stamp-ink" : "text-ink-subtle"}`} />
                     <span>{tab.label}</span>
                   </button>
                 );
@@ -1123,7 +1127,7 @@ export default function InstituteAdminDashboard() {
             <div className="space-y-6 fade-in">
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-4 border-b border-rule">
                 <div>
-                  <span className="text-[11px] font-mono uppercase tracking-wider text-stamp font-semibold">
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-stamp-ink font-semibold">
                     Institute Command Ledger
                   </span>
                   <h1 className="font-serif text-2xl sm:text-3xl font-medium text-ink tracking-tight mt-0.5">
@@ -1149,7 +1153,7 @@ export default function InstituteAdminDashboard() {
                 <div className="p-5 bg-sheet border border-rule border-l-[3px] border-l-stamp rounded-xl">
                   <div className="flex items-center justify-between text-ink-muted mb-2">
                     <span className="text-[11px] uppercase tracking-wider font-semibold">Total Students</span>
-                    <Users className="w-4 h-4 text-stamp" />
+                    <Users className="w-4 h-4 text-stamp-ink" />
                   </div>
                   <div className="text-3xl font-semibold text-ink tnum">{totalStudents}</div>
                   <div className="text-xs text-ink-muted mt-1 tnum">Across {totalBatches} active batches</div>
@@ -1167,7 +1171,7 @@ export default function InstituteAdminDashboard() {
                 <div className="p-5 bg-sheet border border-rule border-l-[3px] border-l-stamp rounded-xl">
                   <div className="flex items-center justify-between text-ink-muted mb-2">
                     <span className="text-[11px] uppercase tracking-wider font-semibold">Fees Collected</span>
-                    <IndianRupee className="w-4 h-4 text-stamp" />
+                    <IndianRupee className="w-4 h-4 text-stamp-ink" />
                   </div>
                   <div className="text-2xl sm:text-3xl font-semibold text-ink font-mono tnum">
                     {formatCurrency(totalRevenueCollectedPaise)}
@@ -1186,13 +1190,13 @@ export default function InstituteAdminDashboard() {
                     <span className="text-[11px] uppercase tracking-wider font-semibold">Outstanding Fees</span>
                     <CreditCard
                       className={`w-4 h-4 ${
-                        totalRevenueDuePaise - totalRevenueCollectedPaise > 0 ? "text-ochre" : "text-ink-subtle"
+                        totalRevenueDuePaise - totalRevenueCollectedPaise > 0 ? "text-ochre-ink" : "text-ink-subtle"
                       }`}
                     />
                   </div>
                   <div
                     className={`text-2xl sm:text-3xl font-semibold font-mono tnum ${
-                      totalRevenueDuePaise - totalRevenueCollectedPaise > 0 ? "text-ochre" : "text-ink"
+                      totalRevenueDuePaise - totalRevenueCollectedPaise > 0 ? "text-ochre-ink" : "text-ink"
                     }`}
                   >
                     {formatCurrency(Math.max(0, totalRevenueDuePaise - totalRevenueCollectedPaise))}
@@ -1206,7 +1210,7 @@ export default function InstituteAdminDashboard() {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
                     <h2 className="font-serif text-lg font-medium text-ink flex items-center gap-2">
-                      <ShieldAlert className="w-4 h-4 text-stamp" />
+                      <ShieldAlert className="w-4 h-4 text-stamp-ink" />
                       <span>Daily Operations Desk</span>
                     </h2>
                     <p className="text-xs text-ink-muted mt-0.5">
@@ -1233,9 +1237,9 @@ export default function InstituteAdminDashboard() {
                           Overdue Fees
                         </span>
                         {overdueInvoices.length > 0 ? (
-                          <AlertCircle className="w-4 h-4 text-terracotta" />
+                          <AlertCircle className="w-4 h-4 text-terracotta-ink" />
                         ) : (
-                          <CheckCircle2 className="w-4 h-4 text-stamp" />
+                          <CheckCircle2 className="w-4 h-4 text-stamp-ink" />
                         )}
                       </div>
                       <div className="text-2xl font-semibold mt-2 font-mono text-ink tnum">
@@ -1243,11 +1247,11 @@ export default function InstituteAdminDashboard() {
                       </div>
                       <div className="text-xs mt-1">
                         {overdueInvoices.length > 0 ? (
-                          <span className="text-terracotta font-semibold tnum">
+                          <span className="text-terracotta-ink font-semibold tnum">
                             {formatCurrency(totalOverdueBalancePaise)} unpaid
                           </span>
                         ) : (
-                          <span className="text-stamp font-medium">Zero past-due invoices</span>
+                          <span className="text-stamp-ink font-medium">Zero past-due invoices</span>
                         )}
                       </div>
                     </div>
@@ -1259,7 +1263,7 @@ export default function InstituteAdminDashboard() {
                           setFeeFilterStatus("unpaid");
                           setActiveTab("fees");
                         }}
-                        className="mt-4 text-xs font-semibold text-terracotta hover:underline flex items-center gap-1 min-h-[44px]"
+                        className="mt-4 text-xs font-semibold text-terracotta-ink hover:underline flex items-center gap-1 min-h-[44px]"
                       >
                         <span>Collect Overdue Bills</span>
                         <ChevronRight className="w-3.5 h-3.5" />
@@ -1280,14 +1284,14 @@ export default function InstituteAdminDashboard() {
                         <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                           Upcoming Fees (7 Days)
                         </span>
-                        <Calendar className={`w-4 h-4 ${dueSoonInvoices.length > 0 ? "text-ochre" : "text-ink-subtle"}`} />
+                        <Calendar className={`w-4 h-4 ${dueSoonInvoices.length > 0 ? "text-ochre-ink" : "text-ink-subtle"}`} />
                       </div>
                       <div className="text-2xl font-semibold mt-2 font-mono text-ink tnum">
                         {dueSoonInvoices.length} {dueSoonInvoices.length === 1 ? "Bill" : "Bills"}
                       </div>
                       <div className="text-xs mt-1">
                         {dueSoonInvoices.length > 0 ? (
-                          <span className="text-ochre font-semibold tnum">
+                          <span className="text-ochre-ink font-semibold tnum">
                             {formatCurrency(totalDueSoonBalancePaise)} coming due
                           </span>
                         ) : (
@@ -1300,7 +1304,7 @@ export default function InstituteAdminDashboard() {
                       <button
                         type="button"
                         onClick={() => setActiveTab("fees")}
-                        className="mt-4 text-xs font-semibold text-ochre hover:underline flex items-center gap-1 min-h-[44px]"
+                        className="mt-4 text-xs font-semibold text-ochre-ink hover:underline flex items-center gap-1 min-h-[44px]"
                       >
                         <span>Review Upcoming Bills</span>
                         <ChevronRight className="w-3.5 h-3.5" />
@@ -1323,7 +1327,7 @@ export default function InstituteAdminDashboard() {
                         <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                           WhatsApp Allowance
                         </span>
-                        <MessageSquare className="w-4 h-4 text-stamp" />
+                        <MessageSquare className="w-4 h-4 text-stamp-ink" />
                       </div>
                       <div className="text-2xl font-semibold mt-2 font-mono text-ink tnum">
                         {messagesUsedThisMonth}{" "}
@@ -1333,9 +1337,9 @@ export default function InstituteAdminDashboard() {
                       </div>
                       <div className="text-xs mt-1">
                         {isQuotaReached ? (
-                          <span className="text-terracotta font-semibold">Monthly limit reached</span>
+                          <span className="text-terracotta-ink font-semibold">Monthly limit reached</span>
                         ) : (
-                          <span className={usagePercentage >= 80 ? "text-ochre font-semibold tnum" : "text-stamp font-medium tnum"}>
+                          <span className={usagePercentage >= 80 ? "text-ochre-ink font-semibold tnum" : "text-stamp-ink font-medium tnum"}>
                             {effectiveLimit > 0 ? `${100 - usagePercentage}% balance remaining` : "Unlimited Plan"}
                           </span>
                         )}
@@ -1345,7 +1349,7 @@ export default function InstituteAdminDashboard() {
                     <button
                       type="button"
                       onClick={() => setActiveTab("messages")}
-                      className="mt-4 text-xs font-semibold text-stamp hover:underline flex items-center gap-1 min-h-[44px]"
+                      className="mt-4 text-xs font-semibold text-stamp-ink hover:underline flex items-center gap-1 min-h-[44px]"
                     >
                       <span>View Dispatch Outbox</span>
                       <ChevronRight className="w-3.5 h-3.5" />
@@ -1356,7 +1360,7 @@ export default function InstituteAdminDashboard() {
                 {unassignedStudents.length > 0 && (
                   <div className="p-3.5 bg-ochre-soft/50 border border-ochre/25 rounded-md text-xs text-ink flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <Users className="w-4 h-4 text-ochre shrink-0" />
+                      <Users className="w-4 h-4 text-ochre-ink shrink-0" />
                       <span>
                         <strong className="tnum">{unassignedStudents.length}</strong> enrolled{" "}
                         {unassignedStudents.length === 1 ? "student has" : "students have"} not been assigned to an academic batch.
@@ -1365,7 +1369,7 @@ export default function InstituteAdminDashboard() {
                     <button
                       type="button"
                       onClick={() => setActiveTab("students")}
-                      className="text-xs font-semibold text-ochre hover:underline shrink-0 self-start sm:self-auto min-h-[44px] inline-flex items-center"
+                      className="text-xs font-semibold text-ochre-ink hover:underline shrink-0 self-start sm:self-auto min-h-[44px] inline-flex items-center"
                     >
                       Assign Batches →
                     </button>
@@ -1392,7 +1396,7 @@ export default function InstituteAdminDashboard() {
                     onClick={() => setShowExcelImportModal(true)}
                     className="inline-flex items-center gap-2 px-4 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
                   >
-                    <UploadCloud className="w-4 h-4 text-stamp" />
+                    <UploadCloud className="w-4 h-4 text-stamp-ink" />
                     <span>Import Students from Excel</span>
                   </button>
                   <button
@@ -1400,7 +1404,7 @@ export default function InstituteAdminDashboard() {
                     onClick={() => setShowBulkInvoiceModal(true)}
                     className="inline-flex items-center gap-2 px-4 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
                   >
-                    <FileSpreadsheet className="w-4 h-4 text-stamp" />
+                    <FileSpreadsheet className="w-4 h-4 text-stamp-ink" />
                     <span>Bulk Issue Invoices</span>
                   </button>
                   <button
@@ -1443,7 +1447,7 @@ export default function InstituteAdminDashboard() {
                       onClick={handleCopyAdmitLink}
                       className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well text-ink text-xs font-medium rounded-md border border-rule-strong"
                     >
-                      {copiedAdmitLink ? <Check className="w-3.5 h-3.5 text-stamp" /> : <Copy className="w-3.5 h-3.5 text-ink-muted" />}
+                      {copiedAdmitLink ? <Check className="w-3.5 h-3.5 text-stamp-ink" /> : <Copy className="w-3.5 h-3.5 text-ink-muted" />}
                       <span className="font-mono">/admit/{institute.slug}</span>
                     </button>
                   )}
@@ -1456,7 +1460,7 @@ export default function InstituteAdminDashboard() {
                         setShowArchivedBatches(e.target.checked);
                         fetchBatches(e.target.checked);
                       }}
-                      className="rounded border-rule-strong text-stamp focus:ring-stamp"
+                      className="rounded border-rule-strong text-stamp-ink focus:ring-stamp"
                     />
                     <span>Show Archived</span>
                   </label>
@@ -1489,7 +1493,7 @@ export default function InstituteAdminDashboard() {
                           <div className="flex items-center gap-2 flex-wrap">
                             <h3 className="font-serif text-lg font-medium text-ink">{b.name}</h3>
                             {isArchived && (
-                              <span className="text-[11px] uppercase font-semibold px-2 py-0.5 bg-terracotta-soft text-terracotta rounded">
+                              <span className="text-[11px] uppercase font-semibold px-2 py-0.5 bg-terracotta-soft text-terracotta-ink rounded">
                                 Archived
                               </span>
                             )}
@@ -1498,7 +1502,7 @@ export default function InstituteAdminDashboard() {
                             {b.academic_year || "2026-2027"}
                           </span>
                         </div>
-                        <span className="text-xs px-2.5 py-0.5 rounded-md bg-stamp-soft text-stamp font-mono font-semibold border border-stamp/20 tnum shrink-0">
+                        <span className="text-xs px-2.5 py-0.5 rounded-md bg-stamp-soft text-stamp-ink font-mono font-semibold border border-stamp/20 tnum shrink-0">
                           {b.student_count || 0} Students
                         </span>
                       </div>
@@ -1525,14 +1529,14 @@ export default function InstituteAdminDashboard() {
                                   setSelectedTeacherIdToAssign("");
                                   setShowAssignTeacherModal(true);
                                 }}
-                                className="text-xs text-stamp hover:text-stamp-hover font-semibold min-h-[44px] px-2.5 inline-flex items-center rounded hover:bg-stamp-soft"
+                                className="text-xs text-stamp-ink hover:text-stamp-hover font-semibold min-h-[44px] px-2.5 inline-flex items-center rounded hover:bg-stamp-soft"
                               >
                                 + Assign
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setArchiveModalBatch(b)}
-                                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-ink-subtle hover:text-terracotta hover:bg-terracotta-soft/50 rounded-md"
+                                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-ink-subtle hover:text-terracotta-ink hover:bg-terracotta-soft/50 rounded-md"
                                 title="Archive Batch"
                                 aria-label={`Archive ${b.name}`}
                               >
@@ -1543,7 +1547,7 @@ export default function InstituteAdminDashboard() {
                             <button
                               type="button"
                               onClick={() => handleRestoreBatch(b)}
-                              className="inline-flex items-center gap-1 text-xs text-stamp hover:text-stamp-hover font-semibold min-h-[44px] px-3 rounded bg-stamp-soft"
+                              className="inline-flex items-center gap-1 text-xs text-stamp-ink hover:text-stamp-hover font-semibold min-h-[44px] px-3 rounded bg-stamp-soft"
                             >
                               <RotateCcw className="w-3.5 h-3.5" />
                               <span>Restore</span>
@@ -1576,7 +1580,7 @@ export default function InstituteAdminDashboard() {
                     onClick={() => setShowExcelImportModal(true)}
                     className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
                   >
-                    <UploadCloud className="w-4 h-4 text-stamp" />
+                    <UploadCloud className="w-4 h-4 text-stamp-ink" />
                     <span>Import Excel</span>
                   </button>
                   <button
@@ -1630,7 +1634,7 @@ export default function InstituteAdminDashboard() {
                       setShowArchivedStudents(e.target.checked);
                       fetchStudents(e.target.checked);
                     }}
-                    className="rounded border-rule-strong text-stamp focus:ring-stamp"
+                    className="rounded border-rule-strong text-stamp-ink focus:ring-stamp"
                   />
                   <span>Show Archived Students</span>
                 </label>
@@ -1660,7 +1664,7 @@ export default function InstituteAdminDashboard() {
                                 setSelectedStudentForProfile(s);
                                 setProfileModalOpen(true);
                               }}
-                              className="font-serif text-base font-medium text-ink hover:text-stamp text-left min-h-[44px] inline-flex items-center"
+                              className="font-serif text-base font-medium text-ink hover:text-stamp-ink text-left min-h-[44px] inline-flex items-center"
                             >
                               {s.full_name}
                             </button>
@@ -1671,7 +1675,7 @@ export default function InstituteAdminDashboard() {
                             </div>
                           </div>
                           {isArchived && (
-                            <span className="text-[11px] uppercase font-semibold px-2 py-0.5 rounded-md bg-terracotta-soft text-terracotta">
+                            <span className="text-[11px] uppercase font-semibold px-2 py-0.5 rounded-md bg-terracotta-soft text-terracotta-ink">
                               Archived
                             </span>
                           )}
@@ -1690,7 +1694,7 @@ export default function InstituteAdminDashboard() {
                                   setSelectedStudentForProfile(s);
                                   setProfileModalOpen(true);
                                 }}
-                                className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-stamp-soft text-stamp border border-stamp/20 text-xs font-semibold rounded-md"
+                                className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-stamp-soft text-stamp-ink border border-stamp/20 text-xs font-semibold rounded-md"
                               >
                                 <FileText className="w-3.5 h-3.5" />
                                 <span>Profile</span>
@@ -1701,7 +1705,7 @@ export default function InstituteAdminDashboard() {
                                   setSelectedStudentForTransfer(s);
                                   setTransferModalOpen(true);
                                 }}
-                                className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-ochre-soft text-ochre border border-ochre/20 text-xs font-semibold rounded-md"
+                                className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-ochre-soft text-ochre-ink border border-ochre/20 text-xs font-semibold rounded-md"
                               >
                                 <ArrowRightLeft className="w-3.5 h-3.5" />
                                 <span>Transfer</span>
@@ -1709,7 +1713,7 @@ export default function InstituteAdminDashboard() {
                               <button
                                 type="button"
                                 onClick={() => setArchiveModalStudent(s)}
-                                className="ml-auto min-w-[44px] min-h-[44px] flex items-center justify-center text-ink-subtle hover:text-terracotta hover:bg-terracotta-soft/50 rounded-md border border-rule"
+                                className="ml-auto min-w-[44px] min-h-[44px] flex items-center justify-center text-ink-subtle hover:text-terracotta-ink hover:bg-terracotta-soft/50 rounded-md border border-rule"
                                 aria-label={`Archive ${s.full_name}`}
                               >
                                 <Archive className="w-4 h-4" />
@@ -1719,7 +1723,7 @@ export default function InstituteAdminDashboard() {
                             <button
                               type="button"
                               onClick={() => handleRestoreStudent(s)}
-                              className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-stamp-soft text-stamp border border-stamp/20 text-xs font-semibold rounded-md"
+                              className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-stamp-soft text-stamp-ink border border-stamp/20 text-xs font-semibold rounded-md"
                             >
                               <RotateCcw className="w-3.5 h-3.5" />
                               <span>Restore</span>
@@ -1745,7 +1749,7 @@ export default function InstituteAdminDashboard() {
                           <div className="flex items-center gap-1.5">
                             <span>Roll</span>
                             {studentSortField === "roll_no" ? (
-                              studentSortDir === "asc" ? <ArrowUp className="w-3 h-3 text-stamp" /> : <ArrowDown className="w-3 h-3 text-stamp" />
+                              studentSortDir === "asc" ? <ArrowUp className="w-3 h-3 text-stamp-ink" /> : <ArrowDown className="w-3 h-3 text-stamp-ink" />
                             ) : (
                               <ArrowUpDown className="w-3 h-3 text-ink-subtle group-hover:text-ink-muted" />
                             )}
@@ -1758,7 +1762,7 @@ export default function InstituteAdminDashboard() {
                           <div className="flex items-center gap-1.5">
                             <span>Student Name</span>
                             {studentSortField === "full_name" ? (
-                              studentSortDir === "asc" ? <ArrowUp className="w-3 h-3 text-stamp" /> : <ArrowDown className="w-3 h-3 text-stamp" />
+                              studentSortDir === "asc" ? <ArrowUp className="w-3 h-3 text-stamp-ink" /> : <ArrowDown className="w-3 h-3 text-stamp-ink" />
                             ) : (
                               <ArrowUpDown className="w-3 h-3 text-ink-subtle group-hover:text-ink-muted" />
                             )}
@@ -1771,7 +1775,7 @@ export default function InstituteAdminDashboard() {
                           <div className="flex items-center gap-1.5">
                             <span>Batch</span>
                             {studentSortField === "batch" ? (
-                              studentSortDir === "asc" ? <ArrowUp className="w-3 h-3 text-stamp" /> : <ArrowDown className="w-3 h-3 text-stamp" />
+                              studentSortDir === "asc" ? <ArrowUp className="w-3 h-3 text-stamp-ink" /> : <ArrowDown className="w-3 h-3 text-stamp-ink" />
                             ) : (
                               <ArrowUpDown className="w-3 h-3 text-ink-subtle group-hover:text-ink-muted" />
                             )}
@@ -1807,13 +1811,13 @@ export default function InstituteAdminDashboard() {
                                       setSelectedStudentForProfile(s);
                                       setProfileModalOpen(true);
                                     }}
-                                    className="font-semibold text-ink hover:text-stamp text-left min-h-[44px] inline-flex items-center"
+                                    className="font-semibold text-ink hover:text-stamp-ink text-left min-h-[44px] inline-flex items-center"
                                     title="View Student Profile & Ledger"
                                   >
                                     {s.full_name}
                                   </button>
                                   {isArchived && (
-                                    <span className="text-[11px] uppercase font-semibold px-1.5 py-0.5 rounded-md bg-terracotta-soft text-terracotta">
+                                    <span className="text-[11px] uppercase font-semibold px-1.5 py-0.5 rounded-md bg-terracotta-soft text-terracotta-ink">
                                       Archived
                                     </span>
                                   )}
@@ -1834,7 +1838,7 @@ export default function InstituteAdminDashboard() {
                                         setSelectedStudentForProfile(s);
                                         setProfileModalOpen(true);
                                       }}
-                                      className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-stamp-soft hover:bg-stamp/15 text-stamp border border-stamp/20 text-xs font-medium rounded-md"
+                                      className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-stamp-soft hover:bg-stamp/15 text-stamp-ink border border-stamp/20 text-xs font-medium rounded-md"
                                     >
                                       <FileText className="w-3.5 h-3.5" />
                                       <span>Profile</span>
@@ -1845,7 +1849,7 @@ export default function InstituteAdminDashboard() {
                                         setSelectedStudentForTransfer(s);
                                         setTransferModalOpen(true);
                                       }}
-                                      className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-ochre-soft hover:bg-ochre/20 text-ochre border border-ochre/25 text-xs font-semibold rounded-md"
+                                      className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-ochre-soft hover:bg-ochre/20 text-ochre-ink border border-ochre/25 text-xs font-semibold rounded-md"
                                     >
                                       <ArrowRightLeft className="w-3.5 h-3.5" />
                                       <span>Transfer</span>
@@ -1853,7 +1857,7 @@ export default function InstituteAdminDashboard() {
                                     <button
                                       type="button"
                                       onClick={() => setArchiveModalStudent(s)}
-                                      className="min-w-[44px] min-h-[44px] text-ink-subtle hover:text-terracotta hover:bg-terracotta-soft/50 rounded-md inline-flex items-center justify-center"
+                                      className="min-w-[44px] min-h-[44px] text-ink-subtle hover:text-terracotta-ink hover:bg-terracotta-soft/50 rounded-md inline-flex items-center justify-center"
                                       title="Archive Student (Soft Delete)"
                                       aria-label={`Archive ${s.full_name}`}
                                     >
@@ -1864,7 +1868,7 @@ export default function InstituteAdminDashboard() {
                                   <button
                                     type="button"
                                     onClick={() => handleRestoreStudent(s)}
-                                    className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-stamp-soft hover:bg-stamp/15 text-stamp border border-stamp/20 text-xs font-semibold rounded-md"
+                                    className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-stamp-soft hover:bg-stamp/15 text-stamp-ink border border-stamp/20 text-xs font-semibold rounded-md"
                                   >
                                     <RotateCcw className="w-3.5 h-3.5" />
                                     <span>Restore</span>
@@ -2063,7 +2067,7 @@ export default function InstituteAdminDashboard() {
                     className="btn-folio inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
                     title="Export Unpaid Defaulters as Excel Spreadsheet"
                   >
-                    <Download className="w-3.5 h-3.5 text-stamp" />
+                    <Download className="w-3.5 h-3.5 text-stamp-ink" />
                     <span>Export Excel</span>
                   </a>
                   <button
@@ -2071,7 +2075,7 @@ export default function InstituteAdminDashboard() {
                     onClick={() => setShowBulkInvoiceModal(true)}
                     className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
                   >
-                    <FileSpreadsheet className="w-4 h-4 text-stamp" />
+                    <FileSpreadsheet className="w-4 h-4 text-stamp-ink" />
                     <span>Bulk Issue by Batch</span>
                   </button>
                   <button
@@ -2132,7 +2136,7 @@ export default function InstituteAdminDashboard() {
               {/* Cohort Financial Summary Banner (if batch filter active) */}
               {feeFilterBatchId && (
                 <div className="p-4 bg-well/70 border border-rule rounded-lg flex flex-wrap items-center justify-between text-xs gap-3">
-                  <span className="font-semibold text-stamp flex items-center gap-1.5">
+                  <span className="font-semibold text-stamp-ink flex items-center gap-1.5">
                     <Layers className="w-3.5 h-3.5" />
                     <span>Batch Ledger: {batches.find(b => b.id === feeFilterBatchId)?.name}</span>
                   </span>
@@ -2141,11 +2145,11 @@ export default function InstituteAdminDashboard() {
                       Due: <strong className="text-ink">{formatCurrency(filteredFeeDuePaise)}</strong>
                     </span>
                     <span>
-                      Paid: <strong className="text-stamp">{formatCurrency(filteredFeePaidPaise)}</strong>
+                      Paid: <strong className="text-stamp-ink">{formatCurrency(filteredFeePaidPaise)}</strong>
                     </span>
                     <span>
                       Outstanding:{" "}
-                      <strong className="text-ochre">
+                      <strong className="text-ochre-ink">
                         {formatCurrency(Math.max(0, filteredFeeDuePaise - filteredFeePaidPaise))}
                       </strong>
                     </span>
@@ -2196,10 +2200,10 @@ export default function InstituteAdminDashboard() {
                           <span
                             className={`px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase shrink-0 ${
                               isPaid
-                                ? "bg-stamp-soft text-stamp"
+                                ? "bg-stamp-soft text-stamp-ink"
                                 : inv.status === "partial"
-                                ? "bg-ochre-soft text-ochre"
-                                : "bg-terracotta-soft text-terracotta"
+                                ? "bg-ochre-soft text-ochre-ink"
+                                : "bg-terracotta-soft text-terracotta-ink"
                             }`}
                           >
                             {inv.status}
@@ -2215,7 +2219,7 @@ export default function InstituteAdminDashboard() {
                           </div>
                           <div className="text-right">
                             <span className="text-ink-subtle block text-[11px] uppercase">Paid</span>
-                            <span className="font-mono font-semibold text-stamp tnum">
+                            <span className="font-mono font-semibold text-stamp-ink tnum">
                               {formatCurrency(inv.amount_paid)}
                             </span>
                           </div>
@@ -2228,7 +2232,7 @@ export default function InstituteAdminDashboard() {
                                 type="button"
                                 onClick={() => handleSendFeeReminder(inv)}
                                 disabled={sendingReminderId === inv.id || isQuotaReached}
-                                className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-stamp-soft text-stamp border border-stamp/20 disabled:opacity-40 text-xs font-medium rounded-md"
+                                className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-stamp-soft text-stamp-ink border border-stamp/20 disabled:opacity-40 text-xs font-medium rounded-md"
                               >
                                 {isQuotaReached ? <Lock className="w-3 h-3" /> : <Send className="w-3 h-3" />}
                                 <span>{sendingReminderId === inv.id ? "Sending..." : "Reminder"}</span>
@@ -2308,17 +2312,17 @@ export default function InstituteAdminDashboard() {
                               <td className="py-3 px-4 text-right font-mono font-semibold text-ink tnum">
                                 {formatCurrency(inv.amount_due)}
                               </td>
-                              <td className="py-3 px-4 text-right font-mono text-stamp font-semibold tnum">
+                              <td className="py-3 px-4 text-right font-mono text-stamp-ink font-semibold tnum">
                                 {formatCurrency(inv.amount_paid)}
                               </td>
                               <td className="py-3 px-4 text-center">
                                 <span
                                   className={`inline-block px-2.5 py-0.5 rounded-md text-[11px] font-semibold uppercase ${
                                     isPaid
-                                      ? "bg-stamp-soft text-stamp"
+                                      ? "bg-stamp-soft text-stamp-ink"
                                       : inv.status === "partial"
-                                      ? "bg-ochre-soft text-ochre"
-                                      : "bg-terracotta-soft text-terracotta"
+                                      ? "bg-ochre-soft text-ochre-ink"
+                                      : "bg-terracotta-soft text-terracotta-ink"
                                   }`}
                                 >
                                   {inv.status}
@@ -2331,7 +2335,7 @@ export default function InstituteAdminDashboard() {
                                       type="button"
                                       onClick={() => handleSendFeeReminder(inv)}
                                       disabled={sendingReminderId === inv.id || isQuotaReached}
-                                      className="px-3 min-h-[44px] bg-stamp-soft hover:bg-stamp/15 disabled:opacity-40 text-stamp border border-stamp/20 text-xs font-medium rounded-md inline-flex items-center gap-1"
+                                      className="px-3 min-h-[44px] bg-stamp-soft hover:bg-stamp/15 disabled:opacity-40 text-stamp-ink border border-stamp/20 text-xs font-medium rounded-md inline-flex items-center gap-1"
                                       title={isQuotaReached ? "WhatsApp quota reached" : "WhatsApp fee reminder to parent"}
                                     >
                                       {isQuotaReached ? <Lock className="w-3 h-3" /> : <Send className="w-3 h-3" />}
@@ -2394,7 +2398,7 @@ export default function InstituteAdminDashboard() {
               <div className="p-5 sm:p-6 panel space-y-4">
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-md bg-stamp-soft text-stamp border border-stamp/20 flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-md bg-stamp-soft text-stamp-ink border border-stamp/20 flex items-center justify-center shrink-0">
                       <MessageSquare className="w-5 h-5" />
                     </div>
                     <div>
@@ -2403,7 +2407,7 @@ export default function InstituteAdminDashboard() {
                       </h2>
                       <p className="text-xs text-ink-muted">
                         Tier:{" "}
-                        <span className="capitalize font-semibold text-stamp">
+                        <span className="capitalize font-semibold text-stamp-ink">
                           {institute?.plan_tier || "Starter"} Plan
                         </span>
                         {institute?.msg_limit_override !== null && institute?.msg_limit_override !== undefined && (
@@ -2448,8 +2452,8 @@ export default function InstituteAdminDashboard() {
                   <div
                     className={`p-3.5 rounded-md border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
                       isQuotaReached
-                        ? "bg-terracotta-soft/50 border-terracotta/25 text-terracotta"
-                        : "bg-ochre-soft/60 border-ochre/25 text-ochre"
+                        ? "bg-terracotta-soft/50 border-terracotta/25 text-terracotta-ink"
+                        : "bg-ochre-soft/60 border-ochre/25 text-ochre-ink"
                     }`}
                   >
                     <div className="flex items-center gap-2">
@@ -2509,18 +2513,18 @@ export default function InstituteAdminDashboard() {
                       className="bg-sheet border border-rule border-l-[3px] border-l-stamp rounded-xl p-4 space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs font-semibold text-stamp">
+                        <span className="font-mono text-xs font-semibold text-stamp-ink">
                           {job.template_key}
                         </span>
-                        <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase bg-stamp-soft text-stamp">
+                        <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase bg-stamp-soft text-stamp-ink">
                           {job.status}
                         </span>
                       </div>
                       <div className="flex items-center justify-between text-xs text-ink-muted font-mono tnum">
                         <span>{formatDate(job.created_at)}</span>
                         <span>
-                          <strong className="text-stamp">{job.success_count}</strong> /{" "}
-                          <strong className="text-terracotta">{job.failed_count}</strong> ({job.total_count})
+                          <strong className="text-stamp-ink">{job.success_count}</strong> /{" "}
+                          <strong className="text-terracotta-ink">{job.failed_count}</strong> ({job.total_count})
                         </span>
                       </div>
                       <div className="text-xs text-ink-muted">
@@ -2557,18 +2561,18 @@ export default function InstituteAdminDashboard() {
                             <td className="py-3 px-4 text-xs font-mono text-ink-muted tnum">
                               {formatDate(job.created_at)}
                             </td>
-                            <td className="py-3 px-4 font-mono text-xs font-semibold text-stamp">
+                            <td className="py-3 px-4 font-mono text-xs font-semibold text-stamp-ink">
                               {job.template_key}
                             </td>
                             <td className="py-3 px-4 text-center">
-                              <span className="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-semibold uppercase bg-stamp-soft text-stamp">
+                              <span className="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-semibold uppercase bg-stamp-soft text-stamp-ink">
                                 {job.status}
                               </span>
                             </td>
                             <td className="py-3 px-4 text-center font-mono text-xs tnum">
-                              <span className="text-stamp font-semibold">{job.success_count}</span>
+                              <span className="text-stamp-ink font-semibold">{job.success_count}</span>
                               {" / "}
-                              <span className="text-terracotta font-semibold">{job.failed_count}</span>
+                              <span className="text-terracotta-ink font-semibold">{job.failed_count}</span>
                               <span className="text-ink-subtle"> ({job.total_count} total)</span>
                             </td>
                             <td className="py-3 px-4 text-xs text-ink">
@@ -2604,7 +2608,7 @@ export default function InstituteAdminDashboard() {
                   {/* Card 1: Basic Info */}
                   <div className="panel p-5 sm:p-6 space-y-4">
                     <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
-                      <School className="w-4 h-4 text-stamp" />
+                      <School className="w-4 h-4 text-stamp-ink" />
                       <span>Basic Campus Information</span>
                     </h3>
 
@@ -2692,7 +2696,7 @@ export default function InstituteAdminDashboard() {
                   <div className="panel p-5 sm:p-6 space-y-4">
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-stamp" />
+                        <Sparkles className="w-4 h-4 text-stamp-ink" />
                         <h3 className="text-xs font-semibold text-ink uppercase tracking-wider">
                           Fee Reminder Autopilot
                         </h3>
@@ -2729,7 +2733,7 @@ export default function InstituteAdminDashboard() {
                     </p>
 
                     <div className="p-3 bg-paper rounded-md border border-rule text-xs text-ink-muted flex items-center gap-2">
-                      <CheckCircle2 className={`w-4 h-4 shrink-0 ${feeAutopilot ? "text-stamp" : "text-ink-subtle"}`} />
+                      <CheckCircle2 className={`w-4 h-4 shrink-0 ${feeAutopilot ? "text-stamp-ink" : "text-ink-subtle"}`} />
                       <span>
                         {feeAutopilot
                           ? "Autopilot Active: Scheduled daily at 12:00 PM IST."
@@ -2744,7 +2748,7 @@ export default function InstituteAdminDashboard() {
                   {/* Card 3: 2-Slot White-Label Branding */}
                   <div className="panel p-5 sm:p-6 space-y-4">
                     <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
-                      <Palette className="w-4 h-4 text-stamp" />
+                      <Palette className="w-4 h-4 text-stamp-ink" />
                       <span>2-Slot White-Label Stationery</span>
                     </h3>
                     <p className="text-xs text-ink-muted leading-relaxed">
@@ -2823,7 +2827,7 @@ export default function InstituteAdminDashboard() {
                               htmlFor="logo-upload"
                               className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong cursor-pointer"
                             >
-                              <UploadCloud className="w-3.5 h-3.5 text-stamp" />
+                              <UploadCloud className="w-3.5 h-3.5 text-stamp-ink" />
                               <span>Select Logo Image</span>
                             </label>
                             <p className="text-[11px] text-ink-subtle mt-1">PNG, JPG, WebP or SVG up to 2MB</p>
@@ -2859,7 +2863,7 @@ export default function InstituteAdminDashboard() {
                       </div>
 
                       {brandingSuccess && (
-                        <div className="p-3 bg-stamp-soft border border-stamp/20 rounded-md text-xs text-stamp flex items-center gap-2">
+                        <div className="p-3 bg-stamp-soft border border-stamp/20 rounded-md text-xs text-stamp-ink flex items-center gap-2">
                           <CheckCircle2 className="w-4 h-4 shrink-0" />
                           <span>{brandingSuccess}</span>
                         </div>
@@ -2879,10 +2883,10 @@ export default function InstituteAdminDashboard() {
                   <div className="panel p-5 sm:p-6 space-y-4">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
-                        <KeyRound className="w-4 h-4 text-stamp" />
+                        <KeyRound className="w-4 h-4 text-stamp-ink" />
                         <span>WhatsApp Cloud API Governance</span>
                       </h3>
-                      <span className="text-[11px] px-2 py-0.5 rounded-md bg-stamp-soft text-stamp font-semibold border border-stamp/20">
+                      <span className="text-[11px] px-2 py-0.5 rounded-md bg-stamp-soft text-stamp-ink font-semibold border border-stamp/20">
                         Managed by Platform
                       </span>
                     </div>
@@ -2896,7 +2900,7 @@ export default function InstituteAdminDashboard() {
                       onClick={() => setShowTemplateEditorModal(true)}
                       className="w-full min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong flex items-center justify-center gap-1.5"
                     >
-                      <Sliders className="w-3.5 h-3.5 text-stamp" />
+                      <Sliders className="w-3.5 h-3.5 text-stamp-ink" />
                       <span>Customize Message Phrasing &amp; Dynamic Tags</span>
                     </button>
 
@@ -2931,8 +2935,8 @@ export default function InstituteAdminDashboard() {
                         <div
                           className={`p-3 rounded-md border text-xs flex items-start gap-2 ${
                             testResult.success
-                              ? "bg-stamp-soft border-stamp/20 text-stamp"
-                              : "bg-terracotta-soft border-terracotta/25 text-terracotta"
+                              ? "bg-stamp-soft border-stamp/20 text-stamp-ink"
+                              : "bg-terracotta-soft border-terracotta/25 text-terracotta-ink"
                           }`}
                         >
                           {testResult.success ? (
@@ -2962,7 +2966,7 @@ export default function InstituteAdminDashboard() {
                   <div className="panel p-5 sm:p-6 space-y-4">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
-                        <MessageSquare className="w-4 h-4 text-stamp" />
+                        <MessageSquare className="w-4 h-4 text-stamp-ink" />
                         <span>WhatsApp Template Approvals</span>
                       </h3>
                       <button
@@ -2971,7 +2975,7 @@ export default function InstituteAdminDashboard() {
                         disabled={loadingWaTemplates}
                         className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-md bg-paper hover:bg-well text-ink text-xs font-medium border border-rule-strong disabled:opacity-50"
                       >
-                        <RefreshCw className={`w-3.5 h-3.5 ${loadingWaTemplates ? "animate-spin text-stamp" : ""}`} />
+                        <RefreshCw className={`w-3.5 h-3.5 ${loadingWaTemplates ? "animate-spin text-stamp-ink" : ""}`} />
                         <span>{loadingWaTemplates ? "Checking..." : "Refresh"}</span>
                       </button>
                     </div>
@@ -3015,10 +3019,10 @@ export default function InstituteAdminDashboard() {
                                   <span
                                     className={`px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase tracking-wider shrink-0 ${
                                       isApproved
-                                        ? "bg-stamp-soft text-stamp border border-stamp/20"
+                                        ? "bg-stamp-soft text-stamp-ink border border-stamp/20"
                                         : isPending
-                                        ? "bg-ochre-soft text-ochre border border-ochre/25"
-                                        : "bg-terracotta-soft text-terracotta border border-terracotta/25"
+                                        ? "bg-ochre-soft text-ochre-ink border border-ochre/25"
+                                        : "bg-terracotta-soft text-terracotta-ink border border-terracotta/25"
                                     }`}
                                   >
                                     {tmpl.status}
@@ -3049,7 +3053,7 @@ export default function InstituteAdminDashboard() {
           className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
         >
           <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
-            <div className="w-11 h-11 rounded-md bg-ochre-soft text-ochre flex items-center justify-center border border-ochre/25">
+            <div className="w-11 h-11 rounded-md bg-ochre-soft text-ochre-ink flex items-center justify-center border border-ochre/25">
               <Archive className="w-5 h-5" />
             </div>
             <div>
@@ -3090,7 +3094,7 @@ export default function InstituteAdminDashboard() {
           className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
         >
           <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
-            <div className="w-11 h-11 rounded-md bg-ochre-soft text-ochre flex items-center justify-center border border-ochre/25">
+            <div className="w-11 h-11 rounded-md bg-ochre-soft text-ochre-ink flex items-center justify-center border border-ochre/25">
               <Archive className="w-5 h-5" />
             </div>
             <div>
@@ -3397,7 +3401,7 @@ export default function InstituteAdminDashboard() {
                             setNewTeacher({ ...newTeacher, batch_ids: newTeacher.batch_ids.filter(id => id !== b.id) });
                           }
                         }}
-                        className="rounded border-rule-strong text-stamp focus:ring-stamp"
+                        className="rounded border-rule-strong text-stamp-ink focus:ring-stamp"
                       />
                       <span>{b.name}</span>
                     </label>
@@ -3624,7 +3628,7 @@ export default function InstituteAdminDashboard() {
               </div>
               <div>
                 <span className="text-ink-muted">Remaining Balance:</span>{" "}
-                <span className="font-semibold text-ochre font-mono tnum">
+                <span className="font-semibold text-ochre-ink font-mono tnum">
                   {formatCurrency(Number(selectedInvoiceForPayment.amount_due) - Number(selectedInvoiceForPayment.amount_paid))}
                 </span>
               </div>
@@ -3709,7 +3713,7 @@ export default function InstituteAdminDashboard() {
             <div className="flex justify-between items-start border-b border-rule pb-3">
               <div>
                 <h3 id="bulk-invoice-modal-title" className="font-serif text-lg font-medium text-ink flex items-center gap-2">
-                  <FileSpreadsheet className="w-4 h-4 text-stamp" />
+                  <FileSpreadsheet className="w-4 h-4 text-stamp-ink" />
                   <span>Bulk Issue Invoices to Batch</span>
                 </h3>
                 <p className="text-xs text-ink-muted mt-0.5">
@@ -3746,7 +3750,7 @@ export default function InstituteAdminDashboard() {
                   ))}
                 </select>
                 {bulkInvoice.batch_id && (
-                  <div className="mt-1.5 text-xs text-stamp font-medium flex items-center gap-1.5">
+                  <div className="mt-1.5 text-xs text-stamp-ink font-medium flex items-center gap-1.5">
                     <Users className="w-3.5 h-3.5" />
                     <span>
                       Will generate invoices for{" "}

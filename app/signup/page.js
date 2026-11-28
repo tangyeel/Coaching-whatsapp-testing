@@ -149,7 +149,7 @@ function SignupFormContent() {
     >
       {success ? (
         <div className="sheet-card p-6 sm:p-8">
-          <div className="flex h-12 w-12 items-center justify-center rounded-lg border border-stamp/20 bg-stamp-soft text-stamp">
+          <div className="flex h-12 w-12 items-center justify-center rounded-lg border border-stamp/20 bg-stamp-soft text-stamp-ink">
             <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
           </div>
           <h2 className="mt-5 font-serif text-2xl font-medium leading-snug tracking-tight text-ink">
@@ -173,7 +173,7 @@ function SignupFormContent() {
       ) : (
         <>
           <div className="mb-6">
-            <span className="auth-eyebrow block font-mono text-stamp">
+            <span className="auth-eyebrow block font-mono text-stamp-ink">
               14-day free workspace trial
             </span>
             <h1 className="mt-2 font-serif text-[30px] font-medium leading-[1.15] tracking-[-0.02em] text-ink sm:text-[34px]">
@@ -195,7 +195,7 @@ function SignupFormContent() {
                     htmlFor="signup-institute"
                     className="block text-xs font-semibold text-ink"
                   >
-                    Institute or coaching name <span className="text-terracotta">*</span>
+                    Institute or coaching name <span className="text-terracotta-ink">*</span>
                   </label>
                   <div className="relative">
                     <Building2
@@ -227,7 +227,7 @@ function SignupFormContent() {
                     />
                   </div>
                   {fieldErrors.institute_name && (
-                    <p className="text-xs font-medium text-terracotta" role="alert">
+                    <p className="text-xs font-medium text-terracotta-ink" role="alert">
                       {fieldErrors.institute_name}
                     </p>
                   )}
@@ -243,7 +243,7 @@ function SignupFormContent() {
                       htmlFor="signup-admin-name"
                       className="block text-xs font-semibold text-ink"
                     >
-                      Your full name <span className="text-terracotta">*</span>
+                      Your full name <span className="text-terracotta-ink">*</span>
                     </label>
                     <div className="relative">
                       <User
@@ -275,7 +275,7 @@ function SignupFormContent() {
                       />
                     </div>
                     {fieldErrors.admin_name && (
-                      <p className="text-xs font-medium text-terracotta" role="alert">
+                      <p className="text-xs font-medium text-terracotta-ink" role="alert">
                         {fieldErrors.admin_name}
                       </p>
                     )}
@@ -310,7 +310,7 @@ function SignupFormContent() {
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div className="space-y-1.5">
                     <label htmlFor="signup-email" className="block text-xs font-semibold text-ink">
-                      Work email <span className="text-terracotta">*</span>
+                      Work email <span className="text-terracotta-ink">*</span>
                     </label>
                     <div className="relative">
                       <Mail
@@ -343,7 +343,7 @@ function SignupFormContent() {
                       />
                     </div>
                     {fieldErrors.email && (
-                      <p className="text-xs font-medium text-terracotta" role="alert">
+                      <p className="text-xs font-medium text-terracotta-ink" role="alert">
                         {fieldErrors.email}
                       </p>
                     )}
@@ -355,12 +355,12 @@ function SignupFormContent() {
                         htmlFor="signup-password"
                         className="block text-xs font-semibold text-ink"
                       >
-                        Password <span className="text-terracotta">*</span>
+                        Password <span className="text-terracotta-ink">*</span>
                       </label>
                       <span
                         className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px] font-medium ${
                           passwordHasMinLength
-                            ? "border-stamp/25 bg-stamp-soft text-stamp"
+                            ? "border-stamp/25 bg-stamp-soft text-stamp-ink"
                             : "border-rule bg-well text-ink-muted"
                         }`}
                       >
@@ -414,7 +414,7 @@ function SignupFormContent() {
                       </button>
                     </div>
                     {fieldErrors.password && (
-                      <p className="text-xs font-medium text-terracotta" role="alert">
+                      <p className="text-xs font-medium text-terracotta-ink" role="alert">
                         {fieldErrors.password}
                       </p>
                     )}
@@ -441,7 +441,7 @@ function SignupFormContent() {
                         }`}
                       >
                         <div className="text-xs font-semibold text-ink">{p.label}</div>
-                        <div className="mt-1 font-mono text-[11px] font-semibold text-stamp">
+                        <div className="mt-1 font-mono text-[11px] font-semibold text-stamp-ink">
                           ₹{p.price_inr.toLocaleString("en-IN")}
                         </div>
                         <div className="mt-0.5 text-[11px] text-ink-subtle">
@@ -465,13 +465,13 @@ function SignupFormContent() {
                   <ul className="mt-2.5 grid grid-cols-1 gap-1.5 text-[11.5px] text-ink sm:grid-cols-2">
                     {selectedPlan.features.slice(0, 4).map((feat, idx) => (
                       <li key={idx} className="flex items-start gap-1.5">
-                        <Check className="mt-0.5 h-3 w-3 shrink-0 text-stamp" aria-hidden="true" />
+                        <Check className="mt-0.5 h-3 w-3 shrink-0 text-stamp-ink" aria-hidden="true" />
                         <span>{feat}</span>
                       </li>
                     ))}
                   </ul>
                   <p className="mt-2.5 flex items-start gap-1.5 border-t border-rule pt-2.5 text-[11px] leading-relaxed text-ink-muted">
-                    <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-stamp" aria-hidden="true" />
+                    <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-stamp-ink" aria-hidden="true" />
                     <span>{BRAND_FACTS.gstNote}</span>
                   </p>
                 </div>
@@ -494,7 +494,7 @@ function SignupFormContent() {
                   <Link
                     href="/terms"
                     target="_blank"
-                    className="font-medium text-stamp underline underline-offset-4 hover:text-stamp-hover"
+                    className="font-medium text-stamp-ink underline underline-offset-4 hover:text-stamp-hover"
                   >
                     Terms of Service
                   </Link>{" "}
@@ -502,7 +502,7 @@ function SignupFormContent() {
                   <Link
                     href="/privacy"
                     target="_blank"
-                    className="font-medium text-stamp underline underline-offset-4 hover:text-stamp-hover"
+                    className="font-medium text-stamp-ink underline underline-offset-4 hover:text-stamp-hover"
                   >
                     Privacy Policy
                   </Link>
@@ -512,7 +512,7 @@ function SignupFormContent() {
 
               {errorMsg && (
                 <div
-                  className="flex items-start gap-2 rounded-lg border border-terracotta/25 bg-terracotta-soft p-3 text-xs leading-relaxed text-terracotta"
+                  className="flex items-start gap-2 rounded-lg border border-terracotta/25 bg-terracotta-soft p-3 text-xs leading-relaxed text-terracotta-ink"
                   role="alert"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -540,7 +540,7 @@ function SignupFormContent() {
             Already have an institute account?{" "}
             <Link
               href="/login"
-              className="font-semibold text-stamp underline underline-offset-4 hover:text-stamp-hover"
+              className="font-semibold text-stamp-ink underline underline-offset-4 hover:text-stamp-hover"
             >
               Sign In
             </Link>

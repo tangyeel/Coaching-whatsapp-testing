@@ -45,7 +45,7 @@ export default function ReportCardModal({
         {/* Modal Controls */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-rule bg-paper no-print">
           <div className="flex items-center gap-2">
-            <GraduationCap className="w-4 h-4 text-stamp" />
+            <GraduationCap className="w-4 h-4 text-stamp-ink" />
             <h2 id="report-card-modal-title" className="text-sm font-semibold text-ink">
               Student Academic Report Card
             </h2>
@@ -160,7 +160,7 @@ export default function ReportCardModal({
                   {attendanceStats?.holidays || 0} holidays excluded
                 </span>
               </div>
-              <div className="text-3xl font-bold text-stamp tnum">{attendancePct}%</div>
+              <div className="text-3xl font-bold text-stamp-ink tnum">{attendancePct}%</div>
             </div>
 
             <div className="p-4 bg-paper border border-rule border-l-[3px] border-l-ink rounded-md flex items-center justify-between">

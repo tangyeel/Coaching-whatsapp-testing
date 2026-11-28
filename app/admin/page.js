@@ -54,7 +54,7 @@ const TENANT_FILTERS = [
 const DEMO_STATUS_META = {
   new: {
     label: "New",
-    badge: "bg-ochre-soft text-ochre border-ochre/20",
+    badge: "bg-ochre-soft text-ochre-ink border-ochre/20",
     accent: "border-l-ochre",
   },
   contacted: {
@@ -64,7 +64,7 @@ const DEMO_STATUS_META = {
   },
   converted: {
     label: "Converted",
-    badge: "bg-stamp-soft text-stamp border-stamp/20",
+    badge: "bg-stamp-soft text-stamp-ink border-stamp/20",
     accent: "border-l-stamp",
   },
   archived: {
@@ -610,12 +610,16 @@ export default function GlobalAdminDashboard() {
     <div className="min-h-screen bg-paper text-ink">
       <Navbar profile={profile} institute={{ name: "Global Admin Platform" }} />
 
-      <main className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6"
+      >
         {/* Header Bar */}
         <header className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 pb-5 border-b border-rule">
           <div>
-            <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-stamp">
-              <ShieldCheck className="w-3.5 h-3.5 text-stamp" />
+            <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-stamp-ink">
+              <ShieldCheck className="w-3.5 h-3.5 text-stamp-ink" />
               <span>Global Operator Ledger · Multi-Tenant RLS</span>
             </div>
             <h1 className="font-serif text-2xl sm:text-3xl font-medium text-ink tracking-tight mt-1">
@@ -663,7 +667,7 @@ export default function GlobalAdminDashboard() {
           <div className="p-4 panel col-span-2 sm:col-span-1">
             <div className="flex items-center justify-between text-ink-muted">
               <span className="text-[11px] uppercase tracking-wider font-medium">Active MRR</span>
-              <IndianRupee className="w-3.5 h-3.5 text-stamp" />
+              <IndianRupee className="w-3.5 h-3.5 text-stamp-ink" />
             </div>
             <div className="text-2xl font-semibold text-ink tnum mt-1.5">
               ₹{totalMRR.toLocaleString("en-IN")}
@@ -679,7 +683,7 @@ export default function GlobalAdminDashboard() {
               <School className="w-3.5 h-3.5 text-ink-muted" />
             </div>
             <div className="text-2xl font-semibold text-ink tnum mt-1.5">{totalTenants}</div>
-            <div className="text-[11px] text-stamp mt-1 font-medium tnum">
+            <div className="text-[11px] text-stamp-ink mt-1 font-medium tnum">
               {activeTenants} active · {Math.max(0, totalTenants - activeTenants)} suspended
             </div>
           </div>
@@ -700,18 +704,18 @@ export default function GlobalAdminDashboard() {
           <div className="p-4 panel">
             <div className="flex items-center justify-between text-ink-muted">
               <span className="text-[11px] uppercase tracking-wider font-medium">WhatsApp (Mo)</span>
-              <MessageSquare className="w-3.5 h-3.5 text-stamp" />
+              <MessageSquare className="w-3.5 h-3.5 text-stamp-ink" />
             </div>
             <div className="text-2xl font-semibold text-ink tnum mt-1.5">
               {messagesThisMonth.toLocaleString("en-IN")}
             </div>
             <div className="text-[11px] text-ink-muted mt-1 flex items-center gap-1 tnum">
               {msgGrowth >= 0 ? (
-                <span className="text-stamp inline-flex items-center gap-0.5 font-medium">
+                <span className="text-stamp-ink inline-flex items-center gap-0.5 font-medium">
                   <TrendingUp className="w-3 h-3" /> +{msgGrowth}%
                 </span>
               ) : (
-                <span className="text-terracotta inline-flex items-center gap-0.5 font-medium">
+                <span className="text-terracotta-ink inline-flex items-center gap-0.5 font-medium">
                   <TrendingDown className="w-3 h-3" /> {msgGrowth}%
                 </span>
               )}
@@ -722,18 +726,18 @@ export default function GlobalAdminDashboard() {
           <div className="p-4 panel col-span-2 lg:col-span-1">
             <div className="flex items-center justify-between text-ink-muted">
               <span className="text-[11px] uppercase tracking-wider font-medium">Tenant Health</span>
-              <Activity className={`w-3.5 h-3.5 ${dormantTenants > 0 ? "text-ochre" : "text-stamp"}`} />
+              <Activity className={`w-3.5 h-3.5 ${dormantTenants > 0 ? "text-ochre-ink" : "text-stamp-ink"}`} />
             </div>
             {dormantTenants > 0 ? (
               <>
-                <div className="text-2xl font-semibold text-ochre tnum mt-1.5">{dormantTenants}</div>
-                <div className="text-[11px] text-ochre mt-1 font-medium">
+                <div className="text-2xl font-semibold text-ochre-ink tnum mt-1.5">{dormantTenants}</div>
+                <div className="text-[11px] text-ochre-ink mt-1 font-medium">
                   Dormant (&gt;14d no dispatches)
                 </div>
               </>
             ) : (
               <>
-                <div className="text-base font-semibold text-stamp mt-2 inline-flex items-center gap-1.5">
+                <div className="text-base font-semibold text-stamp-ink mt-2 inline-flex items-center gap-1.5">
                   <CheckCircle2 className="w-4 h-4" />
                   <span>All Active</span>
                 </div>
@@ -787,7 +791,7 @@ export default function GlobalAdminDashboard() {
                   {tab.id === "demos" && newDemoCount > 0 && (
                     <span
                       className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono tnum ${
-                        isActive ? "bg-ochre text-white" : "bg-ochre-soft text-ochre"
+                        isActive ? "bg-ochre text-white" : "bg-ochre-soft text-ochre-ink"
                       }`}
                     >
                       {newDemoCount}
@@ -961,14 +965,14 @@ export default function GlobalAdminDashboard() {
                                   className="min-w-[44px] min-h-[44px] rounded text-ink-muted hover:text-ink hover:bg-well inline-flex items-center justify-center shrink-0"
                                 >
                                   {isCopied ? (
-                                    <Check className="w-3.5 h-3.5 text-stamp" />
+                                    <Check className="w-3.5 h-3.5 text-stamp-ink" />
                                   ) : (
                                     <Copy className="w-3.5 h-3.5" />
                                   )}
                                 </button>
                               </div>
                               {adminProfile?.password_changed === false ? (
-                                <span className="text-[11px] text-ochre block mt-0.5 font-medium">
+                                <span className="text-[11px] text-ochre-ink block mt-0.5 font-medium">
                                   Pending 1st login setup
                                 </span>
                               ) : (
@@ -984,7 +988,7 @@ export default function GlobalAdminDashboard() {
                                   {inst.plan_tier || "starter"}
                                   {inst.msg_limit_override !== null &&
                                     inst.msg_limit_override !== undefined && (
-                                      <span className="text-ochre font-normal ml-1 text-[11px]">
+                                      <span className="text-ochre-ink font-normal ml-1 text-[11px]">
                                         (Override)
                                       </span>
                                     )}
@@ -1004,7 +1008,7 @@ export default function GlobalAdminDashboard() {
                                   />
                                 </div>
                               ) : (
-                                <div className="text-[11px] text-stamp font-medium">
+                                <div className="text-[11px] text-stamp-ink font-medium">
                                   Unlimited allowance
                                 </div>
                               )}
@@ -1023,8 +1027,8 @@ export default function GlobalAdminDashboard() {
                                 title="Configure Meta Phone Number ID & Token"
                                 className={`inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded text-[11px] font-medium border ${
                                   hasWhatsApp
-                                    ? "bg-stamp-soft text-stamp border-stamp/20 hover:border-stamp/40"
-                                    : "bg-ochre-soft text-ochre border-ochre/20 hover:border-ochre/40"
+                                    ? "bg-stamp-soft text-stamp-ink border-stamp/20 hover:border-stamp/40"
+                                    : "bg-ochre-soft text-ochre-ink border-ochre/20 hover:border-ochre/40"
                                 }`}
                               >
                                 <KeyRound className="w-3 h-3" />
@@ -1042,14 +1046,14 @@ export default function GlobalAdminDashboard() {
                                 <span
                                   className={`inline-block px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase tracking-wide border ${
                                     inst.is_active
-                                      ? "bg-stamp-soft text-stamp border-stamp/20"
-                                      : "bg-terracotta-soft text-terracotta border-terracotta/20"
+                                      ? "bg-stamp-soft text-stamp-ink border-stamp/20"
+                                      : "bg-terracotta-soft text-terracotta-ink border-terracotta/20"
                                   }`}
                                 >
                                   {inst.is_active ? "Active" : "Suspended"}
                                 </span>
                                 {inst.isDormant && inst.is_active && (
-                                  <span className="inline-block px-1.5 py-0.2 rounded text-[11px] font-medium bg-ochre-soft text-ochre border border-ochre/20">
+                                  <span className="inline-block px-1.5 py-0.2 rounded text-[11px] font-medium bg-ochre-soft text-ochre-ink border border-ochre/20">
                                     Dormant
                                   </span>
                                 )}
@@ -1083,8 +1087,8 @@ export default function GlobalAdminDashboard() {
                                   onClick={() => setSuspendModalInst(inst)}
                                   className={`px-3 min-h-[44px] text-xs font-medium rounded-md border ${
                                     inst.is_active
-                                      ? "bg-terracotta-soft/60 hover:bg-terracotta-soft text-terracotta border-terracotta/20"
-                                      : "bg-stamp-soft hover:bg-stamp-soft/80 text-stamp border-stamp/20"
+                                      ? "bg-terracotta-soft/60 hover:bg-terracotta-soft text-terracotta-ink border-terracotta/20"
+                                      : "bg-stamp-soft hover:bg-stamp-soft/80 text-stamp-ink border-stamp/20"
                                   }`}
                                 >
                                   {inst.is_active ? "Suspend" : "Activate"}
@@ -1146,8 +1150,8 @@ export default function GlobalAdminDashboard() {
                         <span
                           className={`shrink-0 px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase border ${
                             inst.is_active
-                              ? "bg-stamp-soft text-stamp border-stamp/20"
-                              : "bg-terracotta-soft text-terracotta border-terracotta/20"
+                              ? "bg-stamp-soft text-stamp-ink border-stamp/20"
+                              : "bg-terracotta-soft text-terracotta-ink border-terracotta/20"
                           }`}
                         >
                           {inst.is_active ? "Active" : "Suspended"}
@@ -1161,7 +1165,7 @@ export default function GlobalAdminDashboard() {
                         <button
                           type="button"
                           onClick={() => handleCopyLoginLink(inst)}
-                          className="min-h-[44px] min-w-[44px] px-2 text-xs font-medium text-stamp shrink-0 inline-flex items-center justify-center gap-1"
+                          className="min-h-[44px] min-w-[44px] px-2 text-xs font-medium text-stamp-ink shrink-0 inline-flex items-center justify-center gap-1"
                         >
                           {copiedId === inst.id ? (
                             <>
@@ -1211,8 +1215,8 @@ export default function GlobalAdminDashboard() {
                           }}
                           className={`min-h-[44px] px-2 rounded-md text-xs font-medium border inline-flex items-center justify-center gap-1 ${
                             hasWhatsApp
-                              ? "bg-stamp-soft text-stamp border-stamp/20"
-                              : "bg-ochre-soft text-ochre border-ochre/20"
+                              ? "bg-stamp-soft text-stamp-ink border-stamp/20"
+                              : "bg-ochre-soft text-ochre-ink border-ochre/20"
                           }`}
                         >
                           <KeyRound className="w-3 h-3" />
@@ -1244,8 +1248,8 @@ export default function GlobalAdminDashboard() {
                           onClick={() => setSuspendModalInst(inst)}
                           className={`min-h-[44px] px-2 rounded-md text-xs font-medium border ${
                             inst.is_active
-                              ? "bg-terracotta-soft/70 text-terracotta border-terracotta/20"
-                              : "bg-stamp-soft text-stamp border-stamp/20"
+                              ? "bg-terracotta-soft/70 text-terracotta-ink border-terracotta/20"
+                              : "bg-stamp-soft text-stamp-ink border-stamp/20"
                           }`}
                         >
                           {inst.is_active ? "Suspend" : "Activate"}
@@ -1350,13 +1354,13 @@ export default function GlobalAdminDashboard() {
                         Active institutes with 0 WhatsApp messages sent this month
                       </p>
                     </div>
-                    <span className="px-2 py-0.5 rounded-md bg-ochre-soft text-ochre border border-ochre/20 text-xs font-mono tnum">
+                    <span className="px-2 py-0.5 rounded-md bg-ochre-soft text-ochre-ink border border-ochre/20 text-xs font-mono tnum">
                       {analytics.dormantCount || 0} flagged
                     </span>
                   </div>
 
                   {!analytics.dormantInstitutes || analytics.dormantInstitutes.length === 0 ? (
-                    <div className="py-6 text-center text-xs text-stamp font-medium">
+                    <div className="py-6 text-center text-xs text-stamp-ink font-medium">
                       Every active institute has sent dispatches this month.
                     </div>
                   ) : (
@@ -1388,7 +1392,7 @@ export default function GlobalAdminDashboard() {
                     <button
                       type="button"
                       onClick={() => setActiveTab("audit")}
-                      className="min-h-[44px] px-2 text-xs font-medium text-stamp hover:underline inline-flex items-center gap-1"
+                      className="min-h-[44px] px-2 text-xs font-medium text-stamp-ink hover:underline inline-flex items-center gap-1"
                     >
                       <span>Open Full Audit Log</span>
                       <ArrowUpRight className="w-3.5 h-3.5" />
@@ -1476,7 +1480,7 @@ export default function GlobalAdminDashboard() {
             </div>
 
             {demoWarning && (
-              <div className="p-3 bg-ochre-soft border border-ochre/25 rounded-lg text-xs text-ochre flex items-center gap-2">
+              <div className="p-3 bg-ochre-soft border border-ochre/25 rounded-lg text-xs text-ochre-ink flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>Demo queue notice: {demoWarning}</span>
               </div>
@@ -1563,7 +1567,7 @@ export default function GlobalAdminDashboard() {
                           <button
                             type="button"
                             onClick={() => handleConvertDemoToOnboard(lead)}
-                            className="px-3 min-h-[44px] bg-stamp-soft hover:bg-stamp hover:text-white text-stamp border border-stamp/25 rounded-md text-xs font-medium"
+                            className="px-3 min-h-[44px] bg-stamp-soft hover:bg-stamp hover:text-white text-stamp-ink border border-stamp/25 rounded-md text-xs font-medium"
                           >
                             Provision Tenant
                           </button>
@@ -1627,7 +1631,7 @@ export default function GlobalAdminDashboard() {
             </div>
 
             {auditWarning && (
-              <div className="p-3 bg-ochre-soft border border-ochre/25 rounded-lg text-xs text-ochre flex items-center gap-2">
+              <div className="p-3 bg-ochre-soft border border-ochre/25 rounded-lg text-xs text-ochre-ink flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>Audit log notice: {auditWarning}</span>
               </div>
@@ -1903,7 +1907,7 @@ export default function GlobalAdminDashboard() {
             </div>
 
             {onboardError && (
-              <div className="p-3 bg-terracotta-soft border border-terracotta/25 rounded-lg text-xs text-terracotta flex items-center gap-2">
+              <div className="p-3 bg-terracotta-soft border border-terracotta/25 rounded-lg text-xs text-terracotta-ink flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{onboardError}</span>
               </div>
@@ -1911,7 +1915,7 @@ export default function GlobalAdminDashboard() {
 
             <form onSubmit={handleOnboard} className="space-y-4">
               <div className="space-y-3">
-                <h4 className="text-[11px] font-mono uppercase tracking-wider text-stamp">
+                <h4 className="text-[11px] font-mono uppercase tracking-wider text-stamp-ink">
                   Institute Details
                 </h4>
                 <div>
@@ -2013,7 +2017,7 @@ export default function GlobalAdminDashboard() {
               </div>
 
               <div className="space-y-3 border-t border-rule pt-3">
-                <h4 className="text-[11px] font-mono uppercase tracking-wider text-stamp">
+                <h4 className="text-[11px] font-mono uppercase tracking-wider text-stamp-ink">
                   Director Account Credentials
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -2064,7 +2068,7 @@ export default function GlobalAdminDashboard() {
 
               <div className="space-y-3 border-t border-rule pt-3">
                 <div className="flex justify-between items-center">
-                  <h4 className="text-[11px] font-mono uppercase tracking-wider text-ochre">
+                  <h4 className="text-[11px] font-mono uppercase tracking-wider text-ochre-ink">
                     Meta WhatsApp Cloud API
                   </h4>
                   <span className="text-[11px] text-ink-subtle">Global Admin only</span>
@@ -2258,8 +2262,8 @@ export default function GlobalAdminDashboard() {
             <div
               className={`w-11 h-11 rounded-lg flex items-center justify-center border ${
                 suspendModalInst.is_active
-                  ? "bg-terracotta-soft border-terracotta/25 text-terracotta"
-                  : "bg-stamp-soft border-stamp/25 text-stamp"
+                  ? "bg-terracotta-soft border-terracotta/25 text-terracotta-ink"
+                  : "bg-stamp-soft border-stamp/25 text-stamp-ink"
               }`}
             >
               <AlertTriangle className="w-5 h-5" />

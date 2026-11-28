@@ -78,8 +78,8 @@ export default function InteractiveHeroDemo() {
                     aria-hidden="true"
                     className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-[11px] font-semibold ${
                       isAbsent
-                        ? "bg-terracotta-soft text-terracotta"
-                        : "bg-stamp-soft text-stamp"
+                        ? "bg-terracotta-soft text-terracotta-ink"
+                        : "bg-stamp-soft text-stamp-ink"
                     }`}
                   >
                     {s.name.split(" ").map((w) => w[0]).join("")}
@@ -91,7 +91,7 @@ export default function InteractiveHeroDemo() {
                     className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
                       isAbsent
                         ? "bg-terracotta text-white"
-                        : "bg-stamp-soft text-stamp"
+                        : "bg-stamp-soft text-stamp-ink"
                     }`}
                   >
                     {isAbsent ? "Absent" : "Present"}

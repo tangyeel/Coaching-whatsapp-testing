@@ -47,7 +47,7 @@ export default function ForgotPasswordPage() {
     >
       {sent ? (
         <div className="sheet-card p-6 sm:p-8">
-          <div className="flex h-11 w-11 items-center justify-center rounded-lg border border-stamp/20 bg-stamp-soft text-stamp">
+          <div className="flex h-11 w-11 items-center justify-center rounded-lg border border-stamp/20 bg-stamp-soft text-stamp-ink">
             <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
           </div>
           <h1 className="mt-4 font-serif text-2xl font-medium tracking-tight text-ink">
@@ -74,7 +74,7 @@ export default function ForgotPasswordPage() {
       ) : (
         <>
           <div className="mb-6">
-            <span className="auth-eyebrow block font-mono text-stamp">Account recovery</span>
+            <span className="auth-eyebrow block font-mono text-stamp-ink">Account recovery</span>
             <h1 className="mt-2 font-serif text-[30px] font-medium leading-[1.15] tracking-[-0.02em] text-ink sm:text-[34px]">
               Reset your password
             </h1>
@@ -117,7 +117,7 @@ export default function ForgotPasswordPage() {
                   />
                 </div>
                 {fieldError && (
-                  <p className="text-xs font-medium text-terracotta" role="alert">
+                  <p className="text-xs font-medium text-terracotta-ink" role="alert">
                     {fieldError}
                   </p>
                 )}
@@ -125,7 +125,7 @@ export default function ForgotPasswordPage() {
 
               {error && (
                 <div
-                  className="flex items-start gap-2 rounded-lg border border-terracotta/25 bg-terracotta-soft p-3 text-xs leading-relaxed text-terracotta"
+                  className="flex items-start gap-2 rounded-lg border border-terracotta/25 bg-terracotta-soft p-3 text-xs leading-relaxed text-terracotta-ink"
                   role="alert"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />

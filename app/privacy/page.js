@@ -45,7 +45,7 @@ export default function PrivacyPolicyPage() {
 
             {/* Document Header */}
             <header className="border-b border-rule-strong pb-8 mb-8">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-stamp-soft border border-stamp/20 text-stamp text-xs font-mono font-medium mb-3">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-stamp-soft border border-stamp/20 text-stamp-ink text-xs font-mono font-medium mb-3">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 <span>Data Protection &amp; Privacy</span>
               </div>
@@ -70,7 +70,7 @@ export default function PrivacyPolicyPage() {
                   <li key={sec.id}>
                     <a
                       href={`#${sec.id}`}
-                      className="text-ink hover:text-stamp underline-offset-4 hover:underline transition-colors inline-block py-1"
+                      className="text-ink hover:text-stamp-ink underline-offset-4 hover:underline transition-colors inline-block py-1"
                     >
                       {sec.title}
                     </a>
@@ -193,7 +193,7 @@ export default function PrivacyPolicyPage() {
                   Parents and students requesting access, correction, or deletion of academic or contact records should reach out directly to their respective coaching institute administrator. Institute administrators or prospective partners with privacy questions can contact our team via the{" "}
                   <Link
                     href="/#demo"
-                    className="text-stamp font-medium underline underline-offset-4 hover:text-stamp-hover"
+                    className="text-stamp-ink font-medium underline underline-offset-4 hover:text-stamp-hover"
                   >
                     platform onboarding walkthrough channel
                   </Link>
@@ -208,7 +208,7 @@ export default function PrivacyPolicyPage() {
                     <span className="text-ink-muted">Platform Inquiries:</span>{" "}
                     <Link
                       href="/#demo"
-                      className="text-stamp font-medium underline underline-offset-4 hover:text-stamp-hover"
+                      className="text-stamp-ink font-medium underline underline-offset-4 hover:text-stamp-hover"
                     >
                       CoachingPulse Onboarding Walkthrough Channel
                     </Link>

@@ -2,6 +2,14 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { dispatchWithRetry, formatTemplateParameters } from "@/lib/whatsapp";
 import { logAudit } from "@/lib/audit";
+import { normalizePhone } from "@/lib/utils";
+import { checkRateLimit, getClientIp, tooManyRequests } from "@/lib/rateLimit.mjs";
+
+const FIELD_LIMITS = { short: 120, long: 500 };
+
+function clipped(value, max) {
+  return String(value || "").trim().slice(0, max);
+}
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +35,29 @@ export async function POST(request) {
       );
     }
 
+    // Public endpoint that spends a WhatsApp message per submission.
+    // Ceilings are per network but generous (a front desk enrolling a dozen
+    // walk-ins in one sitting), while one parent number cannot loop the form.
+    const ip = getClientIp(request);
+    const ipLimit = checkRateLimit(`admit:ip:${ip}`, 12, 10 * 60 * 1000);
+    if (!ipLimit.allowed) {
+      return tooManyRequests(
+        ipLimit.resetInMs,
+        "Several admission forms were just submitted from this connection. Please wait a few minutes or call the institute desk directly."
+      );
+    }
+
+    const phoneDigits = normalizePhone(parent_phone);
+    if (phoneDigits) {
+      const phoneLimit = checkRateLimit(`admit:phone:${phoneDigits}`, 3, 60 * 60 * 1000);
+      if (!phoneLimit.allowed) {
+        return tooManyRequests(
+          phoneLimit.resetInMs,
+          "This phone number has already submitted admission forms recently. The institute desk will call you soon."
+        );
+      }
+    }
+
     const admin = createAdminClient();
 
     // 1. Fetch institute
@@ -45,14 +76,14 @@ export async function POST(request) {
       .from("admissions")
       .insert({
         institute_id: institute.id,
-        student_name: student_name.trim(),
+        student_name: clipped(student_name, FIELD_LIMITS.short),
         student_dob: student_dob || null,
-        parent_name: parent_name.trim(),
-        parent_phone: parent_phone.trim(),
-        parent_email: (parent_email || "").trim(),
-        address: (address || "").trim(),
+        parent_name: clipped(parent_name, FIELD_LIMITS.short),
+        parent_phone: clipped(parent_phone, 20),
+        parent_email: clipped(parent_email, FIELD_LIMITS.short),
+        address: clipped(address, FIELD_LIMITS.long),
         batch_id: batch_id || null,
-        notes: (notes || "").trim(),
+        notes: clipped(notes, FIELD_LIMITS.long),
         status: "pending",
       })
       .select()

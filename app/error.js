@@ -11,7 +11,7 @@ export default function AppError({ error, reset }) {
   return (
     <main className="min-h-screen bg-paper text-ink flex items-center justify-center px-5 py-16">
       <div className="w-full max-w-lg panel p-8 sm:p-10">
-        <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-terracotta-soft text-terracotta">
+        <span className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-terracotta-soft text-terracotta-ink">
           <AlertTriangle className="w-6 h-6" aria-hidden="true" />
         </span>
         <p className="mt-5 panel-eyebrow">Something broke</p>

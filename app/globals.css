@@ -2,29 +2,59 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Colour primitives: space-separated RGB so Tailwind can apply opacity.
+   Every theme is a swap of these numbers; the hex aliases below keep the
+   hand-written CSS in this file working unchanged. */
 :root {
-  --paper: #F1F3FB;
-  --sheet: #FFFFFF;
-  --well: #E6E9F6;
-  --ink: #0D1224;
-  --ink-muted: #4B5369;
-  --ink-subtle: #5C6478;
-  --rule: #E2E5F1;
-  --rule-strong: #CCD2E4;
-  --stamp: #4F46E5;
-  --stamp-hover: #4338CA;
-  --stamp-soft: #EDEEFF;
-  --stamp-deep: #16173F;
-  --stamp-deeper: #0B0C26;
+  color-scheme: light;
+
+  --c-paper: 241 243 251;
+  --c-sheet: 255 255 255;
+  --c-well: 230 233 246;
+  --c-ink: 13 18 36;
+  --c-ink-muted: 75 83 105;
+  --c-ink-subtle: 92 100 120;
+  --c-rule: 226 229 241;
+  --c-rule-strong: 204 210 228;
+  --c-stamp: 79 70 229;
+  --c-stamp-ink: 79 70 229;
+  --c-stamp-hover: 67 56 202;
+  --c-stamp-soft: 237 238 255;
+  --c-stamp-deep: 22 23 63;
+  --c-stamp-deeper: 11 12 38;
+  --c-iris: 124 58 237;
+  --c-iris-ink: 124 58 237;
+  --c-iris-soft: 244 235 255;
+  --c-ochre: 180 83 9;
+  --c-ochre-ink: 180 83 9;
+  --c-ochre-soft: 254 245 231;
+  --c-terracotta: 225 29 72;
+  --c-terracotta-ink: 225 29 72;
+  --c-terracotta-soft: 255 231 237;
+
+  --paper: rgb(var(--c-paper));
+  --sheet: rgb(var(--c-sheet));
+  --well: rgb(var(--c-well));
+  --ink: rgb(var(--c-ink));
+  --ink-muted: rgb(var(--c-ink-muted));
+  --ink-subtle: rgb(var(--c-ink-subtle));
+  --rule: rgb(var(--c-rule));
+  --rule-strong: rgb(var(--c-rule-strong));
+  --stamp: rgb(var(--c-stamp));
+  --stamp-hover: rgb(var(--c-stamp-hover));
+  --stamp-soft: rgb(var(--c-stamp-soft));
+  --stamp-deep: rgb(var(--c-stamp-deep));
+  --stamp-deeper: rgb(var(--c-stamp-deeper));
+  --iris: rgb(var(--c-iris));
+  --iris-soft: rgb(var(--c-iris-soft));
+  --ochre: rgb(var(--c-ochre));
+  --ochre-soft: rgb(var(--c-ochre-soft));
+  --terracotta: rgb(var(--c-terracotta));
+  --terracotta-soft: rgb(var(--c-terracotta-soft));
+
   --panel-ink: #F1F2FF;
   --panel-muted: #AEB3D9;
   --panel-rule: rgba(241, 242, 255, 0.14);
-  --iris: #7C3AED;
-  --iris-soft: #F4EBFF;
-  --ochre: #B45309;
-  --ochre-soft: #FEF5E7;
-  --terracotta: #E11D48;
-  --terracotta-soft: #FFE7ED;
 
   --ease-folio: cubic-bezier(0.16, 0.84, 0.24, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
@@ -164,7 +194,7 @@ body {
 
   /* Section eyebrow: mono, tracked out, indigo */
   .panel-eyebrow {
-    @apply font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-stamp;
+    @apply font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-stamp-ink;
   }
 
   /* Primary commit button, shared by every in-app form and toolbar */
@@ -522,6 +552,125 @@ a.btn-folio:active {
   .reveal {
     opacity: 1 !important;
     transform: none !important;
+  }
+}
+
+/* ============================================================
+   Dark theme: Ink & Iris at night.
+   Brand hues stay at their daylight values because they are used as solid
+   surfaces under white labels and inside gradients. Accent text uses the
+   -ink variants, which are lifted here so indigo, amber and rose all keep
+   AA contrast on the deep canvas. Every soft tint becomes a desaturated
+   dark plate of the same hue.
+   ============================================================ */
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --c-paper: 11 13 25;
+  --c-sheet: 20 23 39;
+  --c-well: 28 32 51;
+  --c-ink: 231 234 246;
+  --c-ink-muted: 165 172 199;
+  --c-ink-subtle: 138 146 175;
+  --c-rule: 38 43 66;
+  --c-rule-strong: 52 58 86;
+  /* Brand hues stay put: they are surfaces (bg-stamp + white label) and
+     gradients, so lightening them would sink the white text on top.
+     Only the -ink variants below lighten, and those are what accent text uses. */
+  --c-stamp-ink: 165 180 252;
+  --c-stamp-soft: 30 32 70;
+  --c-stamp-deep: 18 20 45;
+  --c-stamp-deeper: 9 10 22;
+  --c-iris-ink: 196 181 253;
+  --c-iris-soft: 42 31 66;
+  --c-ochre-ink: 251 191 36;
+  --c-ochre-soft: 61 45 20;
+  --c-terracotta-ink: 251 113 133;
+  --c-terracotta-soft: 68 24 34;
+}
+
+/* Grid lines and the hero aurora read as light-on-dark instead of ink-on-paper */
+[data-theme="dark"] .paper-grain,
+[data-theme="dark"] .hero-grid {
+  background-image:
+    linear-gradient(to right, rgba(241, 242, 255, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(241, 242, 255, 0.055) 1px, transparent 1px);
+}
+
+[data-theme="dark"] .hero-canvas {
+  background-image:
+    radial-gradient(120% 95% at 10% -18%, rgba(129, 140, 248, 0.26) 0%, rgba(129, 140, 248, 0) 62%),
+    radial-gradient(85% 75% at 100% -5%, rgba(167, 139, 250, 0.22) 0%, rgba(167, 139, 250, 0) 60%),
+    linear-gradient(180deg, #13162c 0%, #0f1122 46%, var(--paper) 100%);
+}
+
+[data-theme="dark"] .section-tint {
+  background-image:
+    radial-gradient(70% 120% at 0% 0%, rgba(129, 140, 248, 0.12) 0%, rgba(129, 140, 248, 0) 55%),
+    radial-gradient(60% 120% at 100% 100%, rgba(167, 139, 250, 0.1) 0%, rgba(167, 139, 250, 0) 55%),
+    linear-gradient(180deg, #14172c 0%, var(--paper) 100%);
+}
+
+[data-theme="dark"] .card-iris {
+  background-image: linear-gradient(
+    150deg,
+    rgba(129, 140, 248, 0.16) 0%,
+    rgba(167, 139, 250, 0.07) 42%,
+    rgba(20, 23, 39, 0) 74%
+  );
+}
+
+[data-theme="dark"] .demo-frame {
+  background-image: linear-gradient(
+    150deg,
+    rgba(129, 140, 248, 0.6) 0%,
+    rgba(167, 139, 250, 0.32) 42%,
+    rgba(52, 58, 86, 0.9) 100%
+  );
+}
+
+/* Depth on a dark canvas comes from black, not from ink-coloured haze */
+[data-theme="dark"] .panel,
+[data-theme="dark"] .panel-strong,
+[data-theme="dark"] .panel-tile,
+[data-theme="dark"] .sheet-card {
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.5),
+    0 22px 44px -30px rgba(0, 0, 0, 0.95);
+}
+
+[data-theme="dark"] .field-folio {
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme="dark"] .field-folio:hover:not(:focus) {
+  border-color: #414867;
+}
+
+[data-theme="dark"] ::-webkit-scrollbar-thumb {
+  background: #3A4160;
+}
+
+[data-theme="dark"] ::-webkit-scrollbar-thumb:hover {
+  background: #4A5273;
+}
+
+/* Receipts and report cards must stay paper-white even when the app is dark */
+@media print {
+  :root,
+  [data-theme="dark"] {
+    --c-paper: 255 255 255;
+    --c-sheet: 255 255 255;
+    --c-well: 245 246 250;
+    --c-ink: 13 18 36;
+    --c-ink-muted: 75 83 105;
+    --c-ink-subtle: 92 100 120;
+    --c-rule: 226 229 241;
+    --c-rule-strong: 204 210 228;
+    --c-stamp: 79 70 229;
+    --c-stamp-hover: 67 56 202;
+    --c-stamp-soft: 237 238 255;
   }
 }
 
