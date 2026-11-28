@@ -174,7 +174,7 @@ export default function AttendanceAnalyticsView({ batches }) {
               Frequent Absentees (3+ Absences in 30 Days)
             </h3>
           </div>
-          <span className="text-[11px] px-2.5 py-0.5 rounded bg-ochre-soft text-ochre font-mono font-semibold tnum">
+          <span className="text-[11px] px-2.5 py-0.5 rounded-md bg-ochre-soft text-ochre font-mono font-semibold tnum">
             {atRiskStudents.length} Students Flagged
           </span>
         </div>
@@ -205,7 +205,7 @@ export default function AttendanceAnalyticsView({ batches }) {
                     </td>
                     <td className="py-2.5 px-3 text-ink-muted">{s.batch}</td>
                     <td className="py-2.5 px-3 text-center">
-                      <span className="px-2 py-0.5 rounded bg-terracotta-soft text-terracotta font-mono font-semibold tnum">
+                      <span className="px-2 py-0.5 rounded-md bg-terracotta-soft text-terracotta font-mono font-semibold tnum">
                         {s.absence_count} Days
                       </span>
                     </td>

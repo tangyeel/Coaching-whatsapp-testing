@@ -88,7 +88,7 @@ export default function InteractiveHeroDemo() {
                     {s.name}
                   </span>
                   <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                    className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide ${
                       isAbsent
                         ? "bg-terracotta text-white"
                         : "bg-stamp-soft text-stamp"
@@ -129,7 +129,7 @@ export default function InteractiveHeroDemo() {
               <p className="truncate text-[13px] font-semibold leading-tight">
                 {dispatched.parent}
               </p>
-              <p className="truncate text-[10px] leading-tight text-white/70 tnum">
+              <p className="truncate text-[11px] leading-tight text-white/70 tnum">
                 {dispatched.phone}
               </p>
             </div>
@@ -151,7 +151,7 @@ export default function InteractiveHeroDemo() {
               style={{ backgroundColor: WA.bubble }}
             >
               <p
-                className="text-[10px] font-bold uppercase tracking-wide"
+                className="text-[11px] font-bold uppercase tracking-wide"
                 style={{ color: "#065E52" }}
               >
                 Sankalp Science Academy

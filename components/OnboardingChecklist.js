@@ -112,7 +112,7 @@ export default function OnboardingChecklist({
           <div>
             <h3 className="text-sm font-semibold text-ink flex items-center gap-2">
               <span>Institute Setup Complete</span>
-              <span className="px-2 py-0.5 rounded text-[11px] bg-sheet text-stamp font-mono font-semibold border border-stamp/20 tnum">
+              <span className="px-2 py-0.5 rounded-md text-[11px] bg-sheet text-stamp font-mono font-semibold border border-stamp/20 tnum">
                 5 / 5
               </span>
             </h3>
@@ -139,7 +139,7 @@ export default function OnboardingChecklist({
             <h3 className="font-serif text-lg font-medium text-ink">
               Institute Setup Checklist
             </h3>
-            <span className="text-xs font-mono text-stamp bg-stamp-soft border border-stamp/20 px-2 py-0.5 rounded tnum">
+            <span className="text-xs font-mono text-stamp bg-stamp-soft border border-stamp/20 px-2 py-0.5 rounded-md tnum">
               {completedCount} of {steps.length} done
             </span>
           </div>
@@ -205,7 +205,7 @@ export default function OnboardingChecklist({
                     {step.isDone ? "Mark Unverified" : "Mark Verified"}
                   </button>
                 ) : (
-                  <span className="text-[10px] font-mono text-ink-subtle uppercase tracking-wider">
+                  <span className="text-[11px] font-mono text-ink-subtle uppercase tracking-wider">
                     {step.isDone ? "Complete" : "Pending"}
                   </span>
                 )}

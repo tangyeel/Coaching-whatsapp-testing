@@ -91,7 +91,7 @@ export default function HomePage() {
         {/* 1. HERO */}
         <section
           id="hero-section"
-          className="relative overflow-hidden border-b border-rule pt-10 pb-16 sm:pt-16 sm:pb-24"
+          className="hero-canvas relative overflow-hidden border-b border-rule pt-10 pb-16 sm:pt-16 sm:pb-24"
         >
           <div aria-hidden="true" className="hero-aurora pointer-events-none absolute inset-0" />
           <div aria-hidden="true" className="hero-grid pointer-events-none absolute inset-0 opacity-70" />
@@ -99,8 +99,8 @@ export default function HomePage() {
           <div className="relative z-10 max-w-6xl mx-auto px-5 sm:px-8">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-center">
               <div className="lg:col-span-6">
-                <p className="hero-rise inline-flex items-center gap-2 rounded-full border border-rule-strong bg-sheet px-3 py-1.5 text-[11px] font-mono font-medium tracking-wide text-stamp">
-                  <span className="pulse-dot h-1.5 w-1.5 rounded-full bg-stamp" aria-hidden="true" />
+                <p className="hero-rise inline-flex items-center gap-2 rounded-full border border-stamp bg-stamp px-3 py-1.5 text-[11px] font-mono font-medium tracking-wide text-white shadow-[0_10px_22px_-16px_rgba(79,70,229,0.95)]">
+                  <span className="pulse-dot h-1.5 w-1.5 rounded-full bg-white" aria-hidden="true" />
                   {HERO_COPY.eyebrow}
                 </p>
 
@@ -168,9 +168,9 @@ export default function HomePage() {
               >
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute -inset-6 rounded-3xl bg-gradient-to-br from-stamp/20 via-iris/15 to-transparent blur-2xl"
+                  className="pointer-events-none absolute -inset-6 rounded-3xl bg-gradient-to-br from-stamp/30 via-iris/25 to-transparent blur-2xl"
                 />
-                <div className="relative float-y">
+                <div className="relative float-y demo-frame rounded-2xl p-px">
                   <InteractiveHeroDemo />
                 </div>
               </div>
@@ -193,7 +193,7 @@ export default function HomePage() {
             <div className="mt-10 grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-6">
               {THREE_STEPS.map((step, index) => (
                 <Reveal key={step.number} delay={index * 90}>
-                  <div className="group relative h-full overflow-hidden rounded-xl border border-rule bg-sheet p-6 sheet-lift">
+                  <div className="card-iris group relative h-full overflow-hidden rounded-xl border border-rule bg-sheet p-6 sheet-lift hover:border-stamp/30">
                     <span
                       aria-hidden="true"
                       className="pointer-events-none absolute -right-2 -top-5 font-serif text-[72px] font-medium leading-none text-stamp/10"
@@ -219,7 +219,7 @@ export default function HomePage() {
         {/* 3. FEATURES */}
         <section
           id="features"
-          className="relative py-16 sm:py-24 bg-well/60 border-y border-rule"
+          className="section-tint relative py-16 sm:py-24 border-y border-rule"
         >
           <div className="max-w-6xl mx-auto px-5 sm:px-8">
             <Reveal>
@@ -281,7 +281,7 @@ export default function HomePage() {
               </Reveal>
 
               <Reveal delay={140}>
-                <div className="relative h-full overflow-hidden rounded-xl border border-stamp/25 bg-sheet p-6 shadow-sheet">
+                <div className="card-iris relative h-full overflow-hidden rounded-xl border border-stamp/25 bg-sheet p-6 shadow-sheet">
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-stamp via-iris to-stamp"
@@ -310,7 +310,10 @@ export default function HomePage() {
         <section id="faq" className="py-16 sm:py-24 border-t border-rule">
           <div className="max-w-3xl mx-auto px-5 sm:px-8">
             <Reveal>
-              <h2 className="font-serif text-2xl sm:text-3xl font-medium text-ink tracking-tight">
+              <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-stamp">
+                Questions
+              </p>
+              <h2 className="mt-3 font-serif text-2xl sm:text-3xl font-medium text-ink tracking-tight">
                 Common questions
               </h2>
             </Reveal>

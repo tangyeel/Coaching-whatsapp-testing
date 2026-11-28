@@ -8,6 +8,8 @@ const newsreader = Newsreader({
   style: ["normal", "italic"],
   variable: "--font-serif",
   display: "swap",
+  // Next cannot derive override metrics for Newsreader; leaving the automatic
+  // fallback on fails the build, so the variable falls back to the stack below.
   adjustFontFallback: false,
 });
 
@@ -60,7 +62,7 @@ export const viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#F6F7FC",
+  themeColor: "#F1F3FB",
 };
 
 export default function RootLayout({ children }) {

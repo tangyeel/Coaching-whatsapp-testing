@@ -33,6 +33,8 @@ import {
   Phone,
   Mail,
 } from "lucide-react";
+import useDialogKeys from "@/components/ui/useDialogKeys";
+import PortalSkeleton from "@/components/ui/PortalSkeleton";
 
 const TABS = [
   { id: "tenants", label: "Tenants Ledger", icon: School },
@@ -247,6 +249,13 @@ export default function GlobalAdminDashboard() {
       setLoadingDemos(false);
     }
   }, []);
+
+  // Same dialog keyboard contract as the institute ledger.
+  useDialogKeys(Boolean(showQuotaModal && selectedInstForQuota), () => setShowQuotaModal(false));
+  useDialogKeys(Boolean(metaModalInst), () => setMetaModalInst(null));
+  useDialogKeys(showOnboardModal, () => setShowOnboardModal(false));
+  useDialogKeys(showLogDemoModal, () => setShowLogDemoModal(false));
+  useDialogKeys(Boolean(suspendModalInst), () => setSuspendModalInst(null));
 
   useEffect(() => {
     async function init() {
@@ -594,14 +603,7 @@ export default function GlobalAdminDashboard() {
   const newDemoCount = demoRequests.filter((d) => d.status === "new").length;
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-paper flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <div className="w-7 h-7 border-2 border-stamp border-t-transparent rounded-full animate-spin" />
-          <span className="text-xs font-mono text-ink-muted">Loading platform ledger...</span>
-        </div>
-      </div>
-    );
+    return <PortalSkeleton label="Loading platform ledger" tiles={4} />;
   }
 
   return (
@@ -775,7 +777,7 @@ export default function GlobalAdminDashboard() {
                   <span>{tab.label}</span>
                   {tab.id === "tenants" && (
                     <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-mono tnum ${
+                      className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono tnum ${
                         isActive ? "bg-white/20 text-white" : "bg-sheet text-ink-muted border border-rule"
                       }`}
                     >
@@ -784,7 +786,7 @@ export default function GlobalAdminDashboard() {
                   )}
                   {tab.id === "demos" && newDemoCount > 0 && (
                     <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-mono tnum ${
+                      className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono tnum ${
                         isActive ? "bg-ochre text-white" : "bg-ochre-soft text-ochre"
                       }`}
                     >
@@ -935,10 +937,10 @@ export default function GlobalAdminDashboard() {
                                     <span className="text-[11px] text-ink-muted font-mono">
                                       {inst.slug}
                                     </span>
-                                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-well text-ink-muted border border-rule font-mono tnum">
+                                    <span className="text-[11px] px-1.5 py-0.2 rounded bg-well text-ink-muted border border-rule font-mono tnum">
                                       {batchCount}b
                                     </span>
-                                    <span className="text-[10px] px-1.5 py-0.2 rounded bg-well text-ink-muted border border-rule font-mono tnum">
+                                    <span className="text-[11px] px-1.5 py-0.2 rounded bg-well text-ink-muted border border-rule font-mono tnum">
                                       {studentCount}s
                                     </span>
                                   </div>
@@ -1029,7 +1031,7 @@ export default function GlobalAdminDashboard() {
                                 <span>{hasWhatsApp ? "Live" : "No Creds"}</span>
                               </button>
                               {inst.phone_number_id && (
-                                <div className="text-[10px] font-mono text-ink-subtle mt-0.5 truncate max-w-[120px]">
+                                <div className="text-[11px] font-mono text-ink-subtle mt-0.5 truncate max-w-[120px]">
                                   ID: {inst.phone_number_id}
                                 </div>
                               )}
@@ -1038,7 +1040,7 @@ export default function GlobalAdminDashboard() {
                             <td className="py-2.5 px-4 text-center align-middle">
                               <div className="inline-flex flex-col items-center gap-1">
                                 <span
-                                  className={`inline-block px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wide border ${
+                                  className={`inline-block px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase tracking-wide border ${
                                     inst.is_active
                                       ? "bg-stamp-soft text-stamp border-stamp/20"
                                       : "bg-terracotta-soft text-terracotta border-terracotta/20"
@@ -1047,7 +1049,7 @@ export default function GlobalAdminDashboard() {
                                   {inst.is_active ? "Active" : "Suspended"}
                                 </span>
                                 {inst.isDormant && inst.is_active && (
-                                  <span className="inline-block px-1.5 py-0.2 rounded text-[10px] font-medium bg-ochre-soft text-ochre border border-ochre/20">
+                                  <span className="inline-block px-1.5 py-0.2 rounded text-[11px] font-medium bg-ochre-soft text-ochre border border-ochre/20">
                                     Dormant
                                   </span>
                                 )}
@@ -1142,7 +1144,7 @@ export default function GlobalAdminDashboard() {
                           </div>
                         </div>
                         <span
-                          className={`shrink-0 px-2 py-0.5 rounded text-[10px] font-semibold uppercase border ${
+                          className={`shrink-0 px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase border ${
                             inst.is_active
                               ? "bg-stamp-soft text-stamp border-stamp/20"
                               : "bg-terracotta-soft text-terracotta border-terracotta/20"
@@ -1348,7 +1350,7 @@ export default function GlobalAdminDashboard() {
                         Active institutes with 0 WhatsApp messages sent this month
                       </p>
                     </div>
-                    <span className="px-2 py-0.5 rounded bg-ochre-soft text-ochre border border-ochre/20 text-xs font-mono tnum">
+                    <span className="px-2 py-0.5 rounded-md bg-ochre-soft text-ochre border border-ochre/20 text-xs font-mono tnum">
                       {analytics.dormantCount || 0} flagged
                     </span>
                   </div>
@@ -1405,7 +1407,7 @@ export default function GlobalAdminDashboard() {
                           className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs"
                         >
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-well border border-rule text-ink shrink-0">
+                            <span className="font-mono text-[11px] px-1.5 py-0.5 rounded-md bg-well border border-rule text-ink shrink-0">
                               {ev.action}
                             </span>
                             <span className="text-ink truncate">
@@ -1502,12 +1504,12 @@ export default function GlobalAdminDashboard() {
                               {lead.institute_name}
                             </span>
                             <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase border ${meta.badge}`}
+                              className={`px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase border ${meta.badge}`}
                             >
                               {meta.label}
                             </span>
                             {lead.student_count_estimate && (
-                              <span className="px-2 py-0.5 rounded bg-well border border-rule text-[11px] font-mono text-ink-muted tnum">
+                              <span className="px-2 py-0.5 rounded-md bg-well border border-rule text-[11px] font-mono text-ink-muted tnum">
                                 {lead.student_count_estimate} students
                               </span>
                             )}
@@ -1663,7 +1665,7 @@ export default function GlobalAdminDashboard() {
                             {formatTimestamp(log.created_at)}
                           </td>
                           <td className="py-2.5 px-4">
-                            <span className="inline-block px-2 py-0.5 rounded bg-well border border-rule font-mono text-[11px] text-ink">
+                            <span className="inline-block px-2 py-0.5 rounded-md bg-well border border-rule font-mono text-[11px] text-ink">
                               {log.action}
                             </span>
                           </td>
@@ -1672,7 +1674,7 @@ export default function GlobalAdminDashboard() {
                               {log.entity_name || log.entity_type || "-"}
                             </div>
                             {log.entity_id && (
-                              <div className="font-mono text-[10px] text-ink-subtle">
+                              <div className="font-mono text-[11px] text-ink-subtle">
                                 {log.entity_id}
                               </div>
                             )}

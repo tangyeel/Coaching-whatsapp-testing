@@ -3,9 +3,9 @@
 @tailwind utilities;
 
 :root {
-  --paper: #F6F7FC;
+  --paper: #F1F3FB;
   --sheet: #FFFFFF;
-  --well: #ECEEF8;
+  --well: #E6E9F6;
   --ink: #0D1224;
   --ink-muted: #4B5369;
   --ink-subtle: #5C6478;
@@ -330,6 +330,54 @@ a.btn-folio:active {
   .cta-sheen:hover::after {
     animation: sheen 720ms var(--ease-folio);
   }
+}
+
+/* Loading placeholders: the student portal already asked for .skeleton,
+   which had never been defined, so its blocks rendered empty. */
+.skeleton {
+  display: block;
+  border-radius: 0.5rem;
+  background-color: var(--well);
+  animation: skeleton-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 1; }
+  50%      { opacity: 0.55; }
+}
+
+/* Marketing canvas tints: light, but never flat white */
+.hero-canvas {
+  background-image:
+    radial-gradient(120% 95% at 10% -18%, rgba(79, 70, 229, 0.22) 0%, rgba(79, 70, 229, 0) 60%),
+    radial-gradient(85% 75% at 100% -5%, rgba(124, 58, 237, 0.2) 0%, rgba(124, 58, 237, 0) 58%),
+    linear-gradient(180deg, #e8ebff 0%, #eff1fd 46%, var(--paper) 100%);
+}
+
+.section-tint {
+  background-image:
+    radial-gradient(70% 120% at 0% 0%, rgba(79, 70, 229, 0.08) 0%, rgba(79, 70, 229, 0) 55%),
+    radial-gradient(60% 120% at 100% 100%, rgba(124, 58, 237, 0.07) 0%, rgba(124, 58, 237, 0) 55%),
+    linear-gradient(180deg, #f0f2fe 0%, var(--paper) 100%);
+}
+
+.card-iris {
+  background-image: linear-gradient(
+    150deg,
+    rgba(79, 70, 229, 0.12) 0%,
+    rgba(124, 58, 237, 0.05) 42%,
+    rgba(255, 255, 255, 0) 74%
+  );
+}
+
+/* One-pixel gradient frame so the hero screenshot reads as the focus */
+.demo-frame {
+  background-image: linear-gradient(
+    150deg,
+    rgba(79, 70, 229, 0.55) 0%,
+    rgba(124, 58, 237, 0.28) 42%,
+    rgba(204, 210, 228, 0.8) 100%
+  );
 }
 
 /* Deep closing panel */

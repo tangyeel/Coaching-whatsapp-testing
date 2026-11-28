@@ -1,7 +1,8 @@
 "use client";
-import { useState, useRef, useEffect } from "react";
+import { useRef, useState } from "react";
 import { normalizePhone } from "@/lib/utils";
 import { UploadCloud, AlertCircle, X, FileSpreadsheet } from "lucide-react";
+import useDialogKeys from "@/components/ui/useDialogKeys";
 
 export default function ExcelStudentImportModal({
   isOpen,
@@ -16,14 +17,8 @@ export default function ExcelStudentImportModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e) => {
-      if (e.key === "Escape") onClose?.();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [isOpen, onClose]);
+
+  useDialogKeys(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -254,11 +249,11 @@ export default function ExcelStudentImportModal({
                         <td className="py-1.5 px-3 text-ink-muted tnum">{r.roll_no || "-"}</td>
                         <td className="py-1.5 px-3 text-right">
                           {r.isValid ? (
-                            <span className="text-stamp text-[10px] font-bold uppercase">
+                            <span className="text-stamp text-[11px] font-bold uppercase">
                               Ready
                             </span>
                           ) : (
-                            <span className="text-terracotta text-[10px] font-bold uppercase">
+                            <span className="text-terracotta text-[11px] font-bold uppercase">
                               Incomplete
                             </span>
                           )}

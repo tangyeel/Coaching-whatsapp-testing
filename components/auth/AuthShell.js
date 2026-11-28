@@ -57,7 +57,7 @@ export default function AuthShell({
               <span className="auth-eyebrow font-mono text-[color:var(--panel-muted)]">
                 Daily roll-call
               </span>
-              <span className="font-mono text-[10px] uppercase tracking-wider text-[color:var(--panel-muted)]">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-[color:var(--panel-muted)]">
                 Sample
               </span>
             </div>
@@ -78,7 +78,7 @@ export default function AuthShell({
                     </span>
                   </span>
                   <span
-                    className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide ${
+                    className={`rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wide ${
                       row.tone === "ok"
                         ? "bg-[rgba(196,181,253,0.16)] text-[#DDD6FE]"
                         : "bg-[rgba(253,164,175,0.16)] text-[#FDA4AF]"

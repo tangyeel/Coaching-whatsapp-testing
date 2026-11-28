@@ -3,6 +3,7 @@ import { useState } from "react";
 import { X, CheckCircle2, AlertCircle, Zap, ShieldCheck } from "lucide-react";
 import { PLAN_LIST } from "@/lib/plans";
 import { toast } from "@/components/Toast";
+import useDialogKeys from "@/components/ui/useDialogKeys";
 
 export default function PlanUpgradeModal({
   isOpen,
@@ -13,6 +14,8 @@ export default function PlanUpgradeModal({
   const [selectedTier, setSelectedTier] = useState("growth");
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+
+  useDialogKeys(isOpen, onClose);
 
   if (!isOpen) return null;
 
@@ -157,7 +160,7 @@ export default function PlanUpgradeModal({
                     <div className="flex items-center justify-between mb-1">
                       <span className="font-semibold text-sm text-ink">{plan.label}</span>
                       {isCurrent && (
-                        <span className="text-[10px] px-2 py-0.5 rounded bg-sheet border border-rule text-ink-muted font-mono uppercase">
+                        <span className="text-[11px] px-2 py-0.5 rounded-md bg-sheet border border-rule text-ink-muted font-mono uppercase">
                           Current
                         </span>
                       )}

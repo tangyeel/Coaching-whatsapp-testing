@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { MessageSquare, Send, X, AlertCircle, CheckCircle2, Users } from "lucide-react";
+import useDialogKeys from "@/components/ui/useDialogKeys";
 
 export default function BroadcastModal({
   isOpen,
@@ -16,6 +17,8 @@ export default function BroadcastModal({
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
+
+  useDialogKeys(isOpen, onClose);
 
   if (!isOpen) return null;
 

@@ -1,7 +1,7 @@
 "use client";
-import { useEffect } from "react";
 import { formatCurrency, formatDate, getContrastInk } from "@/lib/utils";
 import { Printer, X, CheckCircle2 } from "lucide-react";
+import useDialogKeys from "@/components/ui/useDialogKeys";
 
 export default function InvoiceReceiptModal({
   isOpen,
@@ -10,14 +10,8 @@ export default function InvoiceReceiptModal({
   institute,
   type = "receipt",
 }) {
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e) => {
-      if (e.key === "Escape") onClose?.();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [isOpen, onClose]);
+
+  useDialogKeys(isOpen, onClose);
 
   if (!isOpen || !data) return null;
 
@@ -45,7 +39,7 @@ export default function InvoiceReceiptModal({
             <h2 id="receipt-modal-title" className="text-sm font-semibold text-ink">
               {isReceipt ? "Official Payment Receipt" : "Fee Invoice"}
             </h2>
-            <span className="text-xs px-2 py-0.5 rounded bg-well border border-rule text-ink-muted font-mono">
+            <span className="text-xs px-2 py-0.5 rounded-md bg-well border border-rule text-ink-muted font-mono">
               {isReceipt ? data.receipt_no : invoice.invoice_no}
             </span>
           </div>
@@ -147,13 +141,13 @@ export default function InvoiceReceiptModal({
               </div>
               <div className="mt-1">
                 {isReceipt ? (
-                  <span className="inline-flex items-center gap-1 text-stamp bg-stamp-soft px-2 py-0.5 rounded text-[11px] font-semibold">
+                  <span className="inline-flex items-center gap-1 text-stamp bg-stamp-soft px-2 py-0.5 rounded-md text-[11px] font-semibold">
                     <CheckCircle2 className="w-3 h-3" />
                     <span>Paid via {String(data.payment_mode || "Cash").toUpperCase()}</span>
                   </span>
                 ) : (
                   <span
-                    className={`inline-block px-2 py-0.5 rounded text-[11px] font-semibold uppercase ${
+                    className={`inline-block px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase ${
                       invoice.status === "paid"
                         ? "bg-stamp-soft text-stamp"
                         : "bg-ochre-soft text-ochre"

@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { MessageSquare, X, Tag, Undo } from "lucide-react";
 import { toast } from "@/components/Toast";
+import useDialogKeys from "@/components/ui/useDialogKeys";
 
 export default function TemplateEditorModal({ isOpen, onClose }) {
   const [templates, setTemplates] = useState([]);
@@ -88,6 +89,8 @@ export default function TemplateEditorModal({ isOpen, onClose }) {
     }
   }
 
+  useDialogKeys(isOpen, onClose);
+
   if (!isOpen) return null;
 
   const currentTemplate = templates.find((t) => t.key === selectedKey);
@@ -168,7 +171,7 @@ export default function TemplateEditorModal({ isOpen, onClose }) {
                     <span>{t.label}</span>
                     {t.isCustomized && (
                       <span
-                        className={`text-[10px] px-1.5 py-0.5 rounded font-mono uppercase ${
+                        className={`text-[11px] px-1.5 py-0.5 rounded-md font-mono uppercase ${
                           selectedKey === t.key
                             ? "bg-white/20 text-white"
                             : "bg-stamp-soft text-stamp"
@@ -236,7 +239,7 @@ export default function TemplateEditorModal({ isOpen, onClose }) {
                   </div>
 
                   <div className="p-4 bg-paper border border-rule rounded-md space-y-1.5">
-                    <div className="text-[10px] font-mono uppercase tracking-wider text-stamp font-semibold">
+                    <div className="text-[11px] font-mono uppercase tracking-wider text-stamp font-semibold">
                       Sample Simulation Preview
                     </div>
                     <div className="bg-sheet border border-rule border-l-[3px] border-l-stamp rounded p-3 text-xs text-ink leading-relaxed">

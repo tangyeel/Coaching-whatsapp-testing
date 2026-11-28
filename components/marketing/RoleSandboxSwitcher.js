@@ -301,7 +301,7 @@ export default function RoleSandboxSwitcher() {
                     </div>
                   </div>
                 </div>
-                <span className="text-[10px] font-mono bg-white/15 px-2 py-0.5 rounded">
+                <span className="text-[11px] font-mono bg-white/15 px-2 py-0.5 rounded-md">
                   Sample Simulation
                 </span>
               </div>
@@ -327,7 +327,7 @@ export default function RoleSandboxSwitcher() {
                         <div className="whitespace-pre-line">
                           {isUser ? m.text : formatWhatsAppText(m.text)}
                         </div>
-                        <div className="flex items-center justify-end gap-1 text-[10px] font-mono text-ink-subtle mt-1 tnum">
+                        <div className="flex items-center justify-end gap-1 text-[11px] font-mono text-ink-subtle mt-1 tnum">
                           <span>{m.time}</span>
                           {isUser && <CheckCheck className="w-3.5 h-3.5 text-stamp" />}
                         </div>
@@ -480,10 +480,10 @@ export default function RoleSandboxSwitcher() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-stamp bg-stamp-soft px-2 py-0.5 rounded font-semibold">
+                  <span className="text-[11px] font-mono uppercase tracking-wider text-stamp bg-stamp-soft px-2 py-0.5 rounded-md font-semibold">
                     Sample Simulation
                   </span>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-paper border border-rule text-[11px] font-mono text-ink">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-paper border border-rule text-[11px] font-mono text-ink">
                     <Printer className="w-3 h-3" /> A4 Ready
                   </span>
                 </div>
@@ -491,17 +491,17 @@ export default function RoleSandboxSwitcher() {
 
               <div className="grid grid-cols-2 gap-3 tnum">
                 <div className="p-3 bg-paper border border-rule border-l-[3px] border-l-stamp rounded">
-                  <div className="text-[10px] font-semibold uppercase text-ink-muted">Attendance</div>
+                  <div className="text-[11px] font-semibold uppercase text-ink-muted">Attendance</div>
                   <div className="text-xl font-bold text-stamp">92%</div>
                 </div>
                 <div className="p-3 bg-paper border border-rule rounded">
-                  <div className="text-[10px] font-semibold uppercase text-ink-muted">Latest Test</div>
+                  <div className="text-[11px] font-semibold uppercase text-ink-muted">Latest Test</div>
                   <div className="text-xl font-bold text-ink">47 / 50</div>
                 </div>
               </div>
 
               <div className="border-l-2 border-stamp pl-3 py-1">
-                <div className="text-[10px] uppercase font-semibold text-ink-muted">
+                <div className="text-[11px] uppercase font-semibold text-ink-muted">
                   Faculty Margin Note
                 </div>
                 <p className="font-serif italic text-sm text-ink">
@@ -554,7 +554,7 @@ export default function RoleSandboxSwitcher() {
                           <td className="py-2.5 px-3 text-right tnum text-ink-muted">{s.attendancePct}</td>
                           <td className="py-2.5 px-3 text-right tnum">
                             <span
-                              className={`px-2 py-0.5 rounded font-mono font-semibold text-[11px] ${
+                              className={`px-2 py-0.5 rounded-md font-mono font-semibold text-[11px] ${
                                 isDue ? "bg-ochre-soft text-ochre" : "bg-stamp-soft text-stamp"
                               }`}
                             >

@@ -1,7 +1,7 @@
 "use client";
-import { useEffect } from "react";
 import { formatDate, getContrastInk } from "@/lib/utils";
 import { Printer, X, GraduationCap } from "lucide-react";
+import useDialogKeys from "@/components/ui/useDialogKeys";
 
 export default function ReportCardModal({
   isOpen,
@@ -11,14 +11,8 @@ export default function ReportCardModal({
   attendanceStats,
   assessmentResults,
 }) {
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e) => {
-      if (e.key === "Escape") onClose?.();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [isOpen, onClose]);
+
+  useDialogKeys(isOpen, onClose);
 
   if (!isOpen || !student) return null;
 
@@ -125,7 +119,7 @@ export default function ReportCardModal({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-paper p-4 rounded-md border border-rule mb-6 text-xs print-keep">
             <div>
-              <span className="text-ink-subtle block font-semibold uppercase tracking-wider text-[10px]">
+              <span className="text-ink-subtle block font-semibold uppercase tracking-wider text-[11px]">
                 Student Name
               </span>
               <span className="font-serif text-base font-medium text-ink block mt-0.5">
@@ -133,7 +127,7 @@ export default function ReportCardModal({
               </span>
             </div>
             <div>
-              <span className="text-ink-subtle block font-semibold uppercase tracking-wider text-[10px]">
+              <span className="text-ink-subtle block font-semibold uppercase tracking-wider text-[11px]">
                 Roll No &amp; Batch
               </span>
               <span className="text-sm font-medium text-ink tnum block mt-0.5">
@@ -142,7 +136,7 @@ export default function ReportCardModal({
               </span>
             </div>
             <div>
-              <span className="text-ink-subtle block font-semibold uppercase tracking-wider text-[10px]">
+              <span className="text-ink-subtle block font-semibold uppercase tracking-wider text-[11px]">
                 Guardian Correspondence
               </span>
               <span className="text-ink tnum block mt-0.5 font-mono text-[11px]">
@@ -224,7 +218,7 @@ export default function ReportCardModal({
                         {r.marks_obtained}
                       </td>
                       <td className="py-2.5 px-3 text-center">
-                        <span className="px-2 py-0.5 rounded font-mono font-semibold text-[11px] bg-paper border border-rule text-ink">
+                        <span className="px-2 py-0.5 rounded-md font-mono font-semibold text-[11px] bg-paper border border-rule text-ink">
                           {r.grade || "-"}
                         </span>
                       </td>
@@ -237,7 +231,7 @@ export default function ReportCardModal({
 
           <div className="border-t border-rule pt-6 grid grid-cols-1 sm:grid-cols-2 gap-8 text-xs text-ink-muted print-keep">
             <div className="border-l-2 border-stamp pl-3">
-              <span className="font-semibold text-ink uppercase tracking-wider text-[10px] block mb-1">
+              <span className="font-semibold text-ink uppercase tracking-wider text-[11px] block mb-1">
                 Faculty Margin Note
               </span>
               <p className="font-serif italic text-sm text-ink leading-relaxed">

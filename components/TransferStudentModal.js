@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { ArrowRightLeft, AlertTriangle, X } from "lucide-react";
+import useDialogKeys from "@/components/ui/useDialogKeys";
 
 export default function TransferStudentModal({
   isOpen,
@@ -14,6 +15,8 @@ export default function TransferStudentModal({
   const [confirmed, setConfirmed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useDialogKeys(isOpen, onClose);
 
   if (!isOpen || !student) return null;
 

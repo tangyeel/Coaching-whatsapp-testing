@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { User, Receipt, X } from "lucide-react";
+import useDialogKeys from "@/components/ui/useDialogKeys";
 
 export default function StudentProfileModal({ isOpen, onClose, student }) {
   const [activeSubTab, setActiveSubTab] = useState("overview");
@@ -26,6 +27,8 @@ export default function StudentProfileModal({ isOpen, onClose, student }) {
 
     fetchStudentHistory();
   }, [student, isOpen]);
+
+  useDialogKeys(isOpen, onClose);
 
   if (!isOpen || !student) return null;
 
@@ -184,7 +187,7 @@ export default function StudentProfileModal({ isOpen, onClose, student }) {
                           </td>
                           <td className="py-2.5 px-3 text-center">
                             <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${
+                              className={`px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase ${
                                 inv.status === "paid"
                                   ? "bg-stamp-soft text-stamp"
                                   : "bg-ochre-soft text-ochre"

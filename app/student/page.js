@@ -430,7 +430,7 @@ export default function StudentPortalPage() {
                             </div>
                           </div>
                           <span
-                            className={`px-2.5 py-0.5 rounded border text-[11px] font-semibold ${badge.pill}`}
+                            className={`px-2.5 py-0.5 rounded-md border text-[11px] font-semibold ${badge.pill}`}
                           >
                             {badge.label}
                           </span>
@@ -500,7 +500,7 @@ export default function StudentPortalPage() {
                       </div>
                       <div className="text-right shrink-0">
                         {assessments[0].is_absent ? (
-                          <span className="px-2 py-0.5 rounded bg-terracotta-soft text-terracotta text-[11px] font-semibold">
+                          <span className="px-2 py-0.5 rounded-md bg-terracotta-soft text-terracotta text-[11px] font-semibold">
                             Absent
                           </span>
                         ) : (
@@ -584,7 +584,7 @@ export default function StudentPortalPage() {
                             </td>
                             <td className="py-3 px-4 text-right">
                               <span
-                                className={`inline-block px-2.5 py-0.5 rounded border text-[11px] font-semibold ${badge.pill}`}
+                                className={`inline-block px-2.5 py-0.5 rounded-md border text-[11px] font-semibold ${badge.pill}`}
                               >
                                 {badge.label}
                               </span>
@@ -713,7 +713,7 @@ export default function StudentPortalPage() {
               {/* Student Particulars Folio */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-paper p-4 rounded-md border border-rule mb-6 text-xs print-keep">
                 <div>
-                  <span className="text-ink-subtle block font-semibold uppercase tracking-wider text-[10px]">
+                  <span className="text-ink-subtle block font-semibold uppercase tracking-wider text-[11px]">
                     Student Name
                   </span>
                   <span className="font-serif text-base font-medium text-ink block mt-0.5">
@@ -721,7 +721,7 @@ export default function StudentPortalPage() {
                   </span>
                 </div>
                 <div>
-                  <span className="text-ink-subtle block font-semibold uppercase tracking-wider text-[10px]">
+                  <span className="text-ink-subtle block font-semibold uppercase tracking-wider text-[11px]">
                     Batch &amp; Roll No
                   </span>
                   <span className="text-sm font-medium text-ink tnum block mt-0.5">
@@ -730,7 +730,7 @@ export default function StudentPortalPage() {
                   </span>
                 </div>
                 <div>
-                  <span className="text-ink-subtle block font-semibold uppercase tracking-wider text-[10px]">
+                  <span className="text-ink-subtle block font-semibold uppercase tracking-wider text-[11px]">
                     Academic Session
                   </span>
                   <span className="text-sm font-mono text-ink tnum block mt-0.5">
@@ -824,11 +824,11 @@ export default function StudentPortalPage() {
                               </td>
                               <td className="py-2.5 px-3 text-right">
                                 {res.is_absent ? (
-                                  <span className="px-2 py-0.5 rounded bg-terracotta-soft text-terracotta text-[11px] font-semibold">
+                                  <span className="px-2 py-0.5 rounded-md bg-terracotta-soft text-terracotta text-[11px] font-semibold">
                                     Absent
                                   </span>
                                 ) : (
-                                  <span className="px-2 py-0.5 rounded font-mono font-semibold text-[11px] bg-paper border border-rule text-ink tnum">
+                                  <span className="px-2 py-0.5 rounded-md font-mono font-semibold text-[11px] bg-paper border border-rule text-ink tnum">
                                     {pct}%
                                   </span>
                                 )}
@@ -869,7 +869,7 @@ export default function StudentPortalPage() {
                               </div>
                               <div className="text-right shrink-0">
                                 {res.is_absent ? (
-                                  <span className="px-2 py-0.5 rounded bg-terracotta-soft text-terracotta text-xs font-semibold">
+                                  <span className="px-2 py-0.5 rounded-md bg-terracotta-soft text-terracotta text-xs font-semibold">
                                     Absent
                                   </span>
                                 ) : (
@@ -900,7 +900,7 @@ export default function StudentPortalPage() {
               {/* Editorial Faculty Margin Note & Signatory */}
               <div className="border-t border-rule pt-6 grid grid-cols-1 sm:grid-cols-2 gap-8 text-xs text-ink-muted print-keep">
                 <div className="border-l-2 border-stamp pl-4 py-0.5">
-                  <span className="font-semibold text-ink uppercase tracking-wider text-[10px] block mb-1.5">
+                  <span className="font-semibold text-ink uppercase tracking-wider text-[11px] block mb-1.5">
                     Faculty Margin Note
                   </span>
                   <p className="font-serif italic text-sm text-ink leading-relaxed">
@@ -1055,7 +1055,7 @@ export default function StudentPortalPage() {
                               </td>
                               <td className="py-3 px-4">
                                 <span
-                                  className={`inline-block px-2 py-0.5 rounded border text-[11px] font-semibold ${badge.pill}`}
+                                  className={`inline-block px-2 py-0.5 rounded-md border text-[11px] font-semibold ${badge.pill}`}
                                 >
                                   {badge.label}
                                 </span>
@@ -1101,7 +1101,7 @@ export default function StudentPortalPage() {
                               </div>
                             </div>
                             <span
-                              className={`px-2 py-0.5 rounded border text-[11px] font-semibold shrink-0 ${badge.pill}`}
+                              className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold shrink-0 ${badge.pill}`}
                             >
                               {badge.label}
                             </span>

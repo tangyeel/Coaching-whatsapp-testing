@@ -1,10 +1,11 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { createClient } from "@/lib/supabase/client";
 import Navbar from "@/components/Navbar";
 import OnboardingChecklist from "@/components/OnboardingChecklist";
+import PortalSkeleton from "@/components/ui/PortalSkeleton";
 
 const InvoiceReceiptModal = dynamic(() => import("@/components/InvoiceReceiptModal"), { ssr: false });
 const TransferStudentModal = dynamic(() => import("@/components/TransferStudentModal"), { ssr: false });
@@ -15,6 +16,8 @@ const TemplateEditorModal = dynamic(() => import("@/components/TemplateEditorMod
 const PlanUpgradeModal = dynamic(() => import("@/components/PlanUpgradeModal"), { ssr: false });
 const AttendanceAnalyticsView = dynamic(() => import("@/components/charts/AttendanceAnalyticsView"), { ssr: false });
 import { toast } from "@/components/Toast";
+import useDialogKeys from "@/components/ui/useDialogKeys";
+import TablePager from "@/components/ui/TablePager";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import {
   Users, Layers, Receipt, Settings, Plus, Search,
@@ -44,6 +47,7 @@ export default function InstituteAdminDashboard() {
   const [teachers, setTeachers] = useState([]);
   const [invoices, setInvoices] = useState([]);
   const [messageJobs, setMessageJobs] = useState([]);
+  const [searchStudentInput, setSearchStudentInput] = useState("");
   const [searchStudent, setSearchStudent] = useState("");
   const [filterBatchId, setFilterBatchId] = useState("");
 
@@ -799,10 +803,37 @@ export default function InstituteAdminDashboard() {
 
   const supportEmail = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@schoolportal.com";
 
+  // Every dialog in this ledger shares one keyboard contract: Escape closes the
+  // open one, Tab stays inside it, and focus returns to the trigger afterwards.
+  useDialogKeys(Boolean(archiveModalStudent), () => setArchiveModalStudent(null));
+  useDialogKeys(Boolean(archiveModalBatch), () => setArchiveModalBatch(null));
+  useDialogKeys(showNewBatchModal, () => setShowNewBatchModal(false));
+  useDialogKeys(showNewStudentModal, () => setShowNewStudentModal(false));
+  useDialogKeys(showNewTeacherModal, () => setShowNewTeacherModal(false));
+  useDialogKeys(Boolean(showAssignTeacherModal && selectedBatchForAssign), () => setShowAssignTeacherModal(false));
+  useDialogKeys(showNewInvoiceModal, () => setShowNewInvoiceModal(false));
+  useDialogKeys(Boolean(showPaymentModal && selectedInvoiceForPayment), () => setShowPaymentModal(false));
+  useDialogKeys(showBulkInvoiceModal, () => setShowBulkInvoiceModal(false));
+
   // Reset student pagination when filters change
   useEffect(() => {
     setStudentPage(1);
   }, [searchStudent, filterBatchId, showArchivedStudents]);
+
+  // Typing filters a long roster, so let the keystroke paint before the
+  // expensive filter and sort run.
+  useEffect(() => {
+    const timer = setTimeout(() => setSearchStudent(searchStudentInput), 180);
+    return () => clearTimeout(timer);
+  }, [searchStudentInput]);
+
+  useEffect(() => { setInvoicePage(1); }, [feeFilterBatchId, feeFilterStatus]);
+  useEffect(() => { setJobPage(1); }, [messageJobs.length]);
+
+  const [invoicePage, setInvoicePage] = useState(1);
+  const [jobPage, setJobPage] = useState(1);
+  const INVOICES_PER_PAGE = 25;
+  const JOBS_PER_PAGE = 20;
 
   // Computed Overview Metrics
   const totalStudents = students.filter(s => !s.deleted_at && s.is_active).length;
@@ -838,12 +869,12 @@ export default function InstituteAdminDashboard() {
   const unassignedStudents = students.filter(s => !s.deleted_at && !s.batch_id);
 
   // Student Filter, Sort, & Pagination
-  const filteredStudents = students.filter(s => {
+  const filteredStudents = useMemo(() => students.filter(s => {
     const matchesSearch = s.full_name?.toLowerCase().includes(searchStudent.toLowerCase()) ||
       s.guardian_phone?.includes(searchStudent) || s.roll_no?.includes(searchStudent);
     const matchesBatch = filterBatchId ? s.batch_id === filterBatchId : true;
     return matchesSearch && matchesBatch;
-  });
+  }), [students, searchStudent, filterBatchId]);
 
   function toggleStudentSort(field) {
     if (studentSortField === field) {
@@ -855,7 +886,7 @@ export default function InstituteAdminDashboard() {
     setStudentPage(1);
   }
 
-  const sortedStudents = [...filteredStudents].sort((a, b) => {
+  const sortedStudents = useMemo(() => [...filteredStudents].sort((a, b) => {
     let aVal = "", bVal = "";
     if (studentSortField === "roll_no") {
       aVal = String(a.roll_no || "");
@@ -869,7 +900,7 @@ export default function InstituteAdminDashboard() {
     }
     const cmp = aVal.localeCompare(bVal, undefined, { numeric: true, sensitivity: "base" });
     return studentSortDir === "asc" ? cmp : -cmp;
-  });
+  }), [filteredStudents, studentSortField, studentSortDir]);
 
   const totalStudentPages = Math.max(1, Math.ceil(sortedStudents.length / STUDENTS_PER_PAGE));
   const paginatedStudents = sortedStudents.slice(
@@ -878,11 +909,25 @@ export default function InstituteAdminDashboard() {
   );
 
   // Fee Tab Sticky Filtered Invoices
-  const filteredInvoices = invoices.filter(inv => {
+  const filteredInvoices = useMemo(() => invoices.filter(inv => {
     const matchesBatch = feeFilterBatchId ? inv.student?.batches?.name && batches.find(b => b.id === feeFilterBatchId)?.name === inv.student?.batches?.name : true;
     const matchesStatus = feeFilterStatus ? inv.status === feeFilterStatus : true;
     return matchesBatch && matchesStatus;
-  });
+  }), [invoices, feeFilterBatchId, feeFilterStatus, batches]);
+
+  const invoicePageCount = Math.max(1, Math.ceil(filteredInvoices.length / INVOICES_PER_PAGE));
+  const safeInvoicePage = Math.min(invoicePage, invoicePageCount);
+  const paginatedInvoices = filteredInvoices.slice(
+    (safeInvoicePage - 1) * INVOICES_PER_PAGE,
+    safeInvoicePage * INVOICES_PER_PAGE
+  );
+
+  const jobPageCount = Math.max(1, Math.ceil(messageJobs.length / JOBS_PER_PAGE));
+  const safeJobPage = Math.min(jobPage, jobPageCount);
+  const paginatedJobs = messageJobs.slice(
+    (safeJobPage - 1) * JOBS_PER_PAGE,
+    safeJobPage * JOBS_PER_PAGE
+  );
 
   let filteredFeeDuePaise = 0;
   let filteredFeePaidPaise = 0;
@@ -909,14 +954,7 @@ export default function InstituteAdminDashboard() {
     "bg-paper border border-rule-strong rounded-lg px-3 min-h-[44px] text-base sm:text-sm text-ink focus:outline-none focus:border-stamp transition-colors";
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-paper flex flex-col items-center justify-center gap-3 px-4">
-        <div className="w-8 h-8 border-2 border-stamp border-t-transparent rounded-full animate-spin" />
-        <span className="text-xs font-mono text-ink-muted uppercase tracking-wider">
-          Loading Institute Ledger...
-        </span>
-      </div>
-    );
+    return <PortalSkeleton label="Loading institute ledger" />;
   }
 
   return (
@@ -938,7 +976,7 @@ export default function InstituteAdminDashboard() {
                 <Search className="w-3.5 h-3.5 text-ink-subtle shrink-0" />
                 <span className="truncate">Find student...</span>
               </span>
-              <kbd className="px-1.5 py-0.5 text-[10px] font-mono bg-well border border-rule rounded text-ink-subtle shrink-0">
+              <kbd className="px-1.5 py-0.5 text-[11px] font-mono bg-well border border-rule rounded text-ink-subtle shrink-0">
                 {shortcutHint}
               </kbd>
             </button>
@@ -966,7 +1004,7 @@ export default function InstituteAdminDashboard() {
                     </span>
                     {tab.count !== null && tab.count !== undefined && (
                       <span
-                        className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold tnum shrink-0 ${
+                        className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono font-semibold tnum shrink-0 ${
                           tab.warn
                             ? "bg-terracotta-soft text-terracotta border border-terracotta/20"
                             : isActive
@@ -1006,7 +1044,7 @@ export default function InstituteAdminDashboard() {
                   />
                 </div>
               )}
-              <div className="text-[10px] text-ink-muted">
+              <div className="text-[11px] text-ink-muted">
                 {isQuotaReached ? "Monthly WhatsApp quota reached" : `${usagePercentage}% WhatsApp allowance used`}
               </div>
             </button>
@@ -1451,7 +1489,7 @@ export default function InstituteAdminDashboard() {
                           <div className="flex items-center gap-2 flex-wrap">
                             <h3 className="font-serif text-lg font-medium text-ink">{b.name}</h3>
                             {isArchived && (
-                              <span className="text-[10px] uppercase font-semibold px-2 py-0.5 bg-terracotta-soft text-terracotta rounded">
+                              <span className="text-[11px] uppercase font-semibold px-2 py-0.5 bg-terracotta-soft text-terracotta rounded">
                                 Archived
                               </span>
                             )}
@@ -1460,14 +1498,14 @@ export default function InstituteAdminDashboard() {
                             {b.academic_year || "2026-2027"}
                           </span>
                         </div>
-                        <span className="text-xs px-2.5 py-0.5 rounded bg-stamp-soft text-stamp font-mono font-semibold border border-stamp/20 tnum shrink-0">
+                        <span className="text-xs px-2.5 py-0.5 rounded-md bg-stamp-soft text-stamp font-mono font-semibold border border-stamp/20 tnum shrink-0">
                           {b.student_count || 0} Students
                         </span>
                       </div>
 
                       <div className="border-t border-rule pt-3 flex justify-between items-center gap-3 text-xs">
                         <div className="min-w-0">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-subtle block mb-1">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-subtle block mb-1">
                             Assigned Teachers
                           </span>
                           <span className="text-ink truncate block">
@@ -1562,11 +1600,11 @@ export default function InstituteAdminDashboard() {
                       type="text"
                       aria-label="Search students by name, roll number, or guardian phone"
                       placeholder="Search student by name, roll, or phone..."
-                      value={searchStudent}
-                      onChange={e => setSearchStudent(e.target.value)}
+                      value={searchStudentInput}
+                      onChange={e => setSearchStudentInput(e.target.value)}
                       className="w-full bg-paper border border-rule-strong rounded-lg pl-10 pr-16 min-h-[44px] text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
                     />
-                    <kbd className="hidden sm:inline-block absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[10px] font-mono bg-well border border-rule rounded text-ink-subtle pointer-events-none">
+                    <kbd className="hidden sm:inline-block absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[11px] font-mono bg-well border border-rule rounded text-ink-subtle pointer-events-none">
                       {shortcutHint}
                     </kbd>
                   </div>
@@ -1633,7 +1671,7 @@ export default function InstituteAdminDashboard() {
                             </div>
                           </div>
                           {isArchived && (
-                            <span className="text-[10px] uppercase font-semibold px-2 py-0.5 rounded bg-terracotta-soft text-terracotta">
+                            <span className="text-[11px] uppercase font-semibold px-2 py-0.5 rounded-md bg-terracotta-soft text-terracotta">
                               Archived
                             </span>
                           )}
@@ -1775,7 +1813,7 @@ export default function InstituteAdminDashboard() {
                                     {s.full_name}
                                   </button>
                                   {isArchived && (
-                                    <span className="text-[10px] uppercase font-semibold px-1.5 py-0.5 rounded bg-terracotta-soft text-terracotta">
+                                    <span className="text-[11px] uppercase font-semibold px-1.5 py-0.5 rounded-md bg-terracotta-soft text-terracotta">
                                       Archived
                                     </span>
                                   )}
@@ -1931,7 +1969,7 @@ export default function InstituteAdminDashboard() {
                             {t.assigned_batches.map(b => (
                               <span
                                 key={b.id}
-                                className="px-2 py-0.5 rounded bg-well text-ink text-[11px] font-medium border border-rule"
+                                className="px-2 py-0.5 rounded-md bg-well text-ink text-[11px] font-medium border border-rule"
                               >
                                 {b.name}
                               </span>
@@ -1977,7 +2015,7 @@ export default function InstituteAdminDashboard() {
                                   {t.assigned_batches.map(b => (
                                     <span
                                       key={b.id}
-                                      className="px-2 py-0.5 rounded bg-well text-ink text-[11px] font-medium border border-rule"
+                                      className="px-2 py-0.5 rounded-md bg-well text-ink text-[11px] font-medium border border-rule"
                                     >
                                       {b.name}
                                     </span>
@@ -2115,6 +2153,14 @@ export default function InstituteAdminDashboard() {
                 </div>
               )}
 
+              <TablePager
+                page={safeInvoicePage}
+                pageSize={INVOICES_PER_PAGE}
+                total={filteredInvoices.length}
+                onChange={setInvoicePage}
+                noun="invoices"
+              />
+
               {/* Mobile Stacked Fee Cards (Attio 3px semantic left accent) */}
               <div className="md:hidden space-y-3">
                 {filteredInvoices.length === 0 ? (
@@ -2122,7 +2168,7 @@ export default function InstituteAdminDashboard() {
                     No fee invoices found matching your filter criteria.
                   </div>
                 ) : (
-                  filteredInvoices.map(inv => {
+                  paginatedInvoices.map(inv => {
                     const balancePaise = Number(inv.amount_due) - Number(inv.amount_paid);
                     const isPaid = inv.status === "paid";
                     const leftBorder = isPaid
@@ -2148,7 +2194,7 @@ export default function InstituteAdminDashboard() {
                             </div>
                           </div>
                           <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase shrink-0 ${
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase shrink-0 ${
                               isPaid
                                 ? "bg-stamp-soft text-stamp"
                                 : inv.status === "partial"
@@ -2162,13 +2208,13 @@ export default function InstituteAdminDashboard() {
 
                         <div className="grid grid-cols-2 gap-2 pt-2 border-t border-rule text-xs">
                           <div>
-                            <span className="text-ink-subtle block text-[10px] uppercase">Amount Due</span>
+                            <span className="text-ink-subtle block text-[11px] uppercase">Amount Due</span>
                             <span className="font-mono font-semibold text-ink tnum">
                               {formatCurrency(inv.amount_due)}
                             </span>
                           </div>
                           <div className="text-right">
-                            <span className="text-ink-subtle block text-[10px] uppercase">Paid</span>
+                            <span className="text-ink-subtle block text-[11px] uppercase">Paid</span>
                             <span className="font-mono font-semibold text-stamp tnum">
                               {formatCurrency(inv.amount_paid)}
                             </span>
@@ -2246,7 +2292,7 @@ export default function InstituteAdminDashboard() {
                           </td>
                         </tr>
                       ) : (
-                        filteredInvoices.map(inv => {
+                        paginatedInvoices.map(inv => {
                           const balancePaise = Number(inv.amount_due) - Number(inv.amount_paid);
                           const isPaid = inv.status === "paid";
                           return (
@@ -2267,7 +2313,7 @@ export default function InstituteAdminDashboard() {
                               </td>
                               <td className="py-3 px-4 text-center">
                                 <span
-                                  className={`inline-block px-2.5 py-0.5 rounded text-[10px] font-semibold uppercase ${
+                                  className={`inline-block px-2.5 py-0.5 rounded-md text-[11px] font-semibold uppercase ${
                                     isPaid
                                       ? "bg-stamp-soft text-stamp"
                                       : inv.status === "partial"
@@ -2442,6 +2488,14 @@ export default function InstituteAdminDashboard() {
                 </button>
               </div>
 
+              <TablePager
+                page={safeJobPage}
+                pageSize={JOBS_PER_PAGE}
+                total={messageJobs.length}
+                onChange={setJobPage}
+                noun="messages"
+              />
+
               {/* Mobile Outbox Cards */}
               <div className="md:hidden space-y-3">
                 {messageJobs.length === 0 ? (
@@ -2449,7 +2503,7 @@ export default function InstituteAdminDashboard() {
                     No WhatsApp message jobs recorded yet.
                   </div>
                 ) : (
-                  messageJobs.map(job => (
+                  paginatedJobs.map(job => (
                     <div
                       key={job.id}
                       className="bg-sheet border border-rule border-l-[3px] border-l-stamp rounded-xl p-4 space-y-2"
@@ -2458,7 +2512,7 @@ export default function InstituteAdminDashboard() {
                         <span className="font-mono text-xs font-semibold text-stamp">
                           {job.template_key}
                         </span>
-                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold uppercase bg-stamp-soft text-stamp">
+                        <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase bg-stamp-soft text-stamp">
                           {job.status}
                         </span>
                       </div>
@@ -2498,7 +2552,7 @@ export default function InstituteAdminDashboard() {
                           </td>
                         </tr>
                       ) : (
-                        messageJobs.map(job => (
+                        paginatedJobs.map(job => (
                           <tr key={job.id} className="hover:bg-paper transition-colors">
                             <td className="py-3 px-4 text-xs font-mono text-ink-muted tnum">
                               {formatDate(job.created_at)}
@@ -2507,7 +2561,7 @@ export default function InstituteAdminDashboard() {
                               {job.template_key}
                             </td>
                             <td className="py-3 px-4 text-center">
-                              <span className="inline-block px-2.5 py-0.5 rounded text-[10px] font-semibold uppercase bg-stamp-soft text-stamp">
+                              <span className="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-semibold uppercase bg-stamp-soft text-stamp">
                                 {job.status}
                               </span>
                             </td>
@@ -2699,7 +2753,7 @@ export default function InstituteAdminDashboard() {
 
                     {/* Live Letterhead Preview */}
                     <div className="p-3.5 bg-paper border border-rule rounded-md">
-                      <div className="text-[10px] font-mono uppercase tracking-wider text-ink-subtle mb-2">
+                      <div className="text-[11px] font-mono uppercase tracking-wider text-ink-subtle mb-2">
                         Live Letterhead Preview
                       </div>
                       <div
@@ -2725,13 +2779,13 @@ export default function InstituteAdminDashboard() {
                             <div className="font-serif text-sm font-medium text-ink truncate">
                               {settingsForm.name || institute?.name || "Your Institute Name"}
                             </div>
-                            <div className="text-[10px] text-ink-muted truncate">
+                            <div className="text-[11px] text-ink-muted truncate">
                               {settingsForm.address || "Campus Stationery Header"}
                             </div>
                           </div>
                         </div>
                         <span
-                          className="text-[10px] font-mono font-semibold uppercase px-2 py-0.5 rounded border shrink-0"
+                          className="text-[11px] font-mono font-semibold uppercase px-2 py-0.5 rounded-md border shrink-0"
                           style={{ borderColor: bannerColor, color: bannerColor }}
                         >
                           Receipt
@@ -2828,7 +2882,7 @@ export default function InstituteAdminDashboard() {
                         <KeyRound className="w-4 h-4 text-stamp" />
                         <span>WhatsApp Cloud API Governance</span>
                       </h3>
-                      <span className="text-[10px] px-2 py-0.5 rounded bg-stamp-soft text-stamp font-semibold border border-stamp/20">
+                      <span className="text-[11px] px-2 py-0.5 rounded-md bg-stamp-soft text-stamp font-semibold border border-stamp/20">
                         Managed by Platform
                       </span>
                     </div>
@@ -2894,7 +2948,7 @@ export default function InstituteAdminDashboard() {
                               {testResult.message || testResult.error}
                             </div>
                             {testResult.messageId && (
-                              <div className="text-[10px] font-mono text-ink-muted mt-1 break-all">
+                              <div className="text-[11px] font-mono text-ink-muted mt-1 break-all">
                                 Msg ID: {testResult.messageId}
                               </div>
                             )}
@@ -2954,12 +3008,12 @@ export default function InstituteAdminDashboard() {
                                 <div key={idx} className="py-2.5 flex items-center justify-between text-xs gap-2">
                                   <div className="min-w-0">
                                     <div className="font-mono text-ink font-semibold truncate">{tmpl.name}</div>
-                                    <div className="text-[10px] text-ink-subtle uppercase font-mono">
+                                    <div className="text-[11px] text-ink-subtle uppercase font-mono">
                                       {tmpl.category || "UTILITY"} · {tmpl.language || "en"}
                                     </div>
                                   </div>
                                   <span
-                                    className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase tracking-wider shrink-0 ${
+                                    className={`px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase tracking-wider shrink-0 ${
                                       isApproved
                                         ? "bg-stamp-soft text-stamp border border-stamp/20"
                                         : isPending

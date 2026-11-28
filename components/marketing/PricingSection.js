@@ -14,7 +14,10 @@ export default function PricingSection({ onSelectPlan, compact = false }) {
     >
       {!compact && (
         <div className="max-w-3xl mb-10">
-          <h2 className="font-serif text-2xl sm:text-3xl font-medium text-ink tracking-tight">
+          <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-stamp">
+            Pricing
+          </p>
+          <h2 className="mt-3 font-serif text-2xl sm:text-3xl font-medium text-ink tracking-tight">
             Plain pricing, no setup fee.
           </h2>
           <p className="mt-3 text-sm text-ink-muted leading-relaxed">
@@ -53,7 +56,7 @@ export default function PricingSection({ onSelectPlan, compact = false }) {
                   <h3 className="font-serif text-xl font-medium text-ink">{plan.label}</h3>
                   {plan.badge && (
                     <span
-                      className={`text-[10px] font-mono font-semibold uppercase px-2 py-0.5 rounded ${
+                      className={`text-[11px] font-mono font-semibold uppercase px-2 py-0.5 rounded-md ${
                         isHighlighted
                           ? "bg-stamp text-white"
                           : "bg-well text-ink-muted border border-rule"

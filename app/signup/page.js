@@ -25,7 +25,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function SectionLabel({ step, children }) {
   return (
     <div className="flex items-center gap-2.5 border-b border-rule pb-2.5">
-      <span className="flex h-5 w-5 items-center justify-center rounded border border-rule-strong bg-well font-mono text-[10px] font-semibold text-ink-muted tnum">
+      <span className="flex h-5 w-5 items-center justify-center rounded border border-rule-strong bg-well font-mono text-[11px] font-semibold text-ink-muted tnum">
         {step}
       </span>
       <span className="auth-eyebrow font-mono text-ink-muted">{children}</span>
@@ -358,7 +358,7 @@ function SignupFormContent() {
                         Password <span className="text-terracotta">*</span>
                       </label>
                       <span
-                        className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium ${
+                        className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px] font-medium ${
                           passwordHasMinLength
                             ? "border-stamp/25 bg-stamp-soft text-stamp"
                             : "border-rule bg-well text-ink-muted"
@@ -444,7 +444,7 @@ function SignupFormContent() {
                         <div className="mt-1 font-mono text-[11px] font-semibold text-stamp">
                           ₹{p.price_inr.toLocaleString("en-IN")}
                         </div>
-                        <div className="mt-0.5 text-[10px] text-ink-subtle">
+                        <div className="mt-0.5 text-[11px] text-ink-subtle">
                           {p.quota.toLocaleString("en-IN")} msgs/mo
                         </div>
                       </button>

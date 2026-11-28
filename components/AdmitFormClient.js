@@ -411,7 +411,7 @@ export default function AdmitFormClient({ slug }) {
               {/* Section 01: Student Particulars */}
               <fieldset className="space-y-4">
                 <legend className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-wider text-ink">
-                  <span className="px-2 py-0.5 rounded bg-well border border-rule font-mono text-[11px] text-ink-muted">
+                  <span className="px-2 py-0.5 rounded-md bg-well border border-rule font-mono text-[11px] text-ink-muted">
                     01
                   </span>
                   <span>Student Particulars</span>
@@ -472,7 +472,7 @@ export default function AdmitFormClient({ slug }) {
               {/* Section 02: Guardian & WhatsApp Correspondence */}
               <fieldset className="space-y-4">
                 <legend className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-wider text-ink">
-                  <span className="px-2 py-0.5 rounded bg-well border border-rule font-mono text-[11px] text-ink-muted">
+                  <span className="px-2 py-0.5 rounded-md bg-well border border-rule font-mono text-[11px] text-ink-muted">
                     02
                   </span>
                   <span>Guardian &amp; WhatsApp Correspondence</span>
@@ -547,7 +547,7 @@ export default function AdmitFormClient({ slug }) {
               {/* Section 03: Batch Selection & Notes */}
               <fieldset className="space-y-4">
                 <legend className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-wider text-ink">
-                  <span className="px-2 py-0.5 rounded bg-well border border-rule font-mono text-[11px] text-ink-muted">
+                  <span className="px-2 py-0.5 rounded-md bg-well border border-rule font-mono text-[11px] text-ink-muted">
                     03
                   </span>
                   <span>Batch Selection &amp; Academic Notes</span>

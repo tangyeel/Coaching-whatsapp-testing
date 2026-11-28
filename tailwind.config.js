@@ -13,9 +13,9 @@ module.exports = {
         mono: ["var(--font-mono)", "ui-monospace", "SFMono-Regular", "monospace"],
       },
       colors: {
-        paper: "#F6F7FC",
+        paper: "#F1F3FB",
         sheet: "#FFFFFF",
-        well: "#ECEEF8",
+        well: "#E6E9F6",
         ink: {
           DEFAULT: "#0D1224",
           muted: "#4B5369",

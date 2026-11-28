@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import Navbar from "@/components/Navbar";
 import ReportCardModal from "@/components/ReportCardModal";
 import { toast } from "@/components/Toast";
+import PortalSkeleton from "@/components/ui/PortalSkeleton";
 import {
   Calendar,
   CalendarOff,
@@ -584,14 +585,7 @@ export default function TeacherPortal() {
   });
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-paper flex flex-col items-center justify-center gap-3 px-4">
-        <div className="w-7 h-7 border-2 border-stamp border-t-transparent rounded-full animate-spin" />
-        <p className="text-xs font-medium text-ink-muted tracking-wide">
-          Loading faculty clipboard...
-        </p>
-      </div>
-    );
+    return <PortalSkeleton label="Loading faculty clipboard" tiles={3} />;
   }
 
   return (
@@ -947,11 +941,11 @@ export default function TeacherPortal() {
                     </span>
                   ) : (
                     <div className="flex items-center gap-2 text-xs font-medium tnum">
-                      <span className="px-2 py-0.5 rounded bg-stamp-soft text-stamp font-semibold">
+                      <span className="px-2 py-0.5 rounded-md bg-stamp-soft text-stamp font-semibold">
                         {presentCount} Present
                       </span>
                       <span
-                        className={`px-2 py-0.5 rounded font-semibold ${
+                        className={`px-2 py-0.5 rounded-md font-semibold ${
                           absentCount > 0
                             ? "bg-terracotta-soft text-terracotta"
                             : "bg-well text-ink-muted"
@@ -1121,7 +1115,7 @@ export default function TeacherPortal() {
                       {/* Performance Ledger Cards */}
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                         <div className="p-3.5 bg-paper border border-rule rounded-md">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted block">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
                             Class Average
                           </span>
                           <div className="text-xl font-bold font-mono text-ink tnum mt-1">
@@ -1132,7 +1126,7 @@ export default function TeacherPortal() {
                           </div>
                         </div>
                         <div className="p-3.5 bg-paper border border-rule rounded-md">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted block">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
                             Highest Score
                           </span>
                           <div className="text-xl font-bold font-mono text-stamp tnum mt-1">
@@ -1140,7 +1134,7 @@ export default function TeacherPortal() {
                           </div>
                         </div>
                         <div className="p-3.5 bg-paper border border-rule rounded-md">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted block">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
                             Lowest Score
                           </span>
                           <div className="text-xl font-bold font-mono text-ochre tnum mt-1">
@@ -1148,7 +1142,7 @@ export default function TeacherPortal() {
                           </div>
                         </div>
                         <div className="p-3.5 bg-paper border border-rule rounded-md">
-                          <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted block">
+                          <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
                             Pass Rate (&gt;=35%)
                           </span>
                           <div className="text-xl font-bold font-mono text-ink tnum mt-1">
