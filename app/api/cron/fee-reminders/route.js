@@ -1,11 +1,22 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { dispatchWithRetry, formatTemplateParameters } from "@/lib/whatsapp";
+import {
+  dispatchWithRetry,
+  formatTemplateParameters,
+  WHATSAPP_BATCH_SIZE,
+  WHATSAPP_CHUNK_DELAY_MS,
+  sleep,
+} from "@/lib/whatsapp";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
+// Stop gracefully before Vercel Hobby's 10s serverless limit; already-sent
+// invoices are flagged immediately so a follow-up trigger won't duplicate them.
+const CRON_TIME_BUDGET_MS = 7500;
+
 export async function GET(request) {
+  const startedAt = Date.now();
   try {
     const cronSecret = process.env.CRON_SECRET;
     const authHeader = request.headers.get("authorization");
@@ -45,10 +56,15 @@ export async function GET(request) {
 
     let totalDispatched = 0;
     let totalSkippedQuota = 0;
+    let stoppedEarly = false;
     const instituteLogs = [];
 
     for (const inst of (institutes || [])) {
-      // Calculate effective limit (0 = unlimited)
+      if (Date.now() - startedAt > CRON_TIME_BUDGET_MS) {
+        stoppedEarly = true;
+        break;
+      }
+
       const effectiveLimit = inst.msg_limit_override !== null && inst.msg_limit_override !== undefined
         ? inst.msg_limit_override
         : (inst.plan_defaults?.msg_limit || 500);
@@ -68,10 +84,11 @@ export async function GET(request) {
       let instSent = 0;
       let instSkipped = 0;
 
+      // Build eligible jobs respecting monthly quota upfront
+      const dueJobs = [];
       for (const inv of invoices) {
         if (!inv.student || !inv.student.guardian_phone) continue;
 
-        // Determine which trigger matches
         let reminderType = null;
         if (inv.due_date === dPlus7Str && !inv.reminder_7d_sent) {
           reminderType = "7d";
@@ -83,57 +100,72 @@ export async function GET(request) {
 
         if (!reminderType) continue;
 
-        // Quota check
-        if (effectiveLimit > 0 && currentUsage >= effectiveLimit) {
+        if (effectiveLimit > 0 && currentUsage + dueJobs.length >= effectiveLimit) {
           totalSkippedQuota++;
           instSkipped++;
           continue;
         }
 
-        const balancePaise = Number(inv.amount_due) - Number(inv.amount_paid);
-        const parentName = inv.student.guardian_name || inv.student.full_name || "Parent/Guardian";
+        dueJobs.push({ inv, reminderType });
+      }
 
-        const params = formatTemplateParameters("fee_reminder", {
-          guardian_name: parentName,
-          student_name: inv.student.full_name,
-          invoice_no: inv.invoice_no,
-          amount_due: formatCurrency(balancePaise),
-          due_date: formatDate(inv.due_date),
-        }, inst.name || "School Portal");
+      // Dispatch concurrently in batches of 10 with a time-budget guard
+      for (let i = 0; i < dueJobs.length; i += WHATSAPP_BATCH_SIZE) {
+        if (Date.now() - startedAt > CRON_TIME_BUDGET_MS) {
+          stoppedEarly = true;
+          break;
+        }
 
-        try {
-          await dispatchWithRetry({
-            phoneNumberId: inst.phone_number_id,
-            accessToken: inst.whatsapp_token,
-            recipientPhone: inv.student.guardian_phone,
-            templateName: "fee_reminder",
-            parameters: params,
-          });
+        const batch = dueJobs.slice(i, i + WHATSAPP_BATCH_SIZE);
+        await Promise.allSettled(
+          batch.map(async ({ inv, reminderType }) => {
+            const balancePaise = Number(inv.amount_due) - Number(inv.amount_paid);
+            const parentName = inv.student.guardian_name || inv.student.full_name || "Parent/Guardian";
 
-          // Mark reminder boolean as sent
-          const updateField =
-            reminderType === "7d" ? { reminder_7d_sent: true } :
-            reminderType === "2d" ? { reminder_2d_sent: true } :
-            { reminder_due_sent: true };
+            const params = formatTemplateParameters("fee_reminder", {
+              guardian_name: parentName,
+              student_name: inv.student.full_name,
+              invoice_no: inv.invoice_no,
+              amount_due: formatCurrency(balancePaise),
+              due_date: formatDate(inv.due_date),
+            }, inst.name || "School Portal");
 
-          await admin
-            .from("fee_invoices")
-            .update(updateField)
-            .eq("id", inv.id);
+            try {
+              await dispatchWithRetry({
+                phoneNumberId: inst.phone_number_id,
+                accessToken: inst.whatsapp_token,
+                recipientPhone: inv.student.guardian_phone,
+                templateName: "fee_reminder",
+                parameters: params,
+              });
 
-          currentUsage++;
-          instSent++;
-          totalDispatched++;
-        } catch (err) {
-          console.error(`[Autopilot] Failed to send reminder for invoice ${inv.invoice_no}:`, err.message);
+              const updateField =
+                reminderType === "7d" ? { reminder_7d_sent: true } :
+                reminderType === "2d" ? { reminder_2d_sent: true } :
+                { reminder_due_sent: true };
+
+              await admin
+                .from("fee_invoices")
+                .update(updateField)
+                .eq("id", inv.id);
+
+              instSent++;
+              totalDispatched++;
+            } catch (err) {
+              console.error(`[Autopilot] Failed to send reminder for invoice ${inv.invoice_no}:`, err.message);
+            }
+          })
+        );
+
+        if (i + WHATSAPP_BATCH_SIZE < dueJobs.length && Date.now() - startedAt <= CRON_TIME_BUDGET_MS) {
+          await sleep(WHATSAPP_CHUNK_DELAY_MS);
         }
       }
 
-      // Update institute monthly usage
       if (instSent > 0) {
         await admin
           .from("institutes")
-          .update({ messages_sent_this_month: currentUsage })
+          .update({ messages_sent_this_month: currentUsage + instSent })
           .eq("id", inst.id);
       }
 
@@ -146,6 +178,7 @@ export async function GET(request) {
 
     return NextResponse.json({
       success: true,
+      partial: stoppedEarly,
       timestamp: new Date().toISOString(),
       totalDispatched,
       totalSkippedQuota,

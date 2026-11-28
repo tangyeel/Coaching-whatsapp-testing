@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { MessageSquare, Send, X, AlertCircle, CheckCircle2, Users } from "lucide-react";
 import useDialogKeys from "@/components/ui/useDialogKeys";
+import { SAFE_SEND_CHUNK_SIZE, splitIntoChunks } from "@/lib/chunkedSend.mjs";
 
 export default function BroadcastModal({
   isOpen,
@@ -15,6 +16,7 @@ export default function BroadcastModal({
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
+  const [progress, setProgress] = useState(null);
   const [result, setResult] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -59,29 +61,66 @@ export default function BroadcastModal({
     setSending(true);
     setErrorMsg("");
     setResult(null);
+    setProgress({ processed: 0, total: targetCount });
+
+    let totalSent = 0;
+    let totalFailed = 0;
 
     try {
-      const res = await fetch("/api/messages/broadcast", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          batch_id: selectedBatchId || null,
-          subject: subject.trim(),
-          message: message.trim(),
-        }),
-      });
+      const recipientPayloads = eligibleStudents.map((s) => ({
+        student_id: s.id,
+        full_name: s.full_name,
+        phone: s.guardian_phone || s.student_phone,
+      }));
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data?.error || "Failed to dispatch broadcast");
+      const chunks = splitIntoChunks(recipientPayloads, SAFE_SEND_CHUNK_SIZE);
+      let broadcastId = null;
+
+      // Dispatch sequentially in chunks of 40 so every Vercel Hobby request finishes in ~2-4s
+      for (let i = 0; i < chunks.length; i++) {
+        const chunk = chunks[i];
+        const isFinalChunk = i === chunks.length - 1;
+
+        const res = await fetch("/api/messages/broadcast", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            batch_id: selectedBatchId || null,
+            subject: subject.trim(),
+            message: message.trim(),
+            recipients: chunk,
+            total_recipients: recipientPayloads.length,
+            is_final_chunk: isFinalChunk,
+            ...(broadcastId ? { broadcast_id: broadcastId } : {}),
+          }),
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+          throw new Error(data?.error || "Failed to dispatch broadcast");
+        }
+
+        if (data.broadcast_id) broadcastId = data.broadcast_id;
+        totalSent += data.sentCount || 0;
+        totalFailed += data.failedCount || 0;
+        setProgress({
+          processed: Math.min(targetCount, (i + 1) * SAFE_SEND_CHUNK_SIZE),
+          total: targetCount,
+        });
       }
 
-      setResult(data);
-      if (onBroadcastSent) onBroadcastSent();
+      setResult({ sentCount: totalSent, failedCount: totalFailed });
+      if (onBroadcastSent) onBroadcastSent(totalSent);
     } catch (err) {
-      setErrorMsg(err.message || "Failed to dispatch broadcast.");
+      if (totalSent > 0 && onBroadcastSent) onBroadcastSent(totalSent);
+      setErrorMsg(
+        totalSent > 0
+          ? `${err.message} (${totalSent} sent before error)`
+          : (err.message || "Failed to dispatch broadcast.")
+      );
     } finally {
       setSending(false);
+      setProgress(null);
     }
   }
 
@@ -239,7 +278,7 @@ export default function BroadcastModal({
                   <Send className="w-3.5 h-3.5" />
                   <span>
                     {sending
-                      ? `Dispatching (${targetCount})...`
+                      ? `Dispatching (${progress?.processed || 0}/${targetCount})...`
                       : `Send Announcement (${targetCount})`}
                   </span>
                 </button>

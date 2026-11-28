@@ -4,13 +4,21 @@ export const dynamic = "force-dynamic";
 
 export async function GET(request) {
   try {
+    const cronSecret = process.env.CRON_SECRET;
     const authHeader = request.headers.get("authorization");
-    if (process.env.CRON_SECRET && authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
-      return Response.json({ error: "Unauthorized" }, { status: 401 });
+    const { searchParams } = new URL(request.url);
+    const keyParam = searchParams.get("key");
+
+    if (cronSecret) {
+      const isAuthorized =
+        authHeader === `Bearer ${cronSecret}` || keyParam === cronSecret;
+      if (!isAuthorized) {
+        return Response.json({ error: "Unauthorized" }, { status: 401 });
+      }
     }
 
     const admin = createAdminClient();
-    const { data, error } = await admin.from("institutes").select("id").limit(1);
+    const { error } = await admin.from("institutes").select("id").limit(1);
 
     if (error) {
       return Response.json({ ok: false, error: error.message }, { status: 500 });

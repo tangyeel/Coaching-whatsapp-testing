@@ -6,6 +6,7 @@ import Navbar from "@/components/Navbar";
 import ReportCardModal from "@/components/ReportCardModal";
 import { toast } from "@/components/Toast";
 import PortalSkeleton from "@/components/ui/PortalSkeleton";
+import { sendMessagesInChunks } from "@/lib/chunkedSend.mjs";
 import {
   Calendar,
   CalendarOff,
@@ -45,6 +46,7 @@ export default function TeacherPortal() {
   const [attendance, setAttendance] = useState({}); // { studentId: "present" | "absent" }
   const [savingAtt, setSavingAtt] = useState(false);
   const [sendingAlerts, setSendingAlerts] = useState(false);
+  const [alertsProgress, setAlertsProgress] = useState("");
   const [attMessage, setAttMessage] = useState("");
 
   // Roll-call & Roster filters
@@ -57,6 +59,7 @@ export default function TeacherPortal() {
   const [marksState, setMarksState] = useState({}); // { studentId: score }
   const [savingMarks, setSavingMarks] = useState(false);
   const [sendingMarks, setSendingMarks] = useState(false);
+  const [marksProgress, setMarksProgress] = useState("");
   const [marksMessage, setMarksMessage] = useState("");
   const [showNewAssessment, setShowNewAssessment] = useState(false);
   const excelMarksInputRef = useRef(null);
@@ -309,6 +312,7 @@ export default function TeacherPortal() {
     }
 
     setSendingAlerts(true);
+    setAlertsProgress(`0/${absents.length}`);
     try {
       const currentBatchName = batches.find((b) => b.id === selectedBatchId)?.name || "Class";
       const recipients = absents.map((s) => ({
@@ -319,27 +323,27 @@ export default function TeacherPortal() {
         attendance_date: attDate,
       }));
 
-      const res = await fetch("/api/messages/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          template_key: "attendance_absent",
-          recipients,
-        }),
+      const json = await sendMessagesInChunks({
+        templateKey: "attendance_absent",
+        recipients,
+        onProgress: ({ processed, total }) => setAlertsProgress(`${processed}/${total}`),
       });
 
-      const json = await res.json();
       if (json.success) {
         toast.success(
           `Dispatched absence alerts: ${json.successCount} sent, ${json.failedCount} failed.`
         );
       } else {
-        toast.error(`Failed to dispatch: ${json.error}`);
+        const prefix = json.partial
+          ? `Sent ${json.successCount} before stopping: `
+          : "Failed to dispatch: ";
+        toast.error(`${prefix}${json.error}`);
       }
     } catch (err) {
       toast.error(`Error: ${err.message}`);
     } finally {
       setSendingAlerts(false);
+      setAlertsProgress("");
     }
   }
 
@@ -510,6 +514,7 @@ export default function TeacherPortal() {
     }
 
     setSendingMarks(true);
+    setMarksProgress(`0/${scoredStudents.length}`);
     try {
       const recipients = scoredStudents.map((s) => ({
         student_id: s.id,
@@ -521,25 +526,23 @@ export default function TeacherPortal() {
         test_date: assessment.date,
       }));
 
-      const res = await fetch("/api/messages/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          template_key: "marks_update",
-          recipients,
-        }),
+      const json = await sendMessagesInChunks({
+        templateKey: "marks_update",
+        recipients,
+        onProgress: ({ processed, total }) => setMarksProgress(`${processed}/${total}`),
       });
 
-      const json = await res.json();
       if (json.success) {
         toast.success(`Dispatched marks: ${json.successCount} sent, ${json.failedCount} failed.`);
       } else {
-        toast.error(`Failed: ${json.error}`);
+        const prefix = json.partial ? `Sent ${json.successCount} before stopping: ` : "Failed: ";
+        toast.error(`${prefix}${json.error}`);
       }
     } catch (err) {
       toast.error(`Error: ${err.message}`);
     } finally {
       setSendingMarks(false);
+      setMarksProgress("");
     }
   }
 
@@ -984,7 +987,9 @@ export default function TeacherPortal() {
                     >
                       <Send className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">
-                        {sendingAlerts ? "Sending..." : "Send Absent Alerts"}
+                        {sendingAlerts
+                          ? `Sending (${alertsProgress || "..."})`
+                          : "Send Absent Alerts"}
                       </span>
                     </button>
                   )}
@@ -1256,7 +1261,9 @@ export default function TeacherPortal() {
                           >
                             <Send className="w-3.5 h-3.5" />
                             <span>
-                              {sendingMarks ? "Dispatching..." : "Send WhatsApp Marks Updates"}
+                              {sendingMarks
+                                ? `Dispatching (${marksProgress || "..."})`
+                                : "Send WhatsApp Marks Updates"}
                             </span>
                           </button>
                           <button

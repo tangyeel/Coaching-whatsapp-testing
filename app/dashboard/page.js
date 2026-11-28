@@ -3876,12 +3876,12 @@ export default function InstituteAdminDashboard() {
         batches={batches.filter(b => !b.deleted_at)}
         students={students}
         quotaRemaining={effectiveLimit > 0 ? Math.max(0, effectiveLimit - messagesUsedThisMonth) : null}
-        onBroadcastSent={() => {
+        onBroadcastSent={(sentCount) => {
           fetchMessageJobs();
-          if (institute) {
+          if (institute && sentCount > 0) {
             setInstitute({
               ...institute,
-              messages_sent_this_month: (institute.messages_sent_this_month || 0) + 1,
+              messages_sent_this_month: (institute.messages_sent_this_month || 0) + sentCount,
             });
           }
         }}
