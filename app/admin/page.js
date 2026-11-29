@@ -6,7 +6,12 @@ import Navbar from "@/components/Navbar";
 import { formatDate } from "@/lib/utils";
 import { toast } from "@/components/Toast";
 import { PLANS } from "@/lib/plans";
-import { resolveEffectiveLimit, getEffectiveUsedForCurrentMonth } from "@/lib/quota.mjs";
+import { formatCurrency } from "@/lib/money.mjs";
+import {
+  advanceBillingMonth,
+  resolveEffectiveLimit,
+  getEffectiveUsedForCurrentMonth,
+} from "@/lib/quota.mjs";
 import {
   ShieldCheck,
   Plus,
@@ -33,12 +38,17 @@ import {
   ArrowUpRight,
   Phone,
   Mail,
+  CreditCard,
+  Calendar,
+  MessageCircle,
+  RotateCcw,
 } from "lucide-react";
 import useDialogKeys from "@/components/ui/useDialogKeys";
 import PortalSkeleton from "@/components/ui/PortalSkeleton";
 
 const TABS = [
   { id: "tenants", label: "Tenants Ledger", icon: School },
+  { id: "payments", label: "Payments & Billing", icon: CreditCard },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
   { id: "demos", label: "Demo Requests", icon: Inbox },
   { id: "audit", label: "Audit Log", icon: FileText },
@@ -75,19 +85,28 @@ const DEMO_STATUS_META = {
   },
 };
 
+const TODAY_ISO = new Date().toISOString().split("T")[0];
+
 const EMPTY_ONBOARD_FORM = {
   name: "",
   admin_name: "",
   email: "",
   password: "",
+  contact_person: "",
+  contact_email: "",
+  contact_whatsapp: "",
   contact_phone: "",
   address: "",
+  operator_notes: "",
   whatsapp_token: "",
   phone_number_id: "",
   invoice_prefix: "INV",
   receipt_prefix: "REC",
   plan_tier: "starter",
   msg_limit_override: "",
+  current_period_start: TODAY_ISO,
+  current_period_end: advanceBillingMonth(TODAY_ISO),
+  auto_renew: true,
 };
 
 const EMPTY_DEMO_FORM = {
@@ -152,14 +171,58 @@ export default function GlobalAdminDashboard() {
   const [onboarding, setOnboarding] = useState(false);
   const [onboardError, setOnboardError] = useState("");
 
-  // Edit Plan & Quota Modal
+  // Edit Plan, Limit & Billing Cycle Modal
   const [showQuotaModal, setShowQuotaModal] = useState(false);
   const [selectedInstForQuota, setSelectedInstForQuota] = useState(null);
   const [quotaForm, setQuotaForm] = useState({
     plan_tier: "starter",
     msg_limit_override: "",
+    messages_sent_this_month: "",
+    current_period_start: "",
+    current_period_end: "",
+    auto_renew: true,
+    billing_status: "active",
   });
   const [savingQuota, setSavingQuota] = useState(false);
+
+  // Contact & Operator Notes Modal
+  const [contactModalInst, setContactModalInst] = useState(null);
+  const [contactForm, setContactForm] = useState({
+    contact_person: "",
+    contact_email: "",
+    contact_whatsapp: "",
+    contact_phone: "",
+    address: "",
+    operator_notes: "",
+  });
+  const [savingContact, setSavingContact] = useState(false);
+
+  // Payments & Billing Ledger State
+  const [payments, setPayments] = useState([]);
+  const [paymentSummary, setPaymentSummary] = useState({
+    totalCollectedPaise: 0,
+    monthCollectedPaise: 0,
+    pendingCount: 0,
+  });
+  const [loadingPayments, setLoadingPayments] = useState(false);
+  const [paymentInstituteFilter, setPaymentInstituteFilter] = useState("");
+  const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [paymentForm, setPaymentForm] = useState({
+    institute_id: "",
+    plan_tier: "starter",
+    amount_inr: "1499",
+    payment_method: "upi",
+    reference_no: "",
+    status: "paid",
+    billing_period_start: TODAY_ISO,
+    billing_period_end: advanceBillingMonth(TODAY_ISO),
+    msg_limit_override: "",
+    renew_cycle: true,
+    reset_usage: true,
+    auto_renew: true,
+    notes: "",
+  });
+  const [savingPayment, setSavingPayment] = useState(false);
 
   // Meta WhatsApp Credentials Modal
   const [metaModalInst, setMetaModalInst] = useState(null);
@@ -251,8 +314,30 @@ export default function GlobalAdminDashboard() {
     }
   }, []);
 
+  const fetchPayments = useCallback(async (instId = "") => {
+    setLoadingPayments(true);
+    try {
+      const params = new URLSearchParams({ limit: "120" });
+      if (instId) params.set("institute_id", instId);
+      const res = await fetch(`/api/admin/payments?${params.toString()}`);
+      const json = await res.json();
+      if (json.success) {
+        setPayments(json.payments || []);
+        if (json.summary) setPaymentSummary(json.summary);
+      } else if (json.error) {
+        toast.error(json.error);
+      }
+    } catch (err) {
+      toast.error(err.message || "Unable to load payment records");
+    } finally {
+      setLoadingPayments(false);
+    }
+  }, []);
+
   // Same dialog keyboard contract as the institute ledger.
   useDialogKeys(Boolean(showQuotaModal && selectedInstForQuota), () => setShowQuotaModal(false));
+  useDialogKeys(Boolean(contactModalInst), () => setContactModalInst(null));
+  useDialogKeys(showPaymentModal, () => setShowPaymentModal(false));
   useDialogKeys(Boolean(metaModalInst), () => setMetaModalInst(null));
   useDialogKeys(showOnboardModal, () => setShowOnboardModal(false));
   useDialogKeys(showLogDemoModal, () => setShowLogDemoModal(false));
@@ -289,13 +374,16 @@ export default function GlobalAdminDashboard() {
       fetchAnalytics();
       fetchDemoRequests();
       fetchAuditLogs("");
+      fetchPayments("");
     }
     init();
-  }, [router, fetchInstitutes, fetchAnalytics, fetchDemoRequests, fetchAuditLogs]);
+  }, [router, fetchInstitutes, fetchAnalytics, fetchDemoRequests, fetchAuditLogs, fetchPayments]);
 
   useEffect(() => {
     const anyModalOpen =
       (showQuotaModal && Boolean(selectedInstForQuota)) ||
+      Boolean(contactModalInst) ||
+      showPaymentModal ||
       Boolean(metaModalInst) ||
       showOnboardModal ||
       showLogDemoModal ||
@@ -306,6 +394,10 @@ export default function GlobalAdminDashboard() {
       if (e.key !== "Escape") return;
       if (suspendModalInst) {
         setSuspendModalInst(null);
+      } else if (showPaymentModal) {
+        setShowPaymentModal(false);
+      } else if (contactModalInst) {
+        setContactModalInst(null);
       } else if (showLogDemoModal) {
         setShowLogDemoModal(false);
       } else if (showOnboardModal) {
@@ -322,6 +414,8 @@ export default function GlobalAdminDashboard() {
   }, [
     showQuotaModal,
     selectedInstForQuota,
+    contactModalInst,
+    showPaymentModal,
     metaModalInst,
     showOnboardModal,
     showLogDemoModal,
@@ -378,19 +472,99 @@ export default function GlobalAdminDashboard() {
     }
   }
 
-  async function handleSaveQuota(e) {
-    e.preventDefault();
+  function openQuotaModal(inst) {
+    const today = new Date().toISOString().split("T")[0];
+    const start = inst.current_period_start ? String(inst.current_period_start).slice(0, 10) : today;
+    const end = inst.current_period_end
+      ? String(inst.current_period_end).slice(0, 10)
+      : advanceBillingMonth(start);
+
+    setSelectedInstForQuota(inst);
+    setQuotaForm({
+      plan_tier: inst.plan_tier || "starter",
+      msg_limit_override:
+        inst.msg_limit_override !== null && inst.msg_limit_override !== undefined
+          ? String(inst.msg_limit_override)
+          : "",
+      messages_sent_this_month: String(inst.messages_sent_this_month ?? 0),
+      current_period_start: start,
+      current_period_end: end,
+      auto_renew: inst.auto_renew !== false,
+      billing_status: inst.billing_status || "active",
+    });
+    setShowQuotaModal(true);
+  }
+
+  function openContactModal(inst) {
+    const adminProfile = inst.profiles?.find((p) => p.role === "institute_admin");
+    setContactModalInst(inst);
+    setContactForm({
+      contact_person: inst.contact_person || adminProfile?.full_name || "",
+      contact_email: inst.contact_email || adminProfile?.email || "",
+      contact_whatsapp: inst.contact_whatsapp || inst.contact_phone || "",
+      contact_phone: inst.contact_phone || "",
+      address: inst.address || "",
+      operator_notes: inst.operator_notes || "",
+    });
+  }
+
+  function openPaymentModal(inst = null) {
+    const targetInst = inst || institutes[0] || null;
+    const tier = targetInst?.plan_tier || "starter";
+    const defaultPrice = PLANS[tier]?.price_inr ?? 1499;
+    const today = new Date().toISOString().split("T")[0];
+    const start =
+      targetInst?.current_period_end && targetInst.current_period_end >= today
+        ? String(targetInst.current_period_end).slice(0, 10)
+        : today;
+    const end = advanceBillingMonth(start, targetInst?.billing_anchor_day);
+
+    setPaymentForm({
+      institute_id: targetInst?.id || "",
+      plan_tier: tier,
+      amount_inr: String(defaultPrice),
+      payment_method: "upi",
+      reference_no: "",
+      status: "paid",
+      billing_period_start: start,
+      billing_period_end: end,
+      msg_limit_override:
+        targetInst?.msg_limit_override !== null && targetInst?.msg_limit_override !== undefined
+          ? String(targetInst.msg_limit_override)
+          : "",
+      renew_cycle: true,
+      reset_usage: true,
+      auto_renew: targetInst?.auto_renew !== false,
+      notes: "",
+    });
+    setShowPaymentModal(true);
+  }
+
+  async function handleSaveQuota(e, action = null) {
+    if (e) e.preventDefault();
     if (!selectedInstForQuota) return;
     setSavingQuota(true);
 
     try {
+      const payload = action
+        ? { action }
+        : {
+            plan_tier: quotaForm.plan_tier,
+            msg_limit_override: quotaForm.msg_limit_override === "" ? null : quotaForm.msg_limit_override,
+            messages_sent_this_month:
+              quotaForm.messages_sent_this_month === ""
+                ? undefined
+                : quotaForm.messages_sent_this_month,
+            current_period_start: quotaForm.current_period_start || null,
+            current_period_end: quotaForm.current_period_end || null,
+            auto_renew: quotaForm.auto_renew,
+            billing_status: quotaForm.billing_status,
+          };
+
       const res = await fetch(`/api/admin/institutes/${selectedInstForQuota.id}/quota`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          plan_tier: quotaForm.plan_tier,
-          msg_limit_override: quotaForm.msg_limit_override === "" ? null : quotaForm.msg_limit_override,
-        }),
+        body: JSON.stringify(payload),
       });
 
       const json = await res.json();
@@ -398,7 +572,8 @@ export default function GlobalAdminDashboard() {
         setShowQuotaModal(false);
         fetchInstitutes();
         fetchAnalytics();
-        toast.success("WhatsApp quota & plan updated.");
+        fetchAuditLogs(auditInstituteFilter);
+        toast.success(json.message || "WhatsApp quota & billing cycle updated.");
       } else {
         toast.error(json.error || "Failed to update quota");
       }
@@ -406,6 +581,81 @@ export default function GlobalAdminDashboard() {
       toast.error(err.message);
     } finally {
       setSavingQuota(false);
+    }
+  }
+
+  async function handleSaveContact(e) {
+    e.preventDefault();
+    if (!contactModalInst) return;
+    setSavingContact(true);
+
+    try {
+      const res = await fetch("/api/admin/institutes", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: contactModalInst.id,
+          ...contactForm,
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setContactModalInst(null);
+        fetchInstitutes();
+        toast.success(`Contact details saved for ${contactModalInst.name}.`);
+      } else {
+        toast.error(json.error || "Failed to save contact details");
+      }
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSavingContact(false);
+    }
+  }
+
+  async function handleRecordPayment(e) {
+    e.preventDefault();
+    setSavingPayment(true);
+    try {
+      const res = await fetch("/api/admin/payments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(paymentForm),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setShowPaymentModal(false);
+        fetchPayments(paymentInstituteFilter);
+        fetchInstitutes();
+        fetchAnalytics();
+        fetchAuditLogs(auditInstituteFilter);
+        toast.success(json.message || "Payment recorded.");
+      } else {
+        toast.error(json.error || "Failed to record payment");
+      }
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSavingPayment(false);
+    }
+  }
+
+  async function handleUpdatePaymentStatus(payment, nextStatus) {
+    try {
+      const res = await fetch("/api/admin/payments", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: payment.id, status: nextStatus }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        fetchPayments(paymentInstituteFilter);
+        toast.success(`Payment marked ${nextStatus}.`);
+      } else {
+        toast.error(json.error || "Update failed");
+      }
+    } catch (err) {
+      toast.error(err.message);
     }
   }
 
@@ -639,6 +889,7 @@ export default function GlobalAdminDashboard() {
                 fetchAnalytics();
                 fetchDemoRequests();
                 fetchAuditLogs(auditInstituteFilter);
+                fetchPayments(paymentInstituteFilter);
                 toast.info("Platform data refreshed");
               }}
               title="Refresh all platform data"
@@ -953,7 +1204,7 @@ export default function GlobalAdminDashboard() {
                             <td className="py-2.5 px-4 align-middle">
                               <div className="flex items-center gap-1.5">
                                 <span className="text-xs font-mono text-ink truncate max-w-[190px]">
-                                  {adminProfile?.email || "Unassigned"}
+                                  {inst.contact_email || adminProfile?.email || "Unassigned"}
                                 </span>
                                 <button
                                   type="button"
@@ -969,25 +1220,38 @@ export default function GlobalAdminDashboard() {
                                   )}
                                 </button>
                               </div>
-                              {adminProfile?.password_changed === false ? (
-                                <span className="text-[11px] text-ochre-ink block mt-0.5 font-medium">
-                                  Pending 1st login setup
-                                </span>
-                              ) : (
-                                <span className="text-[11px] text-ink-subtle block mt-0.5 tnum">
-                                  Since {formatDate(inst.created_at)}
-                                </span>
-                              )}
+                              <div className="flex items-center gap-2 mt-0.5 flex-wrap text-[11px] text-ink-muted">
+                                {inst.contact_person && (
+                                  <span className="text-ink font-medium">{inst.contact_person}</span>
+                                )}
+                                {(inst.contact_whatsapp || inst.contact_phone) && (
+                                  <a
+                                    href={`https://wa.me/${String(inst.contact_whatsapp || inst.contact_phone).replace(/\D/g, "")}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="font-mono text-stamp-ink hover:underline inline-flex items-center gap-0.5"
+                                    title="Message contact on WhatsApp"
+                                  >
+                                    <MessageCircle className="w-3 h-3" />
+                                    {inst.contact_whatsapp || inst.contact_phone}
+                                  </a>
+                                )}
+                                {!inst.contact_whatsapp && !inst.contact_phone && (
+                                  <span className="text-ink-subtle tnum">
+                                    Since {formatDate(inst.created_at)}
+                                  </span>
+                                )}
+                              </div>
                             </td>
 
-                            <td className="py-2.5 px-4 min-w-[210px] align-middle">
+                            <td className="py-2.5 px-4 min-w-[220px] align-middle">
                               <div className="flex items-center justify-between text-xs mb-1.5">
                                 <span className="capitalize font-medium text-ink">
                                   {inst.plan_tier || "starter"}
                                   {inst.msg_limit_override !== null &&
                                     inst.msg_limit_override !== undefined && (
                                       <span className="text-ochre-ink font-normal ml-1 text-[11px]">
-                                        (Override)
+                                        (Custom)
                                       </span>
                                     )}
                                 </span>
@@ -1010,6 +1274,30 @@ export default function GlobalAdminDashboard() {
                                   Outbound paused (limit 0)
                                 </div>
                               )}
+                              <div className="flex items-center justify-between gap-2 mt-1.5 text-[11px] text-ink-muted tnum">
+                                <span>
+                                  {inst.current_period_end
+                                    ? `Renews ${formatDate(inst.current_period_end)}`
+                                    : "Calendar month"}
+                                </span>
+                                <span
+                                  className={`px-1.5 py-0.2 rounded font-medium border ${
+                                    inst.billing_status === "stopped" || inst.billing_status === "paused"
+                                      ? "bg-terracotta-soft text-terracotta-ink border-terracotta/20"
+                                      : inst.auto_renew === false
+                                      ? "bg-ochre-soft text-ochre-ink border-ochre/20"
+                                      : "bg-stamp-soft text-stamp-ink border-stamp/20"
+                                  }`}
+                                >
+                                  {inst.billing_status === "stopped"
+                                    ? "Stopped"
+                                    : inst.billing_status === "paused"
+                                    ? "Paused"
+                                    : inst.auto_renew === false
+                                    ? "Manual"
+                                    : "Auto-Renew"}
+                                </span>
+                              </div>
                             </td>
 
                             <td className="py-2.5 px-4 align-middle">
@@ -1059,22 +1347,12 @@ export default function GlobalAdminDashboard() {
                             </td>
 
                             <td className="py-2.5 px-4 text-right align-middle whitespace-nowrap">
-                              <div className="inline-flex items-center justify-end gap-1.5">
+                              <div className="inline-flex items-center justify-end gap-1">
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    setSelectedInstForQuota(inst);
-                                    setQuotaForm({
-                                      plan_tier: inst.plan_tier || "starter",
-                                      msg_limit_override:
-                                        inst.msg_limit_override !== null &&
-                                        inst.msg_limit_override !== undefined
-                                          ? String(inst.msg_limit_override)
-                                          : "",
-                                    });
-                                    setShowQuotaModal(true);
-                                  }}
-                                  className="px-3 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-medium rounded-md inline-flex items-center gap-1"
+                                  onClick={() => openQuotaModal(inst)}
+                                  className="px-2.5 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-medium rounded-md inline-flex items-center gap-1"
+                                  title="Adjust limit, cycle dates, auto-renewal"
                                 >
                                   <Sliders className="w-3 h-3 text-ink-muted" />
                                   <span>Plan</span>
@@ -1082,8 +1360,28 @@ export default function GlobalAdminDashboard() {
 
                                 <button
                                   type="button"
+                                  onClick={() => openContactModal(inst)}
+                                  className="px-2.5 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-medium rounded-md inline-flex items-center gap-1"
+                                  title="Institute contact email, WhatsApp & notes"
+                                >
+                                  <Phone className="w-3 h-3 text-ink-muted" />
+                                  <span>Contact</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => openPaymentModal(inst)}
+                                  className="px-2.5 min-h-[44px] bg-paper hover:bg-well text-stamp-ink border border-rule-strong text-xs font-medium rounded-md inline-flex items-center gap-1"
+                                  title="Record subscription payment"
+                                >
+                                  <IndianRupee className="w-3 h-3" />
+                                  <span>Pay</span>
+                                </button>
+
+                                <button
+                                  type="button"
                                   onClick={() => setSuspendModalInst(inst)}
-                                  className={`px-3 min-h-[44px] text-xs font-medium rounded-md border ${
+                                  className={`px-2.5 min-h-[44px] text-xs font-medium rounded-md border ${
                                     inst.is_active
                                       ? "bg-terracotta-soft/60 hover:bg-terracotta-soft text-terracotta-ink border-terracotta/20"
                                       : "bg-stamp-soft hover:bg-stamp-soft/80 text-stamp-ink border-stamp/20"
@@ -1196,9 +1494,50 @@ export default function GlobalAdminDashboard() {
                             />
                           </div>
                         )}
+                        <div className="flex items-center justify-between text-[11px] text-ink-muted mt-1 tnum">
+                          <span>
+                            {inst.current_period_end
+                              ? `Renews ${formatDate(inst.current_period_end)}`
+                              : "Calendar month"}
+                          </span>
+                          <span>
+                            {inst.billing_status === "stopped"
+                              ? "Stopped"
+                              : inst.auto_renew === false
+                              ? "Manual"
+                              : "Auto-Renew"}
+                          </span>
+                        </div>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-2 pt-1">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => openQuotaModal(inst)}
+                          className="min-h-[44px] px-2 rounded-md text-xs font-medium bg-paper border border-rule-strong text-ink inline-flex items-center justify-center gap-1"
+                        >
+                          <Sliders className="w-3 h-3" />
+                          <span>Plan &amp; Cycle</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => openContactModal(inst)}
+                          className="min-h-[44px] px-2 rounded-md text-xs font-medium bg-paper border border-rule-strong text-ink inline-flex items-center justify-center gap-1"
+                        >
+                          <Phone className="w-3 h-3" />
+                          <span>Contact</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => openPaymentModal(inst)}
+                          className="min-h-[44px] px-2 rounded-md text-xs font-medium bg-stamp-soft text-stamp-ink border border-stamp/20 inline-flex items-center justify-center gap-1"
+                        >
+                          <IndianRupee className="w-3 h-3" />
+                          <span>Pay</span>
+                        </button>
+
                         <button
                           type="button"
                           onClick={() => {
@@ -1220,28 +1559,8 @@ export default function GlobalAdminDashboard() {
 
                         <button
                           type="button"
-                          onClick={() => {
-                            setSelectedInstForQuota(inst);
-                            setQuotaForm({
-                              plan_tier: inst.plan_tier || "starter",
-                              msg_limit_override:
-                                inst.msg_limit_override !== null &&
-                                inst.msg_limit_override !== undefined
-                                  ? String(inst.msg_limit_override)
-                                  : "",
-                            });
-                            setShowQuotaModal(true);
-                          }}
-                          className="min-h-[44px] px-2 rounded-md text-xs font-medium bg-paper border border-rule-strong text-ink inline-flex items-center justify-center gap-1"
-                        >
-                          <Sliders className="w-3 h-3" />
-                          <span>Plan</span>
-                        </button>
-
-                        <button
-                          type="button"
                           onClick={() => setSuspendModalInst(inst)}
-                          className={`min-h-[44px] px-2 rounded-md text-xs font-medium border ${
+                          className={`col-span-2 sm:col-span-2 min-h-[44px] px-2 rounded-md text-xs font-medium border ${
                             inst.is_active
                               ? "bg-terracotta-soft/70 text-terracotta-ink border-terracotta/20"
                               : "bg-stamp-soft text-stamp-ink border-stamp/20"
@@ -1259,7 +1578,177 @@ export default function GlobalAdminDashboard() {
         )}
 
         {/* ============================================================ */}
-        {/* TAB 2: PLATFORM ANALYTICS                                    */}
+        {/* TAB 2: PAYMENTS & SUBSCRIPTION BILLING LEDGER                 */}
+        {/* ============================================================ */}
+        {activeTab === "payments" && (
+          <section
+            id="admin-tabpanel-payments"
+            role="tabpanel"
+            aria-labelledby="admin-tab-payments"
+            className="space-y-4"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="font-serif text-lg font-medium text-ink">
+                  Subscription Payments &amp; Receipts
+                </h2>
+                <p className="text-xs text-ink-muted">
+                  Record UPI, bank transfer, cash, or Razorpay payments and renew monthly billing cycles
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <select
+                  aria-label="Filter payments by institute"
+                  value={paymentInstituteFilter}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setPaymentInstituteFilter(val);
+                    fetchPayments(val);
+                  }}
+                  className="bg-sheet border border-rule-strong rounded-lg px-3 min-h-[44px] text-base sm:text-xs text-ink focus:outline-none focus:border-stamp"
+                >
+                  <option value="">All Institutes</option>
+                  {institutes.map((inst) => (
+                    <option key={inst.id} value={inst.id}>
+                      {inst.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => openPaymentModal(null)}
+                  className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid rounded-lg text-xs font-medium"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Record Payment</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="p-4 panel">
+                <div className="text-[11px] uppercase tracking-wider font-medium text-ink-muted">
+                  Collected This Month
+                </div>
+                <div className="text-2xl font-semibold text-stamp-ink tnum mt-1">
+                  {formatCurrency(paymentSummary.monthCollectedPaise)}
+                </div>
+              </div>
+              <div className="p-4 panel">
+                <div className="text-[11px] uppercase tracking-wider font-medium text-ink-muted">
+                  Total Collected (Ledger)
+                </div>
+                <div className="text-2xl font-semibold text-ink tnum mt-1">
+                  {formatCurrency(paymentSummary.totalCollectedPaise)}
+                </div>
+              </div>
+              <div className="p-4 panel">
+                <div className="text-[11px] uppercase tracking-wider font-medium text-ink-muted">
+                  Pending Entries
+                </div>
+                <div className="text-2xl font-semibold text-ochre-ink tnum mt-1">
+                  {paymentSummary.pendingCount || 0}
+                </div>
+              </div>
+            </div>
+
+            <div className="panel overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead className="bg-well border-b border-rule text-[11px] uppercase tracking-wider font-medium text-ink-muted">
+                    <tr>
+                      <th className="py-2.5 px-4">Date</th>
+                      <th className="py-2.5 px-4">Institute</th>
+                      <th className="py-2.5 px-4">Plan &amp; Cycle</th>
+                      <th className="py-2.5 px-4">Method &amp; Ref</th>
+                      <th className="py-2.5 px-4 text-right">Amount</th>
+                      <th className="py-2.5 px-4 text-center">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-rule text-xs">
+                    {loadingPayments && payments.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-8 text-center text-ink-muted">
+                          Loading payment ledger...
+                        </td>
+                      </tr>
+                    ) : payments.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-8 text-center text-ink-muted">
+                          No payment records yet. Click &quot;Record Payment&quot; to log one.
+                        </td>
+                      </tr>
+                    ) : (
+                      payments.map((pay) => (
+                        <tr key={pay.id} className="hover:bg-paper/80">
+                          <td className="py-2.5 px-4 font-mono text-[11px] text-ink-muted tnum whitespace-nowrap">
+                            {formatDate(pay.created_at)}
+                          </td>
+                          <td className="py-2.5 px-4">
+                            <div className="font-medium text-ink">
+                              {pay.institute?.name || instituteNameById[pay.institute_id] || "-"}
+                            </div>
+                            {pay.notes && (
+                              <div className="text-[11px] text-ink-muted truncate max-w-[220px]">
+                                {pay.notes}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-4">
+                            <div className="capitalize font-medium text-ink">{pay.plan_tier}</div>
+                            <div className="text-[11px] text-ink-muted tnum">
+                              {pay.billing_period_start
+                                ? `${formatDate(pay.billing_period_start)} → ${formatDate(pay.billing_period_end)}`
+                                : `${formatDate(pay.valid_from)} → ${formatDate(pay.valid_until)}`}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-4">
+                            <div className="uppercase font-mono text-[11px] text-ink">
+                              {pay.payment_method || "razorpay"}
+                            </div>
+                            <div className="font-mono text-[11px] text-ink-subtle truncate max-w-[160px]">
+                              {pay.reference_no || pay.razorpay_payment_id || "-"}
+                            </div>
+                          </td>
+                          <td className="py-2.5 px-4 text-right font-mono font-semibold text-ink tnum">
+                            {formatCurrency(pay.amount_paise, pay.currency || "INR")}
+                          </td>
+                          <td className="py-2.5 px-4 text-center whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <span
+                                className={`px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase border ${
+                                  pay.status === "paid"
+                                    ? "bg-stamp-soft text-stamp-ink border-stamp/20"
+                                    : pay.status === "pending"
+                                    ? "bg-ochre-soft text-ochre-ink border-ochre/20"
+                                    : "bg-terracotta-soft text-terracotta-ink border-terracotta/20"
+                                }`}
+                              >
+                                {pay.status}
+                              </span>
+                              {pay.status === "pending" && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleUpdatePaymentStatus(pay, "paid")}
+                                  className="px-2 py-1 text-[11px] font-medium rounded border border-stamp/30 bg-stamp-soft text-stamp-ink hover:bg-stamp hover:text-white"
+                                >
+                                  Mark Paid
+                                </button>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {/* ============================================================ */}
+        {/* TAB 3: PLATFORM ANALYTICS                                    */}
         {/* ============================================================ */}
         {activeTab === "analytics" && (
           <section
@@ -1699,19 +2188,19 @@ export default function GlobalAdminDashboard() {
         )}
       </main>
 
-      {/* --- MODAL: EDIT PLAN & QUOTA --- */}
+      {/* --- MODAL: EDIT PLAN, LIMIT & CUSTOM MONTHLY BILLING CYCLE --- */}
       {showQuotaModal && selectedInstForQuota && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="quota-modal-title"
-          className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 modal-fade"
+          className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 overflow-y-auto modal-fade"
         >
-          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
+          <div className="panel-strong w-full max-w-lg p-6 space-y-4 my-8 shadow-sheet-lg">
             <div className="flex justify-between items-start border-b border-rule pb-3">
               <div>
                 <h3 id="quota-modal-title" className="font-serif font-medium text-lg text-ink">
-                  Edit Plan &amp; WhatsApp Quota
+                  Plan, Message Limit &amp; Monthly Cycle
                 </h3>
                 <p className="text-xs text-ink-muted mt-0.5">{selectedInstForQuota.name}</p>
               </div>
@@ -1725,67 +2214,580 @@ export default function GlobalAdminDashboard() {
               </button>
             </div>
 
-            <form onSubmit={handleSaveQuota} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-ink mb-1">Plan Tier</label>
-                <select
-                  value={quotaForm.plan_tier}
-                  onChange={(e) => setQuotaForm({ ...quotaForm, plan_tier: e.target.value })}
-                  className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+            <form onSubmit={(e) => handleSaveQuota(e, null)} className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-ink mb-1">Plan Tier</label>
+                  <select
+                    value={quotaForm.plan_tier}
+                    onChange={(e) => setQuotaForm({ ...quotaForm, plan_tier: e.target.value })}
+                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                  >
+                    <option value="starter">Starter (500/mo)</option>
+                    <option value="growth">Growth (2,000/mo)</option>
+                    <option value="pro">Pro (5,000/mo)</option>
+                    <option value="enterprise">Enterprise (15,000/mo)</option>
+                    <option value="custom">Custom Deal</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-ink mb-1">
+                    Custom Message Limit (Any Plan)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="Blank = plan default"
+                    value={quotaForm.msg_limit_override}
+                    onChange={(e) =>
+                      setQuotaForm({ ...quotaForm, msg_limit_override: e.target.value })
+                    }
+                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono tnum text-ink focus:outline-none focus:border-stamp"
+                  />
+                </div>
+              </div>
+              <p className="text-[11px] text-ink-muted -mt-2">
+                Overrides plan limit regardless of tier (e.g. set 1,200 on Starter or 0 to pause).
+              </p>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-rule">
+                <div>
+                  <label className="block text-xs font-medium text-ink mb-1">
+                    Used Messages This Cycle
+                  </label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="number"
+                      min={0}
+                      value={quotaForm.messages_sent_this_month}
+                      onChange={(e) =>
+                        setQuotaForm({ ...quotaForm, messages_sent_this_month: e.target.value })
+                      }
+                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono tnum text-ink focus:outline-none focus:border-stamp"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setQuotaForm({ ...quotaForm, messages_sent_this_month: "0" })}
+                      className="px-3 min-h-[42px] bg-well hover:bg-rule text-ink rounded-lg text-xs font-medium border border-rule-strong shrink-0"
+                      title="Reset counter to 0"
+                    >
+                      Zero
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-ink mb-1">
+                    Subscription Status
+                  </label>
+                  <select
+                    value={quotaForm.billing_status}
+                    onChange={(e) => setQuotaForm({ ...quotaForm, billing_status: e.target.value })}
+                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                  >
+                    <option value="active">Active (Sending Allowed)</option>
+                    <option value="trial">Trial</option>
+                    <option value="paused">Paused (Blocked)</option>
+                    <option value="stopped">Stopped (Manually Ended)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-ink mb-1">
+                    Cycle Start Date
+                  </label>
+                  <input
+                    type="date"
+                    value={quotaForm.current_period_start}
+                    onChange={(e) =>
+                      setQuotaForm({ ...quotaForm, current_period_start: e.target.value })
+                    }
+                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-ink mb-1">
+                    Next Monthly Renewal Date
+                  </label>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="date"
+                      value={quotaForm.current_period_end}
+                      onChange={(e) =>
+                        setQuotaForm({ ...quotaForm, current_period_end: e.target.value })
+                      }
+                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const base = quotaForm.current_period_end || quotaForm.current_period_start;
+                        const next = advanceBillingMonth(base);
+                        if (next) setQuotaForm({ ...quotaForm, current_period_end: next });
+                      }}
+                      className="px-2.5 min-h-[42px] bg-well hover:bg-rule text-ink rounded-lg text-[11px] font-medium border border-rule-strong shrink-0"
+                      title="Extend renewal date by 1 month"
+                    >
+                      +1 Mo
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <label className="flex items-center gap-2.5 p-3 rounded-lg bg-well border border-rule cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={quotaForm.auto_renew}
+                  onChange={(e) => setQuotaForm({ ...quotaForm, auto_renew: e.target.checked })}
+                  className="w-4 h-4 rounded border-rule-strong text-stamp focus:ring-stamp"
+                />
+                <span className="text-xs text-ink">
+                  <strong className="font-semibold">Continue month-wise automatically</strong> until I
+                  manually stop this subscription
+                </span>
+              </label>
+
+              <div className="flex flex-wrap gap-2 pt-2 border-t border-rule">
+                <button
+                  type="button"
+                  disabled={savingQuota}
+                  onClick={() => handleSaveQuota(null, "renew_now")}
+                  className="px-3 min-h-[42px] bg-stamp-soft hover:bg-stamp hover:text-white text-stamp-ink border border-stamp/25 rounded-lg text-xs font-medium inline-flex items-center gap-1.5"
                 >
-                  <option value="starter">Starter (Default: 500 msgs/mo)</option>
-                  <option value="growth">Growth (Default: 2,000 msgs/mo)</option>
-                  <option value="pro">Pro (Default: 5,000 msgs/mo)</option>
-                  <option value="enterprise">Enterprise (Default: 15,000 msgs/mo)</option>
-                  <option value="custom">Custom Deal (Custom limit)</option>
-                </select>
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Renew +1 Month &amp; Reset</span>
+                </button>
+
+                {quotaForm.billing_status === "stopped" ? (
+                  <button
+                    type="button"
+                    disabled={savingQuota}
+                    onClick={() => handleSaveQuota(null, "resume_subscription")}
+                    className="px-3 min-h-[42px] bg-stamp-soft text-stamp-ink border border-stamp/25 rounded-lg text-xs font-medium"
+                  >
+                    Resume Subscription
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={savingQuota}
+                    onClick={() => handleSaveQuota(null, "stop_subscription")}
+                    className="px-3 min-h-[42px] bg-terracotta-soft hover:bg-terracotta hover:text-white text-terracotta-ink border border-terracotta/25 rounded-lg text-xs font-medium"
+                  >
+                    Stop Subscription
+                  </button>
+                )}
+
+                <div className="flex-1 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowQuotaModal(false)}
+                    className="px-4 min-h-[42px] bg-well hover:bg-rule text-ink rounded-lg text-xs font-medium border border-rule-strong"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingQuota}
+                    className="px-5 min-h-[42px] btn-solid rounded-lg text-xs font-medium disabled:opacity-50"
+                  >
+                    {savingQuota ? "Saving..." : "Save Changes"}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* --- MODAL: INSTITUTE CONTACT DETAILS & NOTES --- */}
+      {contactModalInst && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="contact-modal-title"
+          className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 overflow-y-auto modal-fade"
+        >
+          <div className="panel-strong w-full max-w-md p-6 space-y-4 my-8 shadow-sheet-lg">
+            <div className="flex justify-between items-start border-b border-rule pb-3">
+              <div>
+                <h3 id="contact-modal-title" className="font-serif font-medium text-lg text-ink">
+                  Institute Contact Details
+                </h3>
+                <p className="text-xs text-ink-muted mt-0.5">{contactModalInst.name}</p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={() => setContactModalInst(null)}
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-well"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveContact} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-medium text-ink mb-1">
+                  Owner / Contact Person
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Rajesh Sharma"
+                  value={contactForm.contact_person}
+                  onChange={(e) =>
+                    setContactForm({ ...contactForm, contact_person: e.target.value })
+                  }
+                  className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                />
               </div>
 
               <div>
                 <label className="block text-xs font-medium text-ink mb-1">
-                  Custom Monthly Limit Override
+                  Contact / Billing Email
                 </label>
                 <input
-                  type="number"
-                  min={0}
-                  placeholder="Leave blank to use plan default"
-                  value={quotaForm.msg_limit_override}
+                  type="email"
+                  placeholder="owner@academy.in"
+                  value={contactForm.contact_email}
                   onChange={(e) =>
-                    setQuotaForm({ ...quotaForm, msg_limit_override: e.target.value })
+                    setContactForm({ ...contactForm, contact_email: e.target.value })
                   }
-                  className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono tnum text-ink focus:outline-none focus:border-stamp"
+                  className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
                 />
-                <p className="text-[11px] text-ink-muted mt-1">
-                  Leave blank to use plan default. Set to 0 to pause all outbound messages.
-                </p>
               </div>
 
-              <div className="p-3 bg-well rounded-lg border border-rule text-xs space-y-1">
-                <div className="text-ink-muted flex justify-between">
-                  <span>Current usage this month:</span>
-                  <span className="font-mono font-semibold text-ink tnum">
-                    {(selectedInstForQuota.messages_sent_this_month || 0).toLocaleString("en-IN")} messages
-                  </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-ink mb-1">
+                    Owner WhatsApp Number
+                  </label>
+                  <input
+                    type="tel"
+                    placeholder="+91 9876543210"
+                    value={contactForm.contact_whatsapp}
+                    onChange={(e) =>
+                      setContactForm({ ...contactForm, contact_whatsapp: e.target.value })
+                    }
+                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                  />
                 </div>
-                <div className="text-ink-subtle text-[11px]">
-                  Resets automatically on the 1st of next month.
+                <div>
+                  <label className="block text-xs font-medium text-ink mb-1">
+                    Office / Call Phone
+                  </label>
+                  <input
+                    type="tel"
+                    placeholder="+91 9876543210"
+                    value={contactForm.contact_phone}
+                    onChange={(e) =>
+                      setContactForm({ ...contactForm, contact_phone: e.target.value })
+                    }
+                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                  />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-ink mb-1">Address / City</label>
+                <input
+                  type="text"
+                  placeholder="Pune, Maharashtra"
+                  value={contactForm.address}
+                  onChange={(e) => setContactForm({ ...contactForm, address: e.target.value })}
+                  className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-ink mb-1">
+                  Operator Notes (Private)
+                </label>
+                <textarea
+                  rows={2}
+                  placeholder="Custom rate, Gupshup app name, billing notes..."
+                  value={contactForm.operator_notes}
+                  onChange={(e) =>
+                    setContactForm({ ...contactForm, operator_notes: e.target.value })
+                  }
+                  className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-stamp"
+                />
               </div>
 
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowQuotaModal(false)}
+                  onClick={() => setContactModalInst(null)}
                   className="flex-1 min-h-[44px] bg-well hover:bg-rule text-ink rounded-lg text-xs font-medium border border-rule-strong"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={savingQuota}
+                  disabled={savingContact}
                   className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-medium disabled:opacity-50"
                 >
-                  {savingQuota ? "Saving..." : "Save Quota"}
+                  {savingContact ? "Saving..." : "Save Details"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* --- MODAL: RECORD PAYMENT --- */}
+      {showPaymentModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="record-payment-modal-title"
+          className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 overflow-y-auto modal-fade"
+        >
+          <div className="panel-strong w-full max-w-lg p-6 space-y-4 my-8 shadow-sheet-lg">
+            <div className="flex justify-between items-start border-b border-rule pb-3">
+              <div>
+                <h3
+                  id="record-payment-modal-title"
+                  className="font-serif font-medium text-lg text-ink"
+                >
+                  Record Subscription Payment
+                </h3>
+                <p className="text-xs text-ink-muted mt-0.5">
+                  Log UPI / Bank / Cash / Razorpay payment and optionally extend the institute cycle
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={() => setShowPaymentModal(false)}
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-well"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleRecordPayment} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-medium text-ink mb-1">Institute</label>
+                <select
+                  required
+                  value={paymentForm.institute_id}
+                  onChange={(e) => {
+                    const inst = institutes.find((i) => i.id === e.target.value);
+                    const tier = inst?.plan_tier || paymentForm.plan_tier;
+                    setPaymentForm({
+                      ...paymentForm,
+                      institute_id: e.target.value,
+                      plan_tier: tier,
+                      amount_inr: String(PLANS[tier]?.price_inr ?? paymentForm.amount_inr),
+                    });
+                  }}
+                  className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                >
+                  <option value="">Select institute...</option>
+                  {institutes.map((inst) => (
+                    <option key={inst.id} value={inst.id}>
+                      {inst.name} ({inst.plan_tier || "starter"})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-ink mb-1">Plan Tier</label>
+                  <select
+                    value={paymentForm.plan_tier}
+                    onChange={(e) => {
+                      const tier = e.target.value;
+                      setPaymentForm({
+                        ...paymentForm,
+                        plan_tier: tier,
+                        amount_inr:
+                          PLANS[tier]?.price_inr !== undefined
+                            ? String(PLANS[tier].price_inr)
+                            : paymentForm.amount_inr,
+                      });
+                    }}
+                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                  >
+                    <option value="starter">Starter</option>
+                    <option value="growth">Growth</option>
+                    <option value="pro">Pro</option>
+                    <option value="enterprise">Enterprise</option>
+                    <option value="custom">Custom</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-ink mb-1">Amount (₹)</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    required
+                    value={paymentForm.amount_inr}
+                    onChange={(e) => setPaymentForm({ ...paymentForm, amount_inr: e.target.value })}
+                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono tnum text-ink focus:outline-none focus:border-stamp"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-ink mb-1">Status</label>
+                  <select
+                    value={paymentForm.status}
+                    onChange={(e) => setPaymentForm({ ...paymentForm, status: e.target.value })}
+                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                  >
+                    <option value="paid">Paid</option>
+                    <option value="pending">Pending</option>
+                    <option value="failed">Failed</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-ink mb-1">Payment Method</label>
+                  <select
+                    value={paymentForm.payment_method}
+                    onChange={(e) =>
+                      setPaymentForm({ ...paymentForm, payment_method: e.target.value })
+                    }
+                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                  >
+                    <option value="upi">UPI / GPay / PhonePe</option>
+                    <option value="bank_transfer">Bank Transfer / NEFT / IMPS</option>
+                    <option value="cash">Cash</option>
+                    <option value="cheque">Cheque</option>
+                    <option value="razorpay">Razorpay</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-ink mb-1">
+                    UTR / Transaction Ref
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="UPI ref or receipt #"
+                    value={paymentForm.reference_no}
+                    onChange={(e) => setPaymentForm({ ...paymentForm, reference_no: e.target.value })}
+                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-ink mb-1">Period Start</label>
+                  <input
+                    type="date"
+                    value={paymentForm.billing_period_start}
+                    onChange={(e) => {
+                      const s = e.target.value;
+                      setPaymentForm({
+                        ...paymentForm,
+                        billing_period_start: s,
+                        billing_period_end: advanceBillingMonth(s) || paymentForm.billing_period_end,
+                      });
+                    }}
+                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-ink mb-1">Period End</label>
+                  <input
+                    type="date"
+                    value={paymentForm.billing_period_end}
+                    onChange={(e) =>
+                      setPaymentForm({ ...paymentForm, billing_period_end: e.target.value })
+                    }
+                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-ink mb-1">
+                    Limit Override (Opt)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    placeholder="Keep / default"
+                    value={paymentForm.msg_limit_override}
+                    onChange={(e) =>
+                      setPaymentForm({ ...paymentForm, msg_limit_override: e.target.value })
+                    }
+                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono tnum text-ink focus:outline-none focus:border-stamp"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2 p-3 rounded-lg bg-well border border-rule text-xs">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={paymentForm.renew_cycle}
+                    onChange={(e) =>
+                      setPaymentForm({ ...paymentForm, renew_cycle: e.target.checked })
+                    }
+                    className="w-4 h-4 rounded border-rule-strong text-stamp"
+                  />
+                  <span>Activate / extend institute cycle to these dates</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={paymentForm.reset_usage}
+                    onChange={(e) =>
+                      setPaymentForm({ ...paymentForm, reset_usage: e.target.checked })
+                    }
+                    className="w-4 h-4 rounded border-rule-strong text-stamp"
+                  />
+                  <span>Reset monthly WhatsApp usage counter to 0</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={paymentForm.auto_renew}
+                    onChange={(e) =>
+                      setPaymentForm({ ...paymentForm, auto_renew: e.target.checked })
+                    }
+                    className="w-4 h-4 rounded border-rule-strong text-stamp"
+                  />
+                  <span>Keep auto-renewing every month until manually stopped</span>
+                </label>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-ink mb-1">Notes</label>
+                <input
+                  type="text"
+                  placeholder="Optional payment note..."
+                  value={paymentForm.notes}
+                  onChange={(e) => setPaymentForm({ ...paymentForm, notes: e.target.value })}
+                  className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                />
+              </div>
+
+              <div className="flex gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowPaymentModal(false)}
+                  className="flex-1 min-h-[44px] bg-well hover:bg-rule text-ink rounded-lg text-xs font-medium border border-rule-strong"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingPayment}
+                  className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-medium disabled:opacity-50"
+                >
+                  {savingPayment ? "Recording..." : "Save Payment"}
                 </button>
               </div>
             </form>
@@ -1959,7 +2961,83 @@ export default function GlobalAdminDashboard() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-ink mb-1">Contact Phone</label>
+                    <label className="block text-xs font-medium text-ink mb-1">
+                      Owner / Contact Person
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Rajesh Sharma"
+                      value={onboardForm.contact_person}
+                      onChange={(e) =>
+                        setOnboardForm({ ...onboardForm, contact_person: e.target.value })
+                      }
+                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-ink mb-1">
+                      Contact WhatsApp Number
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="+91 9876543210"
+                      value={onboardForm.contact_whatsapp}
+                      onChange={(e) =>
+                        setOnboardForm({ ...onboardForm, contact_whatsapp: e.target.value })
+                      }
+                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-ink mb-1">
+                      Contact Email (Optional)
+                    </label>
+                    <input
+                      type="email"
+                      placeholder="Defaults to admin email"
+                      value={onboardForm.contact_email}
+                      onChange={(e) =>
+                        setOnboardForm({ ...onboardForm, contact_email: e.target.value })
+                      }
+                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-ink mb-1">
+                      Cycle Start → Renewal
+                    </label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <input
+                        type="date"
+                        value={onboardForm.current_period_start}
+                        onChange={(e) => {
+                          const s = e.target.value;
+                          setOnboardForm({
+                            ...onboardForm,
+                            current_period_start: s,
+                            current_period_end: advanceBillingMonth(s) || onboardForm.current_period_end,
+                          });
+                        }}
+                        className="w-full bg-paper border border-rule-strong rounded-lg px-2 py-2 text-xs min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                      />
+                      <input
+                        type="date"
+                        value={onboardForm.current_period_end}
+                        onChange={(e) =>
+                          setOnboardForm({ ...onboardForm, current_period_end: e.target.value })
+                        }
+                        className="w-full bg-paper border border-rule-strong rounded-lg px-2 py-2 text-xs min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-ink mb-1">Office Phone</label>
                     <input
                       type="text"
                       placeholder="+91 9876543210"

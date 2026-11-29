@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { computeCycleRollover } from "@/lib/quota.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -19,25 +20,48 @@ export async function GET(request) {
     }
 
     const admin = createAdminClient();
-    const today = new Date().toISOString().split("T")[0];
+    const now = new Date();
+    const today = now.toISOString().split("T")[0];
 
-    // Reset messages_sent_this_month for institutes whose reset date is in a previous month
-    const { data, error } = await admin
+    const { data: institutes, error: fetchErr } = await admin
       .from("institutes")
-      .update({
+      .select(
+        "id, name, is_active, billing_status, billing_anchor_day, current_period_start, current_period_end, auto_renew, messages_sent_this_month, messages_month_reset_at"
+      );
+
+    if (fetchErr) throw fetchErr;
+
+    const renewedNames = [];
+
+    for (const inst of institutes || []) {
+      const rollover = computeCycleRollover(inst, now);
+      if (!rollover.rolledOver) continue;
+
+      const updates = {
         messages_sent_this_month: 0,
         messages_month_reset_at: today,
-      })
-      .neq("messages_month_reset_at", today)
-      .select("id, name");
+      };
+      if (rollover.periodEnd) {
+        updates.current_period_start = rollover.periodStart;
+        updates.current_period_end = rollover.periodEnd;
+        updates.billing_anchor_day = rollover.anchorDay;
+      }
 
-    if (error) throw error;
+      const { error: updErr } = await admin
+        .from("institutes")
+        .update(updates)
+        .eq("id", inst.id);
+
+      if (!updErr) {
+        renewedNames.push(inst.name);
+      }
+    }
 
     return NextResponse.json({
       success: true,
-      timestamp: new Date().toISOString(),
-      resetCount: data ? data.length : 0,
-      institutes: data ? data.map(i => i.name) : [],
+      timestamp: now.toISOString(),
+      resetCount: renewedNames.length,
+      institutes: renewedNames,
     });
   } catch (err) {
     console.error("[Cron Reset Quota] Error:", err);

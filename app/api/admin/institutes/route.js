@@ -1,6 +1,10 @@
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { resolveEffectiveLimit, getEffectiveUsedForCurrentMonth } from "@/lib/quota.mjs";
+import {
+  advanceBillingMonth,
+  resolveEffectiveLimit,
+  getEffectiveUsedForCurrentMonth,
+} from "@/lib/quota.mjs";
 
 export async function GET(request) {
   const auth = await getAuthContext(request);
@@ -142,10 +146,17 @@ export async function POST(request) {
     phone_number_id,
     address,
     contact_phone,
+    contact_person,
+    contact_email,
+    contact_whatsapp,
+    operator_notes,
     invoice_prefix,
     receipt_prefix,
     plan_tier = "starter",
     msg_limit_override = null,
+    current_period_start,
+    current_period_end,
+    auto_renew = true,
   } = body;
 
   if (!name?.trim() || !email?.trim() || !password) {
@@ -159,6 +170,10 @@ export async function POST(request) {
     .replace(/^-|-$/g, "") + "-" + Math.floor(100 + Math.random() * 900);
 
   const admin = createAdminClient();
+  const todayStr = new Date().toISOString().split("T")[0];
+  const cycleStart = current_period_start || todayStr;
+  const anchorDay = Number(cycleStart.split("-")[2]) || 1;
+  const cycleEnd = current_period_end || advanceBillingMonth(cycleStart, anchorDay);
 
   // 1. Create institute record
   const { data: institute, error: instErr } = await admin
@@ -169,6 +184,10 @@ export async function POST(request) {
         slug,
         address: address?.trim() || null,
         contact_phone: contact_phone?.trim() || null,
+        contact_person: contact_person?.trim() || admin_name?.trim() || null,
+        contact_email: contact_email?.trim() || email.trim(),
+        contact_whatsapp: contact_whatsapp?.trim() || contact_phone?.trim() || null,
+        operator_notes: operator_notes?.trim() || null,
         whatsapp_token: whatsapp_token?.trim() || null,
         phone_number_id: phone_number_id?.trim() || null,
         invoice_prefix: (invoice_prefix || "INV").toUpperCase(),
@@ -178,6 +197,11 @@ export async function POST(request) {
           msg_limit_override !== null && msg_limit_override !== undefined && msg_limit_override !== ""
             ? Math.max(0, parseInt(msg_limit_override, 10) || 0)
             : null,
+        billing_status: "active",
+        billing_anchor_day: anchorDay,
+        current_period_start: cycleStart,
+        current_period_end: cycleEnd,
+        auto_renew: Boolean(auto_renew),
         is_active: true,
       },
     ])
@@ -243,6 +267,10 @@ export async function PATCH(request) {
     name,
     address,
     contact_phone,
+    contact_person,
+    contact_email,
+    contact_whatsapp,
+    operator_notes,
     invoice_prefix,
     receipt_prefix,
     fee_reminder_autopilot,
@@ -261,16 +289,20 @@ export async function PATCH(request) {
   if (name !== undefined) updates.name = name;
   if (address !== undefined) updates.address = address;
   if (contact_phone !== undefined) updates.contact_phone = contact_phone;
+  if (contact_person !== undefined) updates.contact_person = contact_person?.trim() || null;
+  if (contact_email !== undefined) updates.contact_email = contact_email?.trim() || null;
+  if (contact_whatsapp !== undefined) updates.contact_whatsapp = contact_whatsapp?.trim() || null;
   if (invoice_prefix !== undefined) updates.invoice_prefix = invoice_prefix;
   if (receipt_prefix !== undefined) updates.receipt_prefix = receipt_prefix;
   if (fee_reminder_autopilot !== undefined) updates.fee_reminder_autopilot = Boolean(fee_reminder_autopilot);
   if (banner_color !== undefined) updates.banner_color = banner_color;
 
-  // Sensitive fields: ONLY Global Admin can update credentials or active status
+  // Sensitive fields: ONLY Global Admin can update credentials, active status, or operator notes
   if (auth.isGlobalAdmin) {
     if (is_active !== undefined) updates.is_active = is_active;
     if (whatsapp_token !== undefined) updates.whatsapp_token = whatsapp_token;
     if (phone_number_id !== undefined) updates.phone_number_id = phone_number_id;
+    if (operator_notes !== undefined) updates.operator_notes = operator_notes?.trim() || null;
   }
 
   const admin = createAdminClient();

@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 
 import {
   PLAN_QUOTA_BY_TIER,
+  advanceBillingMonth,
+  computeCycleRollover,
   resolveEffectiveLimit,
   getEffectiveUsedForCurrentMonth,
   checkQuotaEligibility,
@@ -171,4 +173,58 @@ test("reserveMessageQuota CAS fallback prevents concurrent overage and releaseMe
   const afterRelease = await releaseMessageQuota(mockAdmin, "inst-1", 2);
   assert.equal(afterRelease, 493);
   assert.equal(dbState.messages_sent_this_month, 493);
+});
+
+test("advanceBillingMonth preserves anchor day across short months", () => {
+  assert.equal(advanceBillingMonth("2026-01-31", 31), "2026-02-28");
+  assert.equal(advanceBillingMonth("2026-02-28", 31), "2026-03-31");
+  assert.equal(advanceBillingMonth("2026-11-15", 15), "2026-12-15");
+  assert.equal(advanceBillingMonth("2026-12-15", 15), "2027-01-15");
+});
+
+test("custom monthly cycle auto-renews continuously until manually stopped", () => {
+  const activeAutoInst = {
+    is_active: true,
+    plan_tier: "starter",
+    msg_limit_override: 1200, // Plan-independent override on starter
+    billing_status: "active",
+    auto_renew: true,
+    billing_anchor_day: 15,
+    current_period_start: "2026-10-15",
+    current_period_end: "2026-11-15",
+    messages_sent_this_month: 950,
+  };
+
+  // On Nov 29, 15-Nov cycle has rolled into 15-Nov -> 15-Dec and usage resets to 0
+  const rollover = computeCycleRollover(activeAutoInst, new Date("2026-11-29T10:00:00Z"));
+  assert.equal(rollover.rolledOver, true);
+  assert.equal(rollover.ended, false);
+  assert.equal(rollover.periodStart, "2026-11-15");
+  assert.equal(rollover.periodEnd, "2026-12-15");
+  assert.equal(rollover.used, 0);
+
+  const ok = checkQuotaEligibility(activeAutoInst, 100, 100, new Date("2026-11-29T10:00:00Z"));
+  assert.equal(ok.allowed, true);
+  assert.equal(ok.limit, 1200);
+  assert.equal(ok.remaining, 1200);
+
+  // Manually stopped subscription blocks immediately
+  const stopped = checkQuotaEligibility(
+    { ...activeAutoInst, billing_status: "stopped", auto_renew: false },
+    1,
+    1,
+    new Date("2026-11-29T10:00:00Z")
+  );
+  assert.equal(stopped.allowed, false);
+  assert.equal(stopped.code, "SUBSCRIPTION_STOPPED");
+
+  // Ended cycle with auto_renew=false stops when current_period_end passes
+  const manualEnded = checkQuotaEligibility(
+    { ...activeAutoInst, auto_renew: false },
+    1,
+    1,
+    new Date("2026-11-29T10:00:00Z")
+  );
+  assert.equal(manualEnded.allowed, false);
+  assert.equal(manualEnded.code, "SUBSCRIPTION_ENDED");
 });
