@@ -61,11 +61,12 @@ export async function POST(request) {
       valid_until: validUntil.toISOString(),
     });
 
-    // 2. Upgrade institute plan_tier
+    // 2. Upgrade institute plan_tier & clear trial/manual override so new plan limit takes effect
     const { data: updatedInst, error: updateErr } = await admin
       .from("institutes")
       .update({
         plan_tier,
+        msg_limit_override: null,
         trial_ends_at: null, // Clear trial flag since paid
       })
       .eq("id", instituteId)

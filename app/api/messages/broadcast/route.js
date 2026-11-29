@@ -10,6 +10,7 @@ import {
 } from "@/lib/whatsapp";
 import { logAudit } from "@/lib/audit";
 import { checkRateLimit, tooManyRequests } from "@/lib/rateLimit.mjs";
+import { reserveMessageQuota, releaseMessageQuota } from "@/lib/quota.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -28,11 +29,6 @@ export async function POST(request) {
     }
 
     const body = await request.json().catch(() => ({}));
-    // Client-side chunked flow sends:
-    //   recipients: [{ student_id, full_name, phone }] (or legacy recipient_phones)
-    //   broadcast_id: UUID returned from chunk 1 so all chunks update 1 broadcast row
-    //   total_recipients: full count across all chunks (checked upfront on chunk 1)
-    //   is_final_chunk: false until the last chunk completes
     const {
       batch_id,
       subject,
@@ -48,8 +44,6 @@ export async function POST(request) {
     const isContinuation = Boolean(requestedBroadcastId || is_continuation);
     const isFinalChunk = isFinalChunkBody !== false;
 
-    // Rate-limit announcements per broadcaster: 60 broadcast starts/hour,
-    // with higher ceiling for continuation chunks of an active broadcast.
     const broadcastLimit = checkRateLimit(
       `messages:broadcast:${isContinuation ? "chunk:" : ""}${authContext.user?.id || authContext.profile?.id}`,
       isContinuation ? 600 : 60,
@@ -69,10 +63,10 @@ export async function POST(request) {
     const admin = createAdminClient();
     const instituteId = authContext.profile?.institute_id;
 
-    // Fetch institute credentials & quota
+    // Fetch institute credentials
     const { data: inst, error: instErr } = await admin
       .from("institutes")
-      .select("*, plan_defaults(msg_limit)")
+      .select("id, name, whatsapp_token, phone_number_id")
       .eq("id", instituteId)
       .single();
 
@@ -102,7 +96,6 @@ export async function POST(request) {
         .map((p) => ({ phone: String(p).replace(/\D/g, ""), full_name: "" }))
         .filter((r) => r.phone.length >= 10);
     } else {
-      // Legacy fallback: server fetches students itself when caller omits recipients
       let studentQuery = admin
         .from("students")
         .select("id, full_name, guardian_phone, student_phone, batch_id, batches(name)")
@@ -143,27 +136,7 @@ export async function POST(request) {
       }, { status: 400 });
     }
 
-    // Check quota limits (on chunk 1, check the full broadcast size upfront)
-    const limit = inst.msg_limit_override !== null && inst.msg_limit_override !== undefined
-      ? inst.msg_limit_override
-      : (inst.plan_defaults?.msg_limit || 500);
-
-    const used = inst.messages_sent_this_month || 0;
-    const requiredQuota = isContinuation
-      ? validRecipients.length
-      : Math.max(validRecipients.length, Number(requestedTotal) || 0);
-
-    if (limit > 0 && used + requiredQuota > limit) {
-      return NextResponse.json({
-        success: false,
-        error: `Insufficient quota. This broadcast requires ${requiredQuota} messages, but you only have ${Math.max(0, limit - used)} remaining this month.`,
-        limit,
-        used,
-        required: requiredQuota,
-      }, { status: 403 });
-    }
-
-    // Create or load parent broadcast row so chunked calls aggregate into 1 record
+    // Load parent broadcast row if continuing
     let broadcastRecord = null;
     if (requestedBroadcastId) {
       const { data: existingBr } = await admin
@@ -173,7 +146,33 @@ export async function POST(request) {
         .eq("institute_id", instituteId)
         .single();
       broadcastRecord = existingBr || null;
-    } else if (!is_continuation) {
+    }
+
+    // Atomically reserve quota BEFORE dispatching (checks active status, trial expiry, & strict limit)
+    const fullBatchRequired = isContinuation
+      ? validRecipients.length
+      : Math.max(validRecipients.length, Number(requestedTotal) || 0);
+
+    const reservation = await reserveMessageQuota(admin, instituteId, validRecipients.length, {
+      totalRequired: fullBatchRequired,
+    });
+
+    if (!reservation.allowed) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: reservation.code,
+          error: reservation.error,
+          limit: reservation.limit,
+          used: reservation.used,
+          remaining: reservation.remaining,
+          required: fullBatchRequired,
+        },
+        { status: reservation.status || 403 }
+      );
+    }
+
+    if (!requestedBroadcastId && !is_continuation) {
       const { data: br } = await admin
         .from("broadcasts")
         .insert({
@@ -193,7 +192,6 @@ export async function POST(request) {
     let failedCount = 0;
     const errors = [];
 
-    // Concurrent batches of WHATSAPP_BATCH_SIZE (10) keep 40-recipient chunks ~2.5s
     for (let c = 0; c < validRecipients.length; c += WHATSAPP_BATCH_SIZE) {
       if (c > 0 && Date.now() - startedAt > SERVER_TIME_BUDGET_MS) {
         const skipped = validRecipients.slice(c);
@@ -241,7 +239,17 @@ export async function POST(request) {
       }
     }
 
-    // Update broadcast record totals across chunks
+    // Release reserved slots for any dispatches that failed before acceptance
+    let finalUsedThisMonth = reservation.usedAfter;
+    if (failedCount > 0) {
+      const released = await releaseMessageQuota(admin, instituteId, failedCount);
+      if (released !== null && released !== undefined) {
+        finalUsedThisMonth = released;
+      } else {
+        finalUsedThisMonth = Math.max(0, reservation.usedAfter - failedCount);
+      }
+    }
+
     if (broadcastRecord?.id) {
       const accSent = (broadcastRecord.sent_count || 0) + sentCount;
       const accFailed = (broadcastRecord.failed_count || 0) + failedCount;
@@ -259,17 +267,6 @@ export async function POST(request) {
         .eq("id", broadcastRecord.id);
     }
 
-    // Increment institute quota accurately (fresh `used` was read for this sequential chunk)
-    if (sentCount > 0) {
-      await admin
-        .from("institutes")
-        .update({
-          messages_sent_this_month: used + sentCount,
-        })
-        .eq("id", instituteId);
-    }
-
-    // Record audit event once final chunk completes (or per single-shot request)
     if (isFinalChunk) {
       const finalSent = (broadcastRecord?.sent_count || 0) + sentCount;
       const finalFailed = (broadcastRecord?.failed_count || 0) + failedCount;
@@ -296,7 +293,8 @@ export async function POST(request) {
       sentCount,
       failedCount,
       totalRecipients: validRecipients.length,
-      usedThisMonth: used + sentCount,
+      usedThisMonth: finalUsedThisMonth,
+      effectiveLimit: reservation.limit,
       errors: errors.slice(0, 5),
     });
   } catch (err) {

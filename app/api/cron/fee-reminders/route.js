@@ -8,6 +8,11 @@ import {
   sleep,
 } from "@/lib/whatsapp";
 import { formatCurrency, formatDate } from "@/lib/utils";
+import {
+  checkQuotaEligibility,
+  reserveMessageQuota,
+  releaseMessageQuota,
+} from "@/lib/quota.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -65,11 +70,17 @@ export async function GET(request) {
         break;
       }
 
-      const effectiveLimit = inst.msg_limit_override !== null && inst.msg_limit_override !== undefined
-        ? inst.msg_limit_override
-        : (inst.plan_defaults?.msg_limit || 500);
-
-      let currentUsage = inst.messages_sent_this_month || 0;
+      // Skip institutes with expired trials or zero remaining quota upfront
+      const statusCheck = checkQuotaEligibility(inst, 1, 1, today);
+      if (!statusCheck.allowed) {
+        instituteLogs.push({
+          institute: inst.name,
+          sent: 0,
+          skippedQuota: 0,
+          reason: statusCheck.code,
+        });
+        continue;
+      }
 
       // 2. Fetch pending invoices for this institute
       const { data: invoices, error: invErr } = await admin
@@ -84,7 +95,7 @@ export async function GET(request) {
       let instSent = 0;
       let instSkipped = 0;
 
-      // Build eligible jobs respecting monthly quota upfront
+      // Collect eligible jobs up to remaining allowance
       const dueJobs = [];
       for (const inv of invoices) {
         if (!inv.student || !inv.student.guardian_phone) continue;
@@ -100,7 +111,7 @@ export async function GET(request) {
 
         if (!reminderType) continue;
 
-        if (effectiveLimit > 0 && currentUsage + dueJobs.length >= effectiveLimit) {
+        if (dueJobs.length >= statusCheck.remaining) {
           totalSkippedQuota++;
           instSkipped++;
           continue;
@@ -109,7 +120,8 @@ export async function GET(request) {
         dueJobs.push({ inv, reminderType });
       }
 
-      // Dispatch concurrently in batches of 10 with a time-budget guard
+      // Reserve and dispatch per batch of 10 atomically so concurrent manual sends
+      // and cron runs together can never push an institute over its strict limit.
       for (let i = 0; i < dueJobs.length; i += WHATSAPP_BATCH_SIZE) {
         if (Date.now() - startedAt > CRON_TIME_BUDGET_MS) {
           stoppedEarly = true;
@@ -117,6 +129,35 @@ export async function GET(request) {
         }
 
         const batch = dueJobs.slice(i, i + WHATSAPP_BATCH_SIZE);
+        const reservation = await reserveMessageQuota(admin, inst.id, batch.length, {
+          totalRequired: batch.length,
+        });
+
+        if (!reservation.allowed) {
+          // Try fitting remaining slots if partial quota left
+          const fitCount = Math.max(0, reservation.remaining || 0);
+          if (fitCount === 0) {
+            const unattempted = dueJobs.length - i;
+            totalSkippedQuota += unattempted;
+            instSkipped += unattempted;
+            break;
+          }
+          const trimmedBatch = batch.slice(0, fitCount);
+          const trimmedRes = await reserveMessageQuota(admin, inst.id, trimmedBatch.length, {
+            totalRequired: trimmedBatch.length,
+          });
+          if (!trimmedRes.allowed) {
+            totalSkippedQuota += dueJobs.length - i;
+            instSkipped += dueJobs.length - i;
+            break;
+          }
+          totalSkippedQuota += batch.length - trimmedBatch.length;
+          instSkipped += batch.length - trimmedBatch.length;
+          batch.length = 0;
+          batch.push(...trimmedBatch);
+        }
+
+        let batchFailed = 0;
         await Promise.allSettled(
           batch.map(async ({ inv, reminderType }) => {
             const balancePaise = Number(inv.amount_due) - Number(inv.amount_paid);
@@ -152,21 +193,19 @@ export async function GET(request) {
               instSent++;
               totalDispatched++;
             } catch (err) {
+              batchFailed++;
               console.error(`[Autopilot] Failed to send reminder for invoice ${inv.invoice_no}:`, err.message);
             }
           })
         );
 
+        if (batchFailed > 0) {
+          await releaseMessageQuota(admin, inst.id, batchFailed);
+        }
+
         if (i + WHATSAPP_BATCH_SIZE < dueJobs.length && Date.now() - startedAt <= CRON_TIME_BUDGET_MS) {
           await sleep(WHATSAPP_CHUNK_DELAY_MS);
         }
-      }
-
-      if (instSent > 0) {
-        await admin
-          .from("institutes")
-          .update({ messages_sent_this_month: currentUsage + instSent })
-          .eq("id", inst.id);
       }
 
       instituteLogs.push({

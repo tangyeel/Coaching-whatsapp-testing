@@ -104,7 +104,7 @@ export async function POST(request) {
               institute = inst;
             }
 
-            if (!institute) continue;
+            if (!institute || institute.is_active === false) continue;
 
             // Search for student with matching parent phone
             const cleanedPhone = senderPhone.replace(/\D/g, "");

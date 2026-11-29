@@ -4,6 +4,7 @@ import { dispatchWithRetry, formatTemplateParameters } from "@/lib/whatsapp";
 import { logAudit } from "@/lib/audit";
 import { normalizePhone } from "@/lib/utils";
 import { checkRateLimit, getClientIp, tooManyRequests } from "@/lib/rateLimit.mjs";
+import { reserveMessageQuota, releaseMessageQuota } from "@/lib/quota.mjs";
 
 const FIELD_LIMITS = { short: 120, long: 500 };
 
@@ -35,9 +36,6 @@ export async function POST(request) {
       );
     }
 
-    // Public endpoint that spends a WhatsApp message per submission.
-    // Ceilings are per network but generous (a front desk enrolling a dozen
-    // walk-ins in one sitting), while one parent number cannot loop the form.
     const ip = getClientIp(request);
     const ipLimit = checkRateLimit(`admit:ip:${ip}`, 12, 10 * 60 * 1000);
     if (!ipLimit.allowed) {
@@ -63,7 +61,7 @@ export async function POST(request) {
     // 1. Fetch institute
     const { data: institute, error: instErr } = await admin
       .from("institutes")
-      .select("id, name, whatsapp_token, phone_number_id, contact_phone")
+      .select("id, name, whatsapp_token, phone_number_id, contact_phone, is_active")
       .eq("id", institute_id)
       .single();
 
@@ -71,7 +69,7 @@ export async function POST(request) {
       return NextResponse.json({ success: false, error: "Institute not found" }, { status: 404 });
     }
 
-    // 2. Insert admission lead
+    // 2. Insert admission lead (always saved even if WhatsApp quota is exhausted)
     const { data: lead, error: insertErr } = await admin
       .from("admissions")
       .insert({
@@ -93,28 +91,39 @@ export async function POST(request) {
       console.warn("[Admissions API] Table insert error (table may be pending migration):", insertErr.message);
     }
 
-    // 3. Dispatch automated WhatsApp acknowledgment to parent if configured
-    if (institute.whatsapp_token && institute.phone_number_id) {
-      try {
-        const params = formatTemplateParameters(
-          "test_message",
-          {
-            institute_name: institute.name,
-            message_body: `Thank you for your admission request for ${student_name.trim()}! Our desk will contact you within 24 hours.`,
-            student_name: student_name.trim(),
-          },
-          institute.name
-        );
+    // 3. Dispatch automated WhatsApp acknowledgment ONLY within strict monthly quota
+    if (institute.is_active !== false && institute.whatsapp_token && institute.phone_number_id) {
+      const reservation = await reserveMessageQuota(admin, institute.id, 1, {
+        totalRequired: 1,
+      });
 
-        await dispatchWithRetry({
-          phoneNumberId: institute.phone_number_id,
-          accessToken: institute.whatsapp_token,
-          recipientPhone: parent_phone.trim(),
-          templateName: "test_message",
-          parameters: params,
-        });
-      } catch (waErr) {
-        console.warn("[Admission WhatsApp] Notification skipped:", waErr.message);
+      if (reservation.allowed) {
+        try {
+          const params = formatTemplateParameters(
+            "test_message",
+            {
+              institute_name: institute.name,
+              message_body: `Thank you for your admission request for ${student_name.trim()}! Our desk will contact you within 24 hours.`,
+              student_name: student_name.trim(),
+            },
+            institute.name
+          );
+
+          await dispatchWithRetry({
+            phoneNumberId: institute.phone_number_id,
+            accessToken: institute.whatsapp_token,
+            recipientPhone: parent_phone.trim(),
+            templateName: "test_message",
+            parameters: params,
+          });
+        } catch (waErr) {
+          await releaseMessageQuota(admin, institute.id, 1);
+          console.warn("[Admission WhatsApp] Notification skipped:", waErr.message);
+        }
+      } else {
+        console.info(
+          `[Admission WhatsApp] Skipped ack for institute ${institute.id}: ${reservation.code}`
+        );
       }
     }
 

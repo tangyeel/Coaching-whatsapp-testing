@@ -1,5 +1,6 @@
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { resolveEffectiveLimit, getEffectiveUsedForCurrentMonth } from "@/lib/quota.mjs";
 
 export async function GET(request) {
   const auth = await getAuthContext(request);
@@ -76,12 +77,9 @@ export async function GET(request) {
         const lastActivity = latestJob?.created_at || inst.created_at;
         const isDormant = new Date(lastActivity) < fourteenDaysAgo && (inst.students_count?.[0]?.count || 0) > 0;
 
-        const effectiveLimit = inst.msg_limit_override !== null && inst.msg_limit_override !== undefined
-          ? inst.msg_limit_override
-          : (inst.plan_defaults?.msg_limit || 500);
-
-        const used = inst.messages_sent_this_month || 0;
-        const usagePct = effectiveLimit > 0 ? Math.min(100, Math.round((used / effectiveLimit) * 100)) : 0;
+        const effectiveLimit = resolveEffectiveLimit(inst);
+        const used = getEffectiveUsedForCurrentMonth(inst);
+        const usagePct = effectiveLimit > 0 ? Math.min(100, Math.round((used / effectiveLimit) * 100)) : 100;
 
         return {
           ...inst,
@@ -176,7 +174,10 @@ export async function POST(request) {
         invoice_prefix: (invoice_prefix || "INV").toUpperCase(),
         receipt_prefix: (receipt_prefix || "REC").toUpperCase(),
         plan_tier: plan_tier || "starter",
-        msg_limit_override: msg_limit_override ? Number(msg_limit_override) : null,
+        msg_limit_override:
+          msg_limit_override !== null && msg_limit_override !== undefined && msg_limit_override !== ""
+            ? Math.max(0, parseInt(msg_limit_override, 10) || 0)
+            : null,
         is_active: true,
       },
     ])

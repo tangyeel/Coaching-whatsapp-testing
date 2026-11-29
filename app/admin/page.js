@@ -6,6 +6,7 @@ import Navbar from "@/components/Navbar";
 import { formatDate } from "@/lib/utils";
 import { toast } from "@/components/Toast";
 import { PLANS } from "@/lib/plans";
+import { resolveEffectiveLimit, getEffectiveUsedForCurrentMonth } from "@/lib/quota.mjs";
 import {
   ShieldCheck,
   Plus,
@@ -895,13 +896,10 @@ export default function GlobalAdminDashboard() {
                         const batchCount = inst.batchCount ?? (inst.batches_count?.[0]?.count || 0);
 
                         const effectiveLimit =
-                          inst.effectiveLimit ??
-                          (inst.msg_limit_override !== null && inst.msg_limit_override !== undefined
-                            ? inst.msg_limit_override
-                            : inst.plan_defaults?.msg_limit || 500);
-                        const used = inst.messages_sent_this_month || 0;
+                          inst.effectiveLimit ?? resolveEffectiveLimit(inst);
+                        const used = getEffectiveUsedForCurrentMonth(inst);
                         const usagePct =
-                          effectiveLimit > 0 ? Math.min(100, Math.round((used / effectiveLimit) * 100)) : 0;
+                          effectiveLimit > 0 ? Math.min(100, Math.round((used / effectiveLimit) * 100)) : 100;
 
                         const barColor =
                           usagePct >= 100
@@ -995,7 +993,7 @@ export default function GlobalAdminDashboard() {
                                 </span>
                                 <span className="font-mono text-[11px] text-ink-muted tnum">
                                   {used.toLocaleString("en-IN")} /{" "}
-                                  {effectiveLimit === 0 ? "Unlimited" : effectiveLimit.toLocaleString("en-IN")}
+                                  {effectiveLimit === 0 ? "0 (Paused)" : effectiveLimit.toLocaleString("en-IN")}
                                 </span>
                               </div>
                               {effectiveLimit > 0 ? (
@@ -1008,8 +1006,8 @@ export default function GlobalAdminDashboard() {
                                   />
                                 </div>
                               ) : (
-                                <div className="text-[11px] text-stamp-ink font-medium">
-                                  Unlimited allowance
+                                <div className="text-[11px] text-terracotta-ink font-medium">
+                                  Outbound paused (limit 0)
                                 </div>
                               )}
                             </td>
@@ -1119,13 +1117,10 @@ export default function GlobalAdminDashboard() {
                   const studentCount = inst.studentCount ?? (inst.students_count?.[0]?.count || 0);
                   const batchCount = inst.batchCount ?? (inst.batches_count?.[0]?.count || 0);
                   const effectiveLimit =
-                    inst.effectiveLimit ??
-                    (inst.msg_limit_override !== null && inst.msg_limit_override !== undefined
-                      ? inst.msg_limit_override
-                      : inst.plan_defaults?.msg_limit || 500);
-                  const used = inst.messages_sent_this_month || 0;
+                    inst.effectiveLimit ?? resolveEffectiveLimit(inst);
+                  const used = getEffectiveUsedForCurrentMonth(inst);
                   const usagePct =
-                    effectiveLimit > 0 ? Math.min(100, Math.round((used / effectiveLimit) * 100)) : 0;
+                    effectiveLimit > 0 ? Math.min(100, Math.round((used / effectiveLimit) * 100)) : 100;
                   const barColor =
                     usagePct >= 100
                       ? "bg-terracotta"
@@ -1188,7 +1183,7 @@ export default function GlobalAdminDashboard() {
                           </span>
                           <span className="font-mono text-[11px] text-ink-muted tnum">
                             {used.toLocaleString("en-IN")} /{" "}
-                            {effectiveLimit === 0 ? "Unlimited" : effectiveLimit.toLocaleString("en-IN")}
+                            {effectiveLimit === 0 ? "0 (Paused)" : effectiveLimit.toLocaleString("en-IN")}
                           </span>
                         </div>
                         {effectiveLimit > 0 && (
@@ -1752,6 +1747,7 @@ export default function GlobalAdminDashboard() {
                 </label>
                 <input
                   type="number"
+                  min={0}
                   placeholder="Leave blank to use plan default"
                   value={quotaForm.msg_limit_override}
                   onChange={(e) =>
@@ -1760,7 +1756,7 @@ export default function GlobalAdminDashboard() {
                   className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono tnum text-ink focus:outline-none focus:border-stamp"
                 />
                 <p className="text-[11px] text-ink-muted mt-1">
-                  Leave blank to use plan default. Set to 0 for unlimited enterprise access.
+                  Leave blank to use plan default. Set to 0 to pause all outbound messages.
                 </p>
               </div>
 

@@ -33,11 +33,12 @@ export default function BroadcastModal({
   });
 
   const targetCount = eligibleStudents.length;
+  const isQuotaExhausted =
+    quotaRemaining !== null && quotaRemaining !== undefined && quotaRemaining <= 0;
   const isOverQuota =
     quotaRemaining !== null &&
     quotaRemaining !== undefined &&
-    quotaRemaining > 0 &&
-    targetCount > quotaRemaining;
+    (quotaRemaining <= 0 || targetCount > quotaRemaining);
 
   async function handleSend(e) {
     e.preventDefault();
@@ -48,6 +49,13 @@ export default function BroadcastModal({
 
     if (targetCount === 0) {
       setErrorMsg("No active students with valid phone numbers in this batch.");
+      return;
+    }
+
+    if (isQuotaExhausted) {
+      setErrorMsg(
+        "Monthly WhatsApp quota is exhausted (0 remaining). Upgrade your plan to send announcements."
+      );
       return;
     }
 

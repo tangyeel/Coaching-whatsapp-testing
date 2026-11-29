@@ -19,6 +19,7 @@ import { toast } from "@/components/Toast";
 import useDialogKeys from "@/components/ui/useDialogKeys";
 import TablePager from "@/components/ui/TablePager";
 import { formatCurrency, formatDate } from "@/lib/utils";
+import { resolveEffectiveLimit, getEffectiveUsedForCurrentMonth } from "@/lib/quota.mjs";
 import {
   Users, Layers, Receipt, Settings, Plus, Search,
   ArrowRightLeft, FileText, CheckCircle2, AlertCircle,
@@ -787,13 +788,10 @@ export default function InstituteAdminDashboard() {
   }
 
   // Computed Quota Metrics for WhatsApp Outbox
-  const effectiveLimit = institute?.msg_limit_override !== null && institute?.msg_limit_override !== undefined
-    ? institute.msg_limit_override
-    : (institute?.plan_defaults?.msg_limit || 500);
-
-  const messagesUsedThisMonth = institute?.messages_sent_this_month || 0;
-  const isQuotaReached = effectiveLimit > 0 && messagesUsedThisMonth >= effectiveLimit;
-  const usagePercentage = effectiveLimit > 0 ? Math.min(100, Math.round((messagesUsedThisMonth / effectiveLimit) * 100)) : 0;
+  const effectiveLimit = resolveEffectiveLimit(institute);
+  const messagesUsedThisMonth = getEffectiveUsedForCurrentMonth(institute);
+  const isQuotaReached = effectiveLimit <= 0 || messagesUsedThisMonth >= effectiveLimit;
+  const usagePercentage = effectiveLimit > 0 ? Math.min(100, Math.round((messagesUsedThisMonth / effectiveLimit) * 100)) : 100;
 
   const usageBarColor =
     usagePercentage >= 100 ? "bg-terracotta" :
@@ -1033,7 +1031,7 @@ export default function InstituteAdminDashboard() {
                   {institute?.plan_tier || "Starter"} Plan
                 </span>
                 <span className="font-mono text-ink-muted tnum">
-                  {messagesUsedThisMonth}/{effectiveLimit === 0 ? "∞" : effectiveLimit}
+                  {messagesUsedThisMonth}/{effectiveLimit === 0 ? "0 (Paused)" : effectiveLimit}
                 </span>
               </div>
               {effectiveLimit > 0 && (
@@ -1332,15 +1330,17 @@ export default function InstituteAdminDashboard() {
                       <div className="text-2xl font-semibold mt-2 font-mono text-ink tnum">
                         {messagesUsedThisMonth}{" "}
                         <span className="text-xs font-normal text-ink-muted">
-                          / {effectiveLimit === 0 ? "∞" : effectiveLimit}
+                          / {effectiveLimit === 0 ? "0 (Paused)" : effectiveLimit}
                         </span>
                       </div>
                       <div className="text-xs mt-1">
                         {isQuotaReached ? (
-                          <span className="text-terracotta-ink font-semibold">Monthly limit reached</span>
+                          <span className="text-terracotta-ink font-semibold">
+                            {effectiveLimit === 0 ? "Messaging paused (limit 0)" : "Monthly limit reached"}
+                          </span>
                         ) : (
                           <span className={usagePercentage >= 80 ? "text-ochre-ink font-semibold tnum" : "text-stamp-ink font-medium tnum"}>
-                            {effectiveLimit > 0 ? `${100 - usagePercentage}% balance remaining` : "Unlimited Plan"}
+                            {`${100 - usagePercentage}% balance remaining`}
                           </span>
                         )}
                       </div>
@@ -2421,10 +2421,10 @@ export default function InstituteAdminDashboard() {
                     <div className="sm:text-right">
                       <div className="font-mono text-sm font-semibold text-ink tnum">
                         {messagesUsedThisMonth.toLocaleString()} /{" "}
-                        {effectiveLimit === 0 ? "Unlimited" : `${effectiveLimit.toLocaleString()} msgs`}
+                        {effectiveLimit === 0 ? "0 msgs (Paused)" : `${effectiveLimit.toLocaleString()} msgs`}
                       </div>
                       <div className="text-[11px] text-ink-muted tnum">
-                        {effectiveLimit > 0 ? `${usagePercentage}% utilized this cycle` : "Zero limits active"}
+                        {effectiveLimit > 0 ? `${usagePercentage}% utilized this cycle` : "Outbound messaging paused"}
                       </div>
                     </div>
 
@@ -3875,7 +3875,7 @@ export default function InstituteAdminDashboard() {
         onClose={() => setShowBroadcastModal(false)}
         batches={batches.filter(b => !b.deleted_at)}
         students={students}
-        quotaRemaining={effectiveLimit > 0 ? Math.max(0, effectiveLimit - messagesUsedThisMonth) : null}
+        quotaRemaining={Math.max(0, effectiveLimit - messagesUsedThisMonth)}
         onBroadcastSent={(sentCount) => {
           fetchMessageJobs();
           if (institute && sentCount > 0) {
