@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import {
   dispatchWithRetry,
   formatTemplateParameters,
+  resolveProviderConfig,
   WHATSAPP_BATCH_SIZE,
   WHATSAPP_CHUNK_DELAY_MS,
   sleep,
@@ -13,11 +14,10 @@ import {
   reserveMessageQuota,
   releaseMessageQuota,
 } from "@/lib/quota.mjs";
+import { recordProviderAlert, evaluateAndTriggerQuotaAlerts } from "@/lib/alerts.mjs";
 
 export const dynamic = "force-dynamic";
 
-// Stop gracefully before Vercel Hobby's 10s serverless limit; already-sent
-// invoices are flagged immediately so a follow-up trigger won't duplicate them.
 const CRON_TIME_BUDGET_MS = 7500;
 
 export async function GET(request) {
@@ -48,14 +48,11 @@ export async function GET(request) {
     dPlus2.setDate(today.getDate() + 2);
     const dPlus2Str = dPlus2.toISOString().split("T")[0];
 
-    // 1. Fetch institutes with active autopilot and valid credentials
     const { data: institutes, error: instErr } = await admin
       .from("institutes")
       .select("*, plan_defaults(*)")
       .eq("fee_reminder_autopilot", true)
-      .eq("is_active", true)
-      .not("whatsapp_token", "is", null)
-      .not("phone_number_id", "is", null);
+      .eq("is_active", true);
 
     if (instErr) throw instErr;
 
@@ -64,13 +61,15 @@ export async function GET(request) {
     let stoppedEarly = false;
     const instituteLogs = [];
 
-    for (const inst of (institutes || [])) {
+    for (const inst of institutes || []) {
       if (Date.now() - startedAt > CRON_TIME_BUDGET_MS) {
         stoppedEarly = true;
         break;
       }
 
-      // Skip institutes with expired trials or zero remaining quota upfront
+      const providerConfig = resolveProviderConfig(inst);
+      if (!providerConfig.configured) continue;
+
       const statusCheck = checkQuotaEligibility(inst, 1, 1, today);
       if (!statusCheck.allowed) {
         instituteLogs.push({
@@ -82,7 +81,6 @@ export async function GET(request) {
         continue;
       }
 
-      // 2. Fetch pending invoices for this institute
       const { data: invoices, error: invErr } = await admin
         .from("fee_invoices")
         .select("*, student:students(*)")
@@ -94,8 +92,8 @@ export async function GET(request) {
 
       let instSent = 0;
       let instSkipped = 0;
+      let lastUsed = statusCheck.used;
 
-      // Collect eligible jobs up to remaining allowance
       const dueJobs = [];
       for (const inv of invoices) {
         if (!inv.student || !inv.student.guardian_phone) continue;
@@ -120,8 +118,6 @@ export async function GET(request) {
         dueJobs.push({ inv, reminderType });
       }
 
-      // Reserve and dispatch per batch of 10 atomically so concurrent manual sends
-      // and cron runs together can never push an institute over its strict limit.
       for (let i = 0; i < dueJobs.length; i += WHATSAPP_BATCH_SIZE) {
         if (Date.now() - startedAt > CRON_TIME_BUDGET_MS) {
           stoppedEarly = true;
@@ -129,12 +125,11 @@ export async function GET(request) {
         }
 
         const batch = dueJobs.slice(i, i + WHATSAPP_BATCH_SIZE);
-        const reservation = await reserveMessageQuota(admin, inst.id, batch.length, {
+        let reservation = await reserveMessageQuota(admin, inst.id, batch.length, {
           totalRequired: batch.length,
         });
 
         if (!reservation.allowed) {
-          // Try fitting remaining slots if partial quota left
           const fitCount = Math.max(0, reservation.remaining || 0);
           if (fitCount === 0) {
             const unattempted = dueJobs.length - i;
@@ -143,10 +138,10 @@ export async function GET(request) {
             break;
           }
           const trimmedBatch = batch.slice(0, fitCount);
-          const trimmedRes = await reserveMessageQuota(admin, inst.id, trimmedBatch.length, {
+          reservation = await reserveMessageQuota(admin, inst.id, trimmedBatch.length, {
             totalRequired: trimmedBatch.length,
           });
-          if (!trimmedRes.allowed) {
+          if (!reservation.allowed) {
             totalSkippedQuota += dueJobs.length - i;
             instSkipped += dueJobs.length - i;
             break;
@@ -157,24 +152,30 @@ export async function GET(request) {
           batch.push(...trimmedBatch);
         }
 
+        lastUsed = reservation.usedAfter;
         let batchFailed = 0;
+        let firstFailMsg = null;
+
         await Promise.allSettled(
           batch.map(async ({ inv, reminderType }) => {
             const balancePaise = Number(inv.amount_due) - Number(inv.amount_paid);
             const parentName = inv.student.guardian_name || inv.student.full_name || "Parent/Guardian";
 
-            const params = formatTemplateParameters("fee_reminder", {
-              guardian_name: parentName,
-              student_name: inv.student.full_name,
-              invoice_no: inv.invoice_no,
-              amount_due: formatCurrency(balancePaise),
-              due_date: formatDate(inv.due_date),
-            }, inst.name || "School Portal");
+            const params = formatTemplateParameters(
+              "fee_reminder",
+              {
+                guardian_name: parentName,
+                student_name: inv.student.full_name,
+                invoice_no: inv.invoice_no,
+                amount_due: formatCurrency(balancePaise),
+                due_date: formatDate(inv.due_date),
+              },
+              inst.name || "School Portal"
+            );
 
             try {
               await dispatchWithRetry({
-                phoneNumberId: inst.phone_number_id,
-                accessToken: inst.whatsapp_token,
+                ...providerConfig,
                 recipientPhone: inv.student.guardian_phone,
                 templateName: "fee_reminder",
                 parameters: params,
@@ -185,27 +186,43 @@ export async function GET(request) {
                 reminderType === "2d" ? { reminder_2d_sent: true } :
                 { reminder_due_sent: true };
 
-              await admin
-                .from("fee_invoices")
-                .update(updateField)
-                .eq("id", inv.id);
+              await admin.from("fee_invoices").update(updateField).eq("id", inv.id);
 
               instSent++;
               totalDispatched++;
             } catch (err) {
               batchFailed++;
-              console.error(`[Autopilot] Failed to send reminder for invoice ${inv.invoice_no}:`, err.message);
+              if (!firstFailMsg) firstFailMsg = err.message;
+              console.error(`[Autopilot] Failed reminder for ${inv.invoice_no}:`, err.message);
             }
           })
         );
 
         if (batchFailed > 0) {
-          await releaseMessageQuota(admin, inst.id, batchFailed);
+          const released = await releaseMessageQuota(admin, inst.id, batchFailed);
+          if (released !== null && released !== undefined) lastUsed = released;
+          if (firstFailMsg) {
+            await recordProviderAlert(admin, {
+              instituteId: inst.id,
+              provider: providerConfig.provider,
+              alertType: "api_error",
+              severity: "warning",
+              templateName: "fee_reminder",
+              message: `${inst.name}: Fee autopilot failed ${batchFailed} reminder(s) — ${firstFailMsg}`,
+            });
+          }
         }
 
         if (i + WHATSAPP_BATCH_SIZE < dueJobs.length && Date.now() - startedAt <= CRON_TIME_BUDGET_MS) {
           await sleep(WHATSAPP_CHUNK_DELAY_MS);
         }
+      }
+
+      if (instSent > 0) {
+        await evaluateAndTriggerQuotaAlerts(admin, inst.id, {
+          usedAfter: lastUsed,
+          limit: statusCheck.limit,
+        });
       }
 
       instituteLogs.push({

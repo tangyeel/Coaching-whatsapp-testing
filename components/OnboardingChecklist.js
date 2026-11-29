@@ -54,7 +54,7 @@ export default function OnboardingChecklist({
     {
       id: "whatsapp",
       title: "Verify WhatsApp Dispatch",
-      desc: "Send a test message to verify cloud API connectivity",
+      desc: "Send a test ping to confirm parent alert delivery",
       isDone: waVerified,
       tab: "settings",
       icon: KeyRound,

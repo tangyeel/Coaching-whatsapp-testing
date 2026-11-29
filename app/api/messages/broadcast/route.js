@@ -4,6 +4,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import {
   dispatchWithRetry,
   formatTemplateParameters,
+  resolveProviderConfig,
+  estimateMessageCostPaise,
   WHATSAPP_BATCH_SIZE,
   WHATSAPP_CHUNK_DELAY_MS,
   sleep,
@@ -11,6 +13,7 @@ import {
 import { logAudit } from "@/lib/audit";
 import { checkRateLimit, tooManyRequests } from "@/lib/rateLimit.mjs";
 import { reserveMessageQuota, releaseMessageQuota } from "@/lib/quota.mjs";
+import { recordProviderAlert, evaluateAndTriggerQuotaAlerts } from "@/lib/alerts.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -66,7 +69,7 @@ export async function POST(request) {
     // Fetch institute credentials
     const { data: inst, error: instErr } = await admin
       .from("institutes")
-      .select("id, name, whatsapp_token, phone_number_id")
+      .select("*")
       .eq("id", instituteId)
       .single();
 
@@ -74,10 +77,11 @@ export async function POST(request) {
       return NextResponse.json({ success: false, error: "Institute record not found" }, { status: 404 });
     }
 
-    if (!inst.whatsapp_token || !inst.phone_number_id) {
+    const providerConfig = resolveProviderConfig(inst);
+    if (!providerConfig.configured) {
       return NextResponse.json({
         success: false,
-        error: "WhatsApp API is not configured. Please contact platform admin.",
+        error: "WhatsApp service is not configured. Please contact your account manager.",
       }, { status: 400 });
     }
 
@@ -136,7 +140,6 @@ export async function POST(request) {
       }, { status: 400 });
     }
 
-    // Load parent broadcast row if continuing
     let broadcastRecord = null;
     if (requestedBroadcastId) {
       const { data: existingBr } = await admin
@@ -148,7 +151,6 @@ export async function POST(request) {
       broadcastRecord = existingBr || null;
     }
 
-    // Atomically reserve quota BEFORE dispatching (checks active status, trial expiry, & strict limit)
     const fullBatchRequired = isContinuation
       ? validRecipients.length
       : Math.max(validRecipients.length, Number(requestedTotal) || 0);
@@ -219,8 +221,7 @@ export async function POST(request) {
             );
 
             await dispatchWithRetry({
-              phoneNumberId: inst.phone_number_id,
-              accessToken: inst.whatsapp_token,
+              ...providerConfig,
               recipientPhone: targetPhone,
               templateName: "test_message",
               parameters: params,
@@ -239,7 +240,18 @@ export async function POST(request) {
       }
     }
 
-    // Release reserved slots for any dispatches that failed before acceptance
+    if (failedCount > 0 && errors[0]) {
+      await recordProviderAlert(admin, {
+        instituteId,
+        provider: providerConfig.provider,
+        alertType: "api_error",
+        severity: sentCount === 0 ? "critical" : "warning",
+        templateName: "test_message",
+        message: `${inst.name}: Broadcast failed for ${failedCount} recipients — ${errors[0].error}`,
+        metadata: { broadcast_id: broadcastRecord?.id || requestedBroadcastId, sentCount, failedCount },
+      });
+    }
+
     let finalUsedThisMonth = reservation.usedAfter;
     if (failedCount > 0) {
       const released = await releaseMessageQuota(admin, instituteId, failedCount);
@@ -262,9 +274,17 @@ export async function POST(request) {
         .update({
           sent_count: accSent,
           failed_count: accFailed,
+          estimated_cost_paise: estimateMessageCostPaise("broadcast", accSent),
           status,
         })
         .eq("id", broadcastRecord.id);
+    }
+
+    if (sentCount > 0) {
+      await evaluateAndTriggerQuotaAlerts(admin, instituteId, {
+        usedAfter: finalUsedThisMonth,
+        limit: reservation.limit,
+      });
     }
 
     if (isFinalChunk) {
@@ -295,6 +315,7 @@ export async function POST(request) {
       totalRecipients: validRecipients.length,
       usedThisMonth: finalUsedThisMonth,
       effectiveLimit: reservation.limit,
+      quotaRemaining: Math.max(0, reservation.limit - finalUsedThisMonth),
       errors: errors.slice(0, 5),
     });
   } catch (err) {

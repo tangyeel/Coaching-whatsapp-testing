@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { createClient } from "@/lib/supabase/client";
@@ -28,7 +28,7 @@ import {
   Archive, RotateCcw, AlertTriangle, KeyRound, Sparkles, Sliders,
   Palette, Image as ImageIcon, Lock, ArrowUpDown,
   ArrowUp, ArrowDown, ChevronLeft, ChevronRight, FileSpreadsheet,
-  Filter, Calendar, RefreshCw, Download, TrendingUp, Copy, Check
+  Filter, Calendar, RefreshCw, Download, TrendingUp, Copy, Check, Link2, MessageCircle
 } from "lucide-react";
 
 export default function InstituteAdminDashboard() {
@@ -181,6 +181,37 @@ export default function InstituteAdminDashboard() {
   const [waTemplates, setWaTemplates] = useState([]);
   const [loadingWaTemplates, setLoadingWaTemplates] = useState(false);
   const [waTemplatesFetched, setWaTemplatesFetched] = useState(false);
+  const [generatingTeacherLinkId, setGeneratingTeacherLinkId] = useState(null);
+
+  const refreshProfileQuota = useCallback(async () => {
+    try {
+      const res = await fetch("/api/auth/profile");
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.institute) {
+        setInstitute(data.institute);
+      }
+    } catch {
+      // Ignore background refresh errors
+    }
+  }, []);
+
+  useEffect(() => {
+    let lastRefreshAt = 0;
+    function handleVisibilityOrFocus() {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
+      const now = Date.now();
+      if (now - lastRefreshAt < 10000) return;
+      lastRefreshAt = now;
+      refreshProfileQuota();
+    }
+    window.addEventListener("focus", handleVisibilityOrFocus);
+    document.addEventListener("visibilitychange", handleVisibilityOrFocus);
+    return () => {
+      window.removeEventListener("focus", handleVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", handleVisibilityOrFocus);
+    };
+  }, [refreshProfileQuota]);
 
   useEffect(() => {
     async function init() {
@@ -423,7 +454,12 @@ export default function InstituteAdminDashboard() {
         setNewTeacher({ full_name: "", email: "", password: "", phone: "", batch_ids: [] });
         fetchTeachers();
         fetchBatches(showArchivedBatches);
-        toast.success(json.message || "Teacher account created!");
+        if (json.inviteLink && navigator?.clipboard?.writeText) {
+          navigator.clipboard.writeText(json.inviteLink).catch(() => {});
+          toast.success(`${json.message} — Setup link copied to clipboard!`);
+        } else {
+          toast.success(json.message || "Teacher account created!");
+        }
       } else {
         toast.error(json.error || "Failed to create teacher");
       }
@@ -431,6 +467,32 @@ export default function InstituteAdminDashboard() {
       toast.error(err.message);
     } finally {
       setCreatingTeacher(false);
+    }
+  }
+
+  async function handleCopyTeacherInviteLink(teacher, viaWhatsApp = false) {
+    setGeneratingTeacherLinkId(teacher.id);
+    try {
+      const res = await fetch("/api/teachers/invite-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ teacher_id: teacher.id }),
+      });
+      const json = await res.json();
+      if (json.success && json.link) {
+        if (viaWhatsApp && json.whatsappShareUrl) {
+          window.open(json.whatsappShareUrl, "_blank", "noopener,noreferrer");
+        } else {
+          await navigator?.clipboard?.writeText?.(json.link);
+          toast.success(`Setup invite link copied for ${teacher.full_name}`);
+        }
+      } else {
+        toast.error(json.error || "Could not generate invite link");
+      }
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setGeneratingTeacherLinkId(null);
     }
   }
 
@@ -761,6 +823,9 @@ export default function InstituteAdminDashboard() {
       });
       const json = await res.json();
       setTestResult(json);
+      if (json.usedThisMonth !== undefined && institute) {
+        setInstitute({ ...institute, messages_sent_this_month: json.usedThisMonth });
+      }
     } catch (err) {
       setTestResult({ success: false, error: err.message });
     } finally {
@@ -1027,8 +1092,8 @@ export default function InstituteAdminDashboard() {
               className="w-full text-left p-3 rounded-md bg-sheet border border-rule hover:border-rule-strong space-y-2"
             >
               <div className="flex items-center justify-between text-[11px]">
-                <span className="font-semibold text-ink capitalize">
-                  {institute?.plan_tier || "Starter"} Plan
+                <span className="font-semibold text-ink">
+                  WhatsApp Allowance
                 </span>
                 <span className="font-mono text-ink-muted tnum">
                   {messagesUsedThisMonth}/{effectiveLimit === 0 ? "0 (Paused)" : effectiveLimit}
@@ -1042,8 +1107,10 @@ export default function InstituteAdminDashboard() {
                   />
                 </div>
               )}
-              <div className="text-[11px] text-ink-muted">
-                {isQuotaReached ? "Monthly WhatsApp quota reached" : `${usagePercentage}% WhatsApp allowance used`}
+              <div className="text-[11px] text-ink-muted tnum">
+                {isQuotaReached
+                  ? "Monthly limit reached (0 leftover)"
+                  : `${Math.max(0, effectiveLimit - messagesUsedThisMonth).toLocaleString("en-IN")} leftover (${usagePercentage}% used)`}
               </div>
             </button>
 
@@ -1136,6 +1203,36 @@ export default function InstituteAdminDashboard() {
                   {formatDate(todayStr)}
                 </span>
               </div>
+
+              {/* Low Quota / Quota Exhausted Alert Banner on Overview */}
+              {(isQuotaReached || usagePercentage >= 80) && (
+                <div
+                  className={`p-3.5 rounded-lg border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+                    isQuotaReached
+                      ? "bg-terracotta-soft/50 border-terracotta/25 text-terracotta-ink"
+                      : "bg-ochre-soft/60 border-ochre/25 text-ochre-ink"
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    <span>
+                      {isQuotaReached
+                        ? "Monthly WhatsApp allowance reached (0 messages remaining). Outbound notifications are paused."
+                        : `Low WhatsApp allowance: ${usagePercentage}% used (${Math.max(
+                            0,
+                            effectiveLimit - messagesUsedThisMonth
+                          ).toLocaleString("en-IN")} messages remaining).`}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowPlanUpgradeModal(true)}
+                    className="px-3 min-h-[36px] rounded-md bg-ink text-white font-semibold text-xs shrink-0"
+                  >
+                    Request More Messages
+                  </button>
+                </div>
+              )}
 
               {/* Onboarding Checklist for campus setup */}
               <OnboardingChecklist
@@ -1967,7 +2064,7 @@ export default function InstituteAdminDashboard() {
                       <div className="font-serif text-base font-medium text-ink">{t.full_name}</div>
                       <div className="text-xs font-mono text-ink-muted break-all">{t.email}</div>
                       <div className="text-xs font-mono text-ink-muted tnum">Phone: {t.phone || "-"}</div>
-                      <div className="pt-2 border-t border-rule">
+                      <div className="pt-2 border-t border-rule space-y-2">
                         {t.assigned_batches?.length > 0 ? (
                           <div className="flex flex-wrap gap-1.5">
                             {t.assigned_batches.map(b => (
@@ -1982,6 +2079,26 @@ export default function InstituteAdminDashboard() {
                         ) : (
                           <span className="text-xs text-ink-subtle italic">No batches assigned yet</span>
                         )}
+                        <div className="flex gap-2 pt-1">
+                          <button
+                            type="button"
+                            disabled={generatingTeacherLinkId === t.id}
+                            onClick={() => handleCopyTeacherInviteLink(t, false)}
+                            className="flex-1 min-h-[40px] px-2.5 rounded-md bg-paper border border-rule-strong text-xs font-medium text-ink inline-flex items-center justify-center gap-1"
+                          >
+                            <Link2 className="w-3.5 h-3.5 text-stamp-ink" />
+                            <span>Copy Invite Link</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={generatingTeacherLinkId === t.id}
+                            onClick={() => handleCopyTeacherInviteLink(t, true)}
+                            className="flex-1 min-h-[40px] px-2.5 rounded-md bg-stamp-soft border border-stamp/20 text-xs font-medium text-stamp-ink inline-flex items-center justify-center gap-1"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" />
+                            <span>WhatsApp Link</span>
+                          </button>
+                        </div>
                       </div>
                     </div>
                   ))
@@ -1998,12 +2115,13 @@ export default function InstituteAdminDashboard() {
                         <th className="py-3 px-4">Email</th>
                         <th className="py-3 px-4">Contact Phone</th>
                         <th className="py-3 px-4">Assigned Cohorts</th>
+                        <th className="py-3 px-4 text-right">Setup Invite</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-rule">
                       {teachers.length === 0 ? (
                         <tr>
-                          <td colSpan={4} className="py-10 text-center text-ink-muted text-xs">
+                          <td colSpan={5} className="py-10 text-center text-ink-muted text-xs">
                             No faculty members registered yet. Click &quot;Add Teacher Account&quot; to create credentials.
                           </td>
                         </tr>
@@ -2028,6 +2146,29 @@ export default function InstituteAdminDashboard() {
                               ) : (
                                 <span className="text-ink-subtle italic">No batches assigned yet</span>
                               )}
+                            </td>
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={generatingTeacherLinkId === t.id}
+                                  onClick={() => handleCopyTeacherInviteLink(t, false)}
+                                  className="px-2.5 min-h-[38px] bg-paper hover:bg-well border border-rule-strong rounded-md text-xs font-medium text-ink inline-flex items-center gap-1"
+                                >
+                                  <Link2 className="w-3.5 h-3.5 text-stamp-ink" />
+                                  <span>Invite Link</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={generatingTeacherLinkId === t.id}
+                                  onClick={() => handleCopyTeacherInviteLink(t, true)}
+                                  className="px-2.5 min-h-[38px] bg-stamp-soft hover:bg-stamp hover:text-white border border-stamp/20 rounded-md text-xs font-medium text-stamp-ink inline-flex items-center gap-1"
+                                  title="Share invite link on WhatsApp"
+                                >
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                  <span>WA</span>
+                                </button>
+                              </div>
                             </td>
                           </tr>
                         ))
@@ -2434,7 +2575,7 @@ export default function InstituteAdminDashboard() {
                       className="px-3.5 min-h-[44px] bg-ink hover:bg-ink/90 text-white text-xs font-semibold rounded-md inline-flex items-center gap-1.5"
                     >
                       <Sparkles className="w-3.5 h-3.5 text-ochre-soft" />
-                      <span>Upgrade Plan</span>
+                      <span>Request More Messages</span>
                     </button>
                   </div>
                 </div>
@@ -2448,7 +2589,7 @@ export default function InstituteAdminDashboard() {
                   </div>
                 )}
 
-                {usagePercentage >= 90 && (
+                {usagePercentage >= 80 && (
                   <div
                     className={`p-3.5 rounded-md border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
                       isQuotaReached
@@ -2461,14 +2602,17 @@ export default function InstituteAdminDashboard() {
                       <span>
                         {isQuotaReached
                           ? "You have reached your monthly WhatsApp limit. Outbound notifications are temporarily paused."
-                          : "You are approaching your monthly message limit. Upgrade your plan to prevent dispatch disruption."}
+                          : `You have used ${usagePercentage}% of your monthly message allowance (${Math.max(
+                              0,
+                              effectiveLimit - messagesUsedThisMonth
+                            ).toLocaleString("en-IN")} remaining). Request extra allowance to avoid disruption.`}
                       </span>
                     </div>
                     <a
-                      href={`mailto:${supportEmail}?subject=Urgent WhatsApp Quota Upgrade - ${institute?.name}`}
+                      href={`mailto:${supportEmail}?subject=WhatsApp Allowance Request - ${institute?.name}`}
                       className="underline font-semibold hover:opacity-80 text-xs shrink-0"
                     >
-                      Contact Platform Admin
+                      Contact Account Manager
                     </a>
                   </div>
                 )}
@@ -2884,15 +3028,15 @@ export default function InstituteAdminDashboard() {
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
                         <KeyRound className="w-4 h-4 text-stamp-ink" />
-                        <span>WhatsApp Cloud API Governance</span>
+                        <span>WhatsApp Dispatch Service</span>
                       </h3>
                       <span className="text-[11px] px-2 py-0.5 rounded-md bg-stamp-soft text-stamp-ink font-semibold border border-stamp/20">
-                        Managed by Platform
+                        Managed Service
                       </span>
                     </div>
 
                     <p className="text-xs text-ink-muted leading-relaxed">
-                      Meta Cloud API tokens, phone registration, and webhook tunnels are configured and managed by your platform administrator.
+                      Your dedicated WhatsApp Business channel, template approvals, and delivery routing are provisioned and managed for you automatically.
                     </p>
 
                     <button
@@ -2946,7 +3090,7 @@ export default function InstituteAdminDashboard() {
                           )}
                           <div className="min-w-0">
                             <div className="font-semibold">
-                              {testResult.success ? "Meta WhatsApp API is Healthy" : "Connection Test Failed"}
+                              {testResult.success ? "WhatsApp Channel is Healthy" : "Connection Test Failed"}
                             </div>
                             <div className="text-[11px] opacity-90 mt-0.5">
                               {testResult.message || testResult.error}
@@ -2981,7 +3125,7 @@ export default function InstituteAdminDashboard() {
                     </div>
 
                     <p className="text-xs text-ink-muted leading-relaxed">
-                      Meta requires utility message templates to be reviewed and approved before they can be dispatched to parent handsets.
+                      Approved message templates ready for parent notifications across attendance, marks, fees, and announcements.
                     </p>
 
                     {!waTemplatesFetched && (
@@ -2992,7 +3136,7 @@ export default function InstituteAdminDashboard() {
                           disabled={loadingWaTemplates}
                           className="w-full min-h-[44px] bg-paper hover:bg-well text-xs text-ink font-semibold rounded-md border border-rule-strong"
                         >
-                          {loadingWaTemplates ? "Connecting to Meta Graph API..." : "Check Registered Template Status"}
+                          {loadingWaTemplates ? "Checking Template Status..." : "Check Approved Templates"}
                         </button>
                       </div>
                     )}
@@ -3001,7 +3145,7 @@ export default function InstituteAdminDashboard() {
                       <div className="border-t border-rule pt-3 space-y-2">
                         {waTemplates.length === 0 ? (
                           <div className="p-3 bg-paper rounded-md text-xs text-ink-muted border border-rule text-center">
-                            No registered templates found. Ensure your WABA ID and System User Token have been provisioned by Platform Admin.
+                            WhatsApp service is awaiting setup by your account manager.
                           </div>
                         ) : (
                           <div className="divide-y divide-rule max-h-56 overflow-y-auto">
@@ -3884,6 +4028,7 @@ export default function InstituteAdminDashboard() {
               messages_sent_this_month: (institute.messages_sent_this_month || 0) + sentCount,
             });
           }
+          refreshProfileQuota();
         }}
       />
 
@@ -3893,16 +4038,12 @@ export default function InstituteAdminDashboard() {
         onClose={() => setShowTemplateEditorModal(false)}
       />
 
-      {/* Plan Upgrade & Quota Expansion Modal */}
+      {/* Managed Allowance Increase Request Modal (Pricing & Provider Hidden) */}
       <PlanUpgradeModal
         isOpen={showPlanUpgradeModal}
         onClose={() => setShowPlanUpgradeModal(false)}
-        currentTier={institute?.plan_tier || "starter"}
-        onUpgradeSuccess={(updatedInst) => {
-          if (updatedInst) {
-            setInstitute(updatedInst);
-          }
-        }}
+        effectiveLimit={effectiveLimit}
+        quotaRemaining={Math.max(0, effectiveLimit - messagesUsedThisMonth)}
       />
     </div>
   );

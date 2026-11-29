@@ -1,13 +1,12 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseIntent, buildInboundReply } from "@/lib/replyHandler";
+import { resolveProviderConfig, sendWhatsAppTextReply } from "@/lib/whatsapp";
 import { safeCompare, verifyWebhookSignature } from "@/lib/whatsappSignature.mjs";
+import { recordProviderAlert } from "@/lib/alerts.mjs";
 
 export const dynamic = "force-dynamic";
 
-// Meta retries a delivery it thinks failed. Re-answering the same message id
-// would send the parent the same reply twice, so recently seen ids are held
-// briefly. Per-instance, which is enough because a retry lands on one instance.
 const seenMessageIds = new Map();
 const SEEN_TTL_MS = 10 * 60 * 1000;
 
@@ -22,8 +21,99 @@ function rememberMessage(id) {
   return false;
 }
 
+async function handleInboundText(admin, institute, senderPhone, textContent) {
+  if (!institute || institute.is_active === false || institute.billing_status === "stopped") return;
+
+  const cleanedPhone = String(senderPhone || "").replace(/\D/g, "");
+  const last10Digits = cleanedPhone.slice(-10);
+
+  const { data: matchedStudents } = await admin
+    .from("students")
+    .select("id, full_name, guardian_phone, student_phone, batch_id")
+    .eq("institute_id", institute.id)
+    .or(`guardian_phone.ilike.%${last10Digits}%,student_phone.ilike.%${last10Digits}%`)
+    .is("deleted_at", null)
+    .limit(1);
+
+  const student = matchedStudents?.[0] || null;
+  let invoices = [];
+  let attendanceRecords = [];
+
+  if (student) {
+    const { data: invs } = await admin
+      .from("fee_invoices")
+      .select("*")
+      .eq("student_id", student.id)
+      .order("due_date", { ascending: true });
+    invoices = invs || [];
+
+    const { data: atts } = await admin
+      .from("attendance_records")
+      .select("status, created_at")
+      .eq("student_id", student.id)
+      .order("created_at", { ascending: false })
+      .limit(30);
+    attendanceRecords = atts || [];
+  }
+
+  const intent = parseIntent(textContent);
+  const replyText = buildInboundReply({
+    intent,
+    student,
+    institute,
+    invoices,
+    attendanceRecords,
+  });
+
+  const providerConfig = resolveProviderConfig(institute);
+  if (providerConfig.configured) {
+    try {
+      await sendWhatsAppTextReply({
+        providerConfig,
+        recipientPhone: senderPhone,
+        text: replyText,
+      });
+    } catch (dispatchErr) {
+      console.error("[Inbound Reply] Dispatch failed:", dispatchErr);
+    }
+  }
+}
+
+async function updateDeliveryStatus(admin, institute, { messageId, status, errorMessage, recipientPhone }) {
+  if (!messageId) return;
+
+  const normalized =
+    status === "delivered" || status === "read"
+      ? "sent"
+      : status === "failed"
+      ? "failed"
+      : null;
+
+  if (normalized) {
+    await admin
+      .from("message_recipients")
+      .update({
+        status: normalized,
+        ...(errorMessage ? { error_message: errorMessage } : {}),
+      })
+      .eq("provider_message_id", messageId);
+  }
+
+  if (status === "failed") {
+    await recordProviderAlert(admin, {
+      instituteId: institute?.id || null,
+      provider: institute?.whatsapp_provider || "gupshup",
+      alertType: "delivery_failed",
+      severity: "warning",
+      recipientPhone,
+      message: `${institute?.name || "Institute"}: Delivery failed (${recipientPhone || "unknown"}) — ${errorMessage || "Provider rejected message"}`,
+      metadata: { messageId },
+    });
+  }
+}
+
 /**
- * Verification handshake for Meta Cloud API webhook subscription.
+ * Verification handshake for Meta Cloud API webhook subscription & Gupshup ping.
  */
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
@@ -31,16 +121,16 @@ export async function GET(request) {
   const token = searchParams.get("hub.verify_token");
   const challenge = searchParams.get("hub.challenge");
 
-  // Fail closed: a hard-coded fallback token would let anyone subscribe to a
-  // deployment that forgot the variable, so a missing token is a server error.
+  if (!mode && !token && !challenge) {
+    return NextResponse.json({ ok: true, status: "webhook_ready" });
+  }
+
   const expectedToken = process.env.WHATSAPP_VERIFY_TOKEN;
   if (!expectedToken) {
-    console.error("[Meta Webhook] WHATSAPP_VERIFY_TOKEN is not set; refusing the handshake.");
     return new Response("Webhook verification is not configured", { status: 500 });
   }
 
   if (mode === "subscribe" && safeCompare(token || "", expectedToken)) {
-    console.log("[Meta Webhook] Successfully verified webhook subscription.");
     return new Response(challenge, { status: 200 });
   }
 
@@ -48,33 +138,62 @@ export async function GET(request) {
 }
 
 /**
- * Inbound webhook event handler for Meta WhatsApp messages & delivery receipts.
+ * Unified Inbound Webhook for BOTH Gupshup Apps & Meta Cloud API.
  */
 export async function POST(request) {
   try {
     const rawBody = await request.text();
-    const appSecret = process.env.META_APP_SECRET;
+    const body = JSON.parse(rawBody || "{}");
+    const admin = createAdminClient();
 
-    if (appSecret) {
-      // With a secret configured, an unsigned POST is treated as forged. The
-      // previous version only checked the signature when the header was
-      // present, which let anyone post events by simply omitting it.
-      const signature = request.headers.get("x-hub-signature-256");
-      if (!verifyWebhookSignature(appSecret, rawBody, signature)) {
-        console.warn("[Meta Webhook] Signature verification failed.");
-        return new Response("Invalid signature", { status: 403 });
+    // ------------------------------------------------------------------
+    // BRANCH 1: GUPSHUP WEBHOOK PAYLOAD (v2: { app, type, payload })
+    // ------------------------------------------------------------------
+    if (body.app && (body.type === "message" || body.type === "message-event")) {
+      const { data: inst } = await admin
+        .from("institutes")
+        .select("*")
+        .eq("gupshup_app_name", body.app)
+        .maybeSingle();
+
+      if (body.type === "message") {
+        const msgId = body.payload?.id;
+        if (!rememberMessage(msgId)) {
+          const senderPhone = body.payload?.sender?.phone || body.payload?.source;
+          const textContent = body.payload?.payload?.text || body.payload?.text || "";
+          if (inst && senderPhone && textContent) {
+            await handleInboundText(admin, inst, senderPhone, textContent);
+          }
+        }
+      } else if (body.type === "message-event") {
+        const ev = body.payload || {};
+        const evType = ev.type; // enqueued | sent | delivered | read | failed
+        const msgId = ev.gsId || ev.id;
+        const errText = ev.payload?.reason || ev.payload?.errorMessage || null;
+        await updateDeliveryStatus(admin, inst, {
+          messageId: msgId,
+          status: evType,
+          errorMessage: errText,
+          recipientPhone: ev.destination,
+        });
       }
-    } else {
-      console.warn("[Meta Webhook] META_APP_SECRET is not set; accepting unsigned events.");
+
+      return new Response("EVENT_RECEIVED", { status: 200 });
     }
 
-    const body = JSON.parse(rawBody || "{}");
+    // ------------------------------------------------------------------
+    // BRANCH 2: META CLOUD API WEBHOOK PAYLOAD
+    // ------------------------------------------------------------------
+    const appSecret = process.env.META_APP_SECRET;
+    if (appSecret) {
+      const signature = request.headers.get("x-hub-signature-256");
+      if (!verifyWebhookSignature(appSecret, rawBody, signature)) {
+        return new Response("Invalid signature", { status: 403 });
+      }
+    }
 
-    // Fast ACK: Meta expects 200 OK within 3 seconds
-    // Process asynchronously if needed
     if (body.object === "whatsapp_business_account") {
       const entries = body.entry || [];
-      const admin = createAdminClient();
 
       for (const entry of entries) {
         const changes = entry.changes || [];
@@ -82,102 +201,34 @@ export async function POST(request) {
           const value = change.value;
           if (!value) continue;
 
-          const metadata = value.metadata;
-          const phoneNumberId = metadata?.phone_number_id;
-          const messages = value.messages || [];
+          const phoneNumberId = value.metadata?.phone_number_id;
+          let institute = null;
+          if (phoneNumberId) {
+            const { data: inst } = await admin
+              .from("institutes")
+              .select("*")
+              .eq("phone_number_id", phoneNumberId)
+              .maybeSingle();
+            institute = inst;
+          }
 
-          for (const msg of messages) {
-            if (msg.type !== "text") continue; // Process text commands
-            if (rememberMessage(msg.id)) continue; // Meta retry, already answered
-
-            const senderPhone = msg.from;
-            const textContent = msg.text?.body?.trim() || "";
-
-            // Find matching institute by phone_number_id
-            let institute = null;
-            if (phoneNumberId) {
-              const { data: inst } = await admin
-                .from("institutes")
-                .select("*")
-                .eq("phone_number_id", phoneNumberId)
-                .single();
-              institute = inst;
-            }
-
-            if (!institute || institute.is_active === false) continue;
-
-            // Search for student with matching parent phone
-            const cleanedPhone = senderPhone.replace(/\D/g, "");
-            const last10Digits = cleanedPhone.slice(-10);
-
-            const { data: matchedStudents } = await admin
-              .from("students")
-              .select("id, full_name, guardian_phone, student_phone, batch_id")
-              .eq("institute_id", institute.id)
-              .or(`guardian_phone.ilike.%${last10Digits}%,student_phone.ilike.%${last10Digits}%`)
-              .is("deleted_at", null)
-              .limit(1);
-
-            const student = matchedStudents?.[0] || null;
-
-            // Fetch fees and attendance if student matched
-            let invoices = [];
-            let attendanceRecords = [];
-
-            if (student) {
-              const { data: invs } = await admin
-                .from("fee_invoices")
-                .select("*")
-                .eq("student_id", student.id)
-                .order("due_date", { ascending: true });
-              invoices = invs || [];
-
-              const { data: atts } = await admin
-                .from("attendance_records")
-                .select("status, created_at")
-                .eq("student_id", student.id)
-                .order("created_at", { ascending: false })
-                .limit(30);
-              attendanceRecords = atts || [];
-            }
-
-            const intent = parseIntent(textContent);
-            const replyText = buildInboundReply({
-              intent,
-              student,
-              institute,
-              invoices,
-              attendanceRecords,
+          // Process status callbacks (sent / delivered / read / failed)
+          for (const st of value.statuses || []) {
+            await updateDeliveryStatus(admin, institute, {
+              messageId: st.id,
+              status: st.status,
+              errorMessage: st.errors?.[0]?.title || st.errors?.[0]?.message || null,
+              recipientPhone: st.recipient_id,
             });
+          }
 
-            // Dispatch response back via Meta Cloud API
-            if (institute.whatsapp_token && institute.phone_number_id) {
-              try {
-                await fetch(`https://graph.facebook.com/v19.0/${institute.phone_number_id}/messages`, {
-                  method: "POST",
-                  headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${institute.whatsapp_token}`,
-                  },
-                  body: JSON.stringify({
-                    messaging_product: "whatsapp",
-                    to: senderPhone,
-                    type: "text",
-                    text: { body: replyText },
-                  }),
-                });
-              } catch (dispatchErr) {
-                console.error("[Inbound Reply] Dispatch failed:", dispatchErr);
-              }
+          // Process inbound messages
+          for (const msg of value.messages || []) {
+            if (msg.type !== "text") continue;
+            if (rememberMessage(msg.id)) continue;
+            if (institute) {
+              await handleInboundText(admin, institute, msg.from, msg.text?.body?.trim() || "");
             }
-
-            // Log inbound interaction into message_jobs
-            await admin.from("message_jobs").insert({
-              institute_id: institute.id,
-              recipient_phone: senderPhone,
-              template_name: `inbound_${intent}`,
-              status: "delivered",
-            });
           }
         }
       }
@@ -185,7 +236,7 @@ export async function POST(request) {
 
     return new Response("EVENT_RECEIVED", { status: 200 });
   } catch (err) {
-    console.error("[Meta Webhook API] Error:", err);
+    console.error("[WhatsApp Webhook API] Error:", err);
     return new Response("Internal Server Error", { status: 500 });
   }
 }

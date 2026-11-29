@@ -1,6 +1,7 @@
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { advanceBillingMonth, resolveEffectiveLimit } from "@/lib/quota.mjs";
+import { advanceBillingMonth, computeQuotaSnapshot } from "@/lib/quota.mjs";
+import { syncAlertsAfterQuotaChange } from "@/lib/alerts.mjs";
 import { logAudit } from "@/lib/audit";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -55,7 +56,6 @@ export async function PATCH(request, { params }) {
     }
 
     if (msg_limit_override !== undefined) {
-      // Allow any non-negative number regardless of plan tier; null resets to plan default
       if (msg_limit_override === null || msg_limit_override === "" || isNaN(Number(msg_limit_override))) {
         updates.msg_limit_override = null;
       } else {
@@ -114,7 +114,6 @@ export async function PATCH(request, { params }) {
       updates.billing_status = billing_status;
     }
 
-    // One-click lifecycle actions for Super Admin convenience
     if (action === "renew_now") {
       const baseStart =
         updates.current_period_end ||
@@ -135,6 +134,8 @@ export async function PATCH(request, { params }) {
       updates.billing_status = "active";
       updates.auto_renew = auto_renew !== undefined ? Boolean(auto_renew) : true;
       updates.trial_ends_at = null;
+      updates.low_quota_alert_sent_at = null;
+      updates.exhausted_quota_alert_sent_at = null;
     } else if (action === "stop_subscription") {
       updates.billing_status = "stopped";
       updates.auto_renew = false;
@@ -154,6 +155,8 @@ export async function PATCH(request, { params }) {
     } else if (action === "reset_usage") {
       updates.messages_sent_this_month = 0;
       updates.messages_month_reset_at = todayStr;
+      updates.low_quota_alert_sent_at = null;
+      updates.exhausted_quota_alert_sent_at = null;
     }
 
     const { data, error } = await admin
@@ -165,6 +168,22 @@ export async function PATCH(request, { params }) {
 
     if (error) return Response.json({ error: error.message }, { status: 500 });
 
+    // Automatically recalculate leftover allowance & sync/clear quota alert flags
+    const snapshot = computeQuotaSnapshot(data);
+    await syncAlertsAfterQuotaChange(admin, id, {
+      used: snapshot.used,
+      limit: snapshot.limit,
+    });
+
+    const enrichedData = {
+      ...data,
+      effectiveLimit: snapshot.limit,
+      effectiveUsed: snapshot.used,
+      remaining: snapshot.remaining,
+      quotaRemaining: snapshot.remaining,
+      usagePct: snapshot.usagePct,
+    };
+
     await logAudit({
       institute_id: id,
       actor_id: auth.profile?.id,
@@ -175,9 +194,9 @@ export async function PATCH(request, { params }) {
       entity_name: data.name,
       metadata: {
         plan_tier: data.plan_tier,
-        effective_limit: resolveEffectiveLimit(data),
-        msg_limit_override: data.msg_limit_override,
-        messages_sent_this_month: data.messages_sent_this_month,
+        effective_limit: snapshot.limit,
+        used: snapshot.used,
+        leftover: snapshot.remaining,
         billing_status: data.billing_status,
         auto_renew: data.auto_renew,
         current_period_start: data.current_period_start,
@@ -186,16 +205,19 @@ export async function PATCH(request, { params }) {
     });
 
     const msgMap = {
-      renew_now: `Renewed ${data.name} until ${data.current_period_end} and reset usage to 0.`,
+      renew_now: `Renewed ${data.name} until ${data.current_period_end} and reset usage to 0 (${snapshot.remaining.toLocaleString("en-IN")} leftover).`,
       stop_subscription: `Subscription manually stopped for ${data.name}. Outbound sends paused.`,
       resume_subscription: `Subscription resumed with monthly auto-renewal for ${data.name}.`,
-      reset_usage: `Monthly usage counter reset to 0 for ${data.name}.`,
+      reset_usage: `Monthly usage counter reset to 0 for ${data.name} (${snapshot.remaining.toLocaleString("en-IN")} leftover).`,
     };
 
     return Response.json({
       success: true,
-      data,
-      message: msgMap[action] || `Plan, limit & billing updated for ${data.name}`,
+      data: enrichedData,
+      metrics: snapshot,
+      message:
+        msgMap[action] ||
+        `Updated ${data.name}: ${snapshot.limit.toLocaleString("en-IN")} limit · ${snapshot.used.toLocaleString("en-IN")} used · ${snapshot.remaining.toLocaleString("en-IN")} leftover`,
     });
   } catch (err) {
     return Response.json({ error: err.message }, { status: 500 });

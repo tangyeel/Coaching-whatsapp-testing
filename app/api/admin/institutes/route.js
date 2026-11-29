@@ -1,10 +1,7 @@
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import {
-  advanceBillingMonth,
-  resolveEffectiveLimit,
-  getEffectiveUsedForCurrentMonth,
-} from "@/lib/quota.mjs";
+import { advanceBillingMonth, computeQuotaSnapshot } from "@/lib/quota.mjs";
+import { estimateMessageCostPaise } from "@/lib/whatsapp";
 
 export async function GET(request) {
   const auth = await getAuthContext(request);
@@ -16,7 +13,6 @@ export async function GET(request) {
   const admin = createAdminClient();
 
   if (includeStats) {
-    // 1. Fetch all institutes with plan defaults and profile counts
     const { data: institutes, error: instErr } = await admin
       .from("institutes")
       .select(`
@@ -24,52 +20,101 @@ export async function GET(request) {
         plan_defaults(*),
         batches_count:batches(count),
         students_count:students(count),
-        profiles(id, full_name, email, role, is_active)
+        profiles(id, full_name, email, role, is_active, password_changed)
       `)
       .order("created_at", { ascending: false });
 
     if (instErr) return Response.json({ error: instErr.message }, { status: 500 });
 
-    // 2. Fetch active students count across all institutes
     const { count: totalStudents } = await admin
       .from("students")
       .select("*", { count: "exact", head: true })
       .is("deleted_at", null)
       .eq("is_active", true);
 
-    // 3. Fetch teachers count
     const { count: totalTeachers } = await admin
       .from("profiles")
       .select("*", { count: "exact", head: true })
       .eq("role", "teacher")
       .eq("is_active", true);
 
-    // 4. Fetch latest message jobs to calculate messages this month & previous month
     const now = new Date();
     const firstDayThisMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
     const firstDayPrevMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString();
 
-    const { data: thisMonthJobs } = await admin
-      .from("message_jobs")
-      .select("success_count")
-      .gte("created_at", firstDayThisMonth);
+    const [thisMonthJobsRes, prevMonthJobsRes, thisMonthBroadcastsRes, thisMonthSubsRes, alertsRes] =
+      await Promise.all([
+        admin
+          .from("message_jobs")
+          .select("institute_id, success_count, template_key, estimated_cost_paise, created_at")
+          .gte("created_at", firstDayThisMonth),
+        admin
+          .from("message_jobs")
+          .select("success_count")
+          .gte("created_at", firstDayPrevMonth)
+          .lt("created_at", firstDayThisMonth),
+        admin
+          .from("broadcasts")
+          .select("institute_id, sent_count, estimated_cost_paise, created_at")
+          .gte("created_at", firstDayThisMonth),
+        admin
+          .from("subscriptions")
+          .select("institute_id, amount_paise, status, created_at")
+          .eq("status", "paid")
+          .gte("created_at", firstDayThisMonth),
+        admin
+          .from("provider_alerts")
+          .select("institute_id")
+          .eq("resolved", false),
+      ]);
 
-    const { data: prevMonthJobs } = await admin
-      .from("message_jobs")
-      .select("success_count")
-      .gte("created_at", firstDayPrevMonth)
-      .lt("created_at", firstDayThisMonth);
+    const thisMonthJobs = thisMonthJobsRes.data || [];
+    const prevMonthJobs = prevMonthJobsRes.data || [];
+    const thisMonthBroadcasts = thisMonthBroadcastsRes.data || [];
+    const thisMonthSubs = thisMonthSubsRes.data || [];
+    const openAlerts = alertsRes.data || [];
 
-    const messagesThisMonth = (thisMonthJobs || []).reduce((acc, j) => acc + (j.success_count || 0), 0);
-    const messagesPrevMonth = (prevMonthJobs || []).reduce((acc, j) => acc + (j.success_count || 0), 0);
+    const costByInst = new Map();
+    for (const j of thisMonthJobs) {
+      const cost =
+        Number(j.estimated_cost_paise) > 0
+          ? Number(j.estimated_cost_paise)
+          : estimateMessageCostPaise(j.template_key, j.success_count || 0);
+      costByInst.set(j.institute_id, (costByInst.get(j.institute_id) || 0) + cost);
+    }
+    for (const b of thisMonthBroadcasts) {
+      const cost =
+        Number(b.estimated_cost_paise) > 0
+          ? Number(b.estimated_cost_paise)
+          : estimateMessageCostPaise("broadcast", b.sent_count || 0);
+      costByInst.set(b.institute_id, (costByInst.get(b.institute_id) || 0) + cost);
+    }
 
-    // 5. Calculate per-institute metrics
+    const revByInst = new Map();
+    for (const s of thisMonthSubs) {
+      revByInst.set(s.institute_id, (revByInst.get(s.institute_id) || 0) + (Number(s.amount_paise) || 0));
+    }
+
+    const alertCountByInst = new Map();
+    for (const a of openAlerts) {
+      if (a.institute_id) {
+        alertCountByInst.set(a.institute_id, (alertCountByInst.get(a.institute_id) || 0) + 1);
+      }
+    }
+
+    const messagesThisMonth =
+      thisMonthJobs.reduce((acc, j) => acc + (j.success_count || 0), 0) +
+      thisMonthBroadcasts.reduce((acc, b) => acc + (b.sent_count || 0), 0);
+    const messagesPrevMonth = prevMonthJobs.reduce((acc, j) => acc + (j.success_count || 0), 0);
+
     const fourteenDaysAgo = new Date();
     fourteenDaysAgo.setDate(fourteenDaysAgo.getDate() - 14);
 
+    let totalEstimatedCostPaise = 0;
+    let totalRevenueThisMonthPaise = 0;
+
     const formattedInstitutes = await Promise.all(
       (institutes || []).map(async (inst) => {
-        // Find latest message job date
         const { data: latestJob } = await admin
           .from("message_jobs")
           .select("created_at")
@@ -79,16 +124,26 @@ export async function GET(request) {
           .maybeSingle();
 
         const lastActivity = latestJob?.created_at || inst.created_at;
-        const isDormant = new Date(lastActivity) < fourteenDaysAgo && (inst.students_count?.[0]?.count || 0) > 0;
+        const isDormant =
+          new Date(lastActivity) < fourteenDaysAgo && (inst.students_count?.[0]?.count || 0) > 0;
 
-        const effectiveLimit = resolveEffectiveLimit(inst);
-        const used = getEffectiveUsedForCurrentMonth(inst);
-        const usagePct = effectiveLimit > 0 ? Math.min(100, Math.round((used / effectiveLimit) * 100)) : 100;
+        const snapshot = computeQuotaSnapshot(inst, now);
+        const estimatedCostPaise = costByInst.get(inst.id) || 0;
+        const revenueThisMonthPaise = revByInst.get(inst.id) || 0;
+        totalEstimatedCostPaise += estimatedCostPaise;
+        totalRevenueThisMonthPaise += revenueThisMonthPaise;
 
         return {
           ...inst,
-          effectiveLimit,
-          usagePct,
+          effectiveLimit: snapshot.limit,
+          effectiveUsed: snapshot.used,
+          remaining: snapshot.remaining,
+          quotaRemaining: snapshot.remaining,
+          usagePct: snapshot.usagePct,
+          estimatedCostPaise,
+          revenueThisMonthPaise,
+          netMarginPaise: revenueThisMonthPaise - estimatedCostPaise,
+          unresolvedAlerts: alertCountByInst.get(inst.id) || 0,
           lastActivity,
           isDormant,
           studentCount: inst.students_count?.[0]?.count || 0,
@@ -97,8 +152,8 @@ export async function GET(request) {
       })
     );
 
-    const activeCount = formattedInstitutes.filter(i => i.is_active).length;
-    const dormantCount = formattedInstitutes.filter(i => i.isDormant).length;
+    const activeCount = formattedInstitutes.filter((i) => i.is_active).length;
+    const dormantCount = formattedInstitutes.filter((i) => i.isDormant).length;
 
     return Response.json({
       success: true,
@@ -110,12 +165,15 @@ export async function GET(request) {
         totalTeachers: totalTeachers || 0,
         messagesThisMonth,
         messagesPrevMonth,
+        totalEstimatedCostPaise,
+        totalRevenueThisMonthPaise,
+        totalNetMarginPaise: totalRevenueThisMonthPaise - totalEstimatedCostPaise,
+        unresolvedAlertCount: openAlerts.length,
       },
       institutes: formattedInstitutes,
     });
   }
 
-  // Standard GET
   const { data, error } = await admin
     .from("institutes")
     .select(`
@@ -142,6 +200,11 @@ export async function POST(request) {
     admin_name,
     email,
     password,
+    whatsapp_provider = "gupshup",
+    gupshup_api_key,
+    gupshup_app_name,
+    gupshup_app_id,
+    gupshup_source_number,
     whatsapp_token,
     phone_number_id,
     address,
@@ -163,11 +226,14 @@ export async function POST(request) {
     return Response.json({ error: "Institute name, admin email, and password are required" }, { status: 400 });
   }
 
-  const slug = name
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, "-")
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "") + "-" + Math.floor(100 + Math.random() * 900);
+  const slug =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "-")
+      .replace(/-+/g, "-")
+      .replace(/^-|-$/g, "") +
+    "-" +
+    Math.floor(100 + Math.random() * 900);
 
   const admin = createAdminClient();
   const todayStr = new Date().toISOString().split("T")[0];
@@ -175,7 +241,6 @@ export async function POST(request) {
   const anchorDay = Number(cycleStart.split("-")[2]) || 1;
   const cycleEnd = current_period_end || advanceBillingMonth(cycleStart, anchorDay);
 
-  // 1. Create institute record
   const { data: institute, error: instErr } = await admin
     .from("institutes")
     .insert([
@@ -188,6 +253,11 @@ export async function POST(request) {
         contact_email: contact_email?.trim() || email.trim(),
         contact_whatsapp: contact_whatsapp?.trim() || contact_phone?.trim() || null,
         operator_notes: operator_notes?.trim() || null,
+        whatsapp_provider: whatsapp_provider === "meta" ? "meta" : "gupshup",
+        gupshup_api_key: gupshup_api_key?.trim() || null,
+        gupshup_app_name: gupshup_app_name?.trim() || null,
+        gupshup_app_id: gupshup_app_id?.trim() || null,
+        gupshup_source_number: gupshup_source_number?.trim() || null,
         whatsapp_token: whatsapp_token?.trim() || null,
         phone_number_id: phone_number_id?.trim() || null,
         invoice_prefix: (invoice_prefix || "INV").toUpperCase(),
@@ -210,7 +280,6 @@ export async function POST(request) {
 
   if (instErr) return Response.json({ error: instErr.message }, { status: 500 });
 
-  // 2. Create Supabase Auth user
   const { data: authUser, error: authErr } = await admin.auth.admin.createUser({
     email: email.trim(),
     password: password,
@@ -222,7 +291,6 @@ export async function POST(request) {
     return Response.json({ error: authErr.message }, { status: 400 });
   }
 
-  // 3. Create institute admin profile (marked password_changed = false for first-time setup prompt)
   const { error: profErr } = await admin.from("profiles").upsert({
     id: authUser.user.id,
     institute_id: institute.id,
@@ -237,7 +305,6 @@ export async function POST(request) {
     return Response.json({ error: profErr.message }, { status: 500 });
   }
 
-  // 4. Auto-seed an initial default batch
   await admin.from("batches").insert([
     {
       institute_id: institute.id,
@@ -247,10 +314,27 @@ export async function POST(request) {
     },
   ]);
 
+  let inviteLink = null;
+  try {
+    const siteUrl =
+      process.env.NEXT_PUBLIC_APP_URL ||
+      process.env.NEXT_PUBLIC_SITE_URL ||
+      new URL(request.url).origin;
+    const { data: linkData } = await admin.auth.admin.generateLink({
+      type: "recovery",
+      email: email.trim(),
+      options: { redirectTo: `${siteUrl}/setup-password` },
+    });
+    inviteLink = linkData?.properties?.action_link || null;
+  } catch {
+    // Non-blocking
+  }
+
   return Response.json({
     success: true,
     institute,
-    message: `Institute ${name} provisioned successfully in 60 seconds!`,
+    inviteLink,
+    message: `Institute ${name} provisioned successfully!`,
   });
 }
 
@@ -262,6 +346,11 @@ export async function PATCH(request) {
   const {
     id,
     is_active,
+    whatsapp_provider,
+    gupshup_api_key,
+    gupshup_app_name,
+    gupshup_app_id,
+    gupshup_source_number,
     whatsapp_token,
     phone_number_id,
     name,
@@ -280,7 +369,6 @@ export async function PATCH(request) {
   const targetId = id || auth.instituteId;
   if (!targetId) return Response.json({ error: "Institute ID required" }, { status: 400 });
 
-  // Check permission: Global Admin can edit any; Institute Admin can edit their own basic settings
   if (!auth.isGlobalAdmin && auth.instituteId !== targetId) {
     return Response.json({ error: "Forbidden" }, { status: 403 });
   }
@@ -297,9 +385,15 @@ export async function PATCH(request) {
   if (fee_reminder_autopilot !== undefined) updates.fee_reminder_autopilot = Boolean(fee_reminder_autopilot);
   if (banner_color !== undefined) updates.banner_color = banner_color;
 
-  // Sensitive fields: ONLY Global Admin can update credentials, active status, or operator notes
   if (auth.isGlobalAdmin) {
     if (is_active !== undefined) updates.is_active = is_active;
+    if (whatsapp_provider !== undefined) {
+      updates.whatsapp_provider = whatsapp_provider === "meta" ? "meta" : "gupshup";
+    }
+    if (gupshup_api_key !== undefined) updates.gupshup_api_key = gupshup_api_key?.trim() || null;
+    if (gupshup_app_name !== undefined) updates.gupshup_app_name = gupshup_app_name?.trim() || null;
+    if (gupshup_app_id !== undefined) updates.gupshup_app_id = gupshup_app_id?.trim() || null;
+    if (gupshup_source_number !== undefined) updates.gupshup_source_number = gupshup_source_number?.trim() || null;
     if (whatsapp_token !== undefined) updates.whatsapp_token = whatsapp_token;
     if (phone_number_id !== undefined) updates.phone_number_id = phone_number_id;
     if (operator_notes !== undefined) updates.operator_notes = operator_notes?.trim() || null;

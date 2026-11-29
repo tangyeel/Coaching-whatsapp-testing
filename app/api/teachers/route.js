@@ -34,7 +34,6 @@ export async function POST(request) {
 
   const admin = createAdminClient();
 
-  // 1. Create auth user
   const { data: authUser, error: authErr } = await admin.auth.admin.createUser({
     email: email.trim(),
     password: password,
@@ -45,7 +44,6 @@ export async function POST(request) {
     return Response.json({ error: authErr.message }, { status: 400 });
   }
 
-  // 2. Create teacher profile
   const { data: profile, error: profErr } = await admin
     .from("profiles")
     .upsert({
@@ -56,6 +54,7 @@ export async function POST(request) {
       email: email.trim(),
       phone: phone?.trim() || null,
       is_active: true,
+      password_changed: false,
     })
     .select()
     .single();
@@ -64,9 +63,8 @@ export async function POST(request) {
     return Response.json({ error: profErr.message }, { status: 500 });
   }
 
-  // 3. Optional batch assignments
   if (Array.isArray(batch_ids) && batch_ids.length > 0) {
-    const assignments = batch_ids.map(bId => ({
+    const assignments = batch_ids.map((bId) => ({
       institute_id: auth.instituteId,
       teacher_id: authUser.user.id,
       batch_id: bId,
@@ -74,9 +72,27 @@ export async function POST(request) {
     await admin.from("teacher_batch_assignments").upsert(assignments, { onConflict: "teacher_id,batch_id" });
   }
 
+  // Generate instant 1-click setup link so admin can share via WhatsApp/Copy immediately
+  let inviteLink = null;
+  try {
+    const siteUrl =
+      process.env.NEXT_PUBLIC_APP_URL ||
+      process.env.NEXT_PUBLIC_SITE_URL ||
+      new URL(request.url).origin;
+    const { data: linkData } = await admin.auth.admin.generateLink({
+      type: "recovery",
+      email: email.trim(),
+      options: { redirectTo: `${siteUrl}/setup-password` },
+    });
+    inviteLink = linkData?.properties?.action_link || null;
+  } catch {
+    // Non-blocking
+  }
+
   return Response.json({
     success: true,
     data: profile,
+    inviteLink,
     message: `Teacher account created for ${full_name}`,
   });
 }

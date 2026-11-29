@@ -5,6 +5,7 @@ import {
   PLAN_QUOTA_BY_TIER,
   advanceBillingMonth,
   computeCycleRollover,
+  computeQuotaSnapshot,
   resolveEffectiveLimit,
   getEffectiveUsedForCurrentMonth,
   checkQuotaEligibility,
@@ -227,4 +228,30 @@ test("custom monthly cycle auto-renews continuously until manually stopped", () 
   );
   assert.equal(manualEnded.allowed, false);
   assert.equal(manualEnded.code, "SUBSCRIPTION_ENDED");
+});
+
+test("computeQuotaSnapshot recalculates leftover allowance & alert flags after manual limit increase", () => {
+  const exhausted = {
+    is_active: true,
+    plan_tier: "starter",
+    msg_limit_override: null,
+    messages_sent_this_month: 500,
+    messages_month_reset_at: "2026-11-01",
+  };
+  const snapBefore = computeQuotaSnapshot(exhausted, new Date("2026-11-29T10:00:00Z"));
+  assert.equal(snapBefore.limit, 500);
+  assert.equal(snapBefore.used, 500);
+  assert.equal(snapBefore.remaining, 0);
+  assert.equal(snapBefore.usagePct, 100);
+  assert.equal(snapBefore.isExhausted, true);
+
+  // Super Admin manually raises limit to 1,500 regardless of Starter tier
+  const raised = { ...exhausted, msg_limit_override: 1500 };
+  const snapAfter = computeQuotaSnapshot(raised, new Date("2026-11-29T10:00:00Z"));
+  assert.equal(snapAfter.limit, 1500);
+  assert.equal(snapAfter.used, 500);
+  assert.equal(snapAfter.remaining, 1000);
+  assert.equal(snapAfter.usagePct, 33);
+  assert.equal(snapAfter.isExhausted, false);
+  assert.equal(snapAfter.isLowQuota, false);
 });

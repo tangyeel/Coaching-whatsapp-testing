@@ -21,8 +21,43 @@ export default function SetupPasswordPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [hasSession, setHasSession] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
+
+  // Support magic/recovery setup links (#access_token=... or ?code=...) seamlessly
+  useEffect(() => {
+    const supabase = createClient();
+    let active = true;
+
+    async function resolveSession() {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (active && session) {
+        setHasSession(true);
+        setCheckingSession(false);
+      }
+    }
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (!active) return;
+      if (session) {
+        setHasSession(true);
+        setCheckingSession(false);
+      }
+    });
+
+    resolveSession();
+    const fallbackTimer = setTimeout(() => {
+      if (active) setCheckingSession(false);
+    }, 1800);
+
+    return () => {
+      active = false;
+      clearTimeout(fallbackTimer);
+      sub?.subscription?.unsubscribe?.();
+    };
+  }, []);
 
   useEffect(() => {
     if (!success) return undefined;
@@ -55,15 +90,13 @@ export default function SetupPasswordPage() {
         data: { session },
       } = await supabase.auth.getSession();
       if (!session) {
-        router.replace("/login");
+        setError("Your setup link has expired or is invalid. Ask your administrator for a fresh link.");
         return;
       }
 
-      // 1. Update Auth password
       const { error: updateErr } = await supabase.auth.updateUser({ password });
       if (updateErr) throw updateErr;
 
-      // 2. Mark password_changed = true on profile
       const res = await fetch("/api/auth/profile", {
         method: "PATCH",
         headers: {
@@ -109,12 +142,33 @@ export default function SetupPasswordPage() {
             Set Your Permanent Password
           </h1>
           <p className="text-ink-muted text-sm mt-2 leading-relaxed">
-            Welcome to your CoachingPulse institute portal. Please choose a private password to activate your faculty or staff account.
+            Welcome to your CoachingPulse institute portal. Choose a private password to activate your account.
           </p>
         </div>
 
         <div className="panel-strong p-6 sm:p-8 ">
-          {success ? (
+          {checkingSession ? (
+            <div className="py-8 text-center text-xs text-ink-muted">
+              Verifying activation link...
+            </div>
+          ) : !hasSession ? (
+            <div className="space-y-4 text-center py-2">
+              <AlertCircle className="w-8 h-8 text-terracotta-ink mx-auto" />
+              <div className="space-y-1">
+                <h2 className="font-serif text-lg font-medium text-ink">Activation Link Needed</h2>
+                <p className="text-xs text-ink-muted leading-relaxed">
+                  Open the setup link sent by your administrator or sign in with your temporary password first.
+                </p>
+              </div>
+              <Link
+                href="/login"
+                className="btn-folio w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg btn-solid text-xs font-semibold"
+              >
+                <span>Go to Sign In</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+          ) : success ? (
             <div className="space-y-4 fade-in py-2">
               <div className="w-11 h-11 bg-stamp-soft text-stamp-ink rounded-md flex items-center justify-center border border-stamp/20">
                 <CheckCircle2 className="w-6 h-6" />
@@ -197,7 +251,6 @@ export default function SetupPasswordPage() {
                 </div>
               </div>
 
-              {/* Live checklist pills */}
               <div className="flex flex-wrap gap-2">
                 <span
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-[11px] font-mono border ${

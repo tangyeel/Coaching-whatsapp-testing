@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { dispatchWithRetry, formatTemplateParameters } from "@/lib/whatsapp";
+import {
+  dispatchWithRetry,
+  formatTemplateParameters,
+  resolveProviderConfig,
+} from "@/lib/whatsapp";
 import { reserveMessageQuota, releaseMessageQuota } from "@/lib/quota.mjs";
+import { recordProviderAlert, evaluateAndTriggerQuotaAlerts } from "@/lib/alerts.mjs";
 
 export async function POST(request) {
   try {
@@ -32,22 +37,25 @@ export async function POST(request) {
       return NextResponse.json({ success: false, error: "Institute not found" }, { status: 404 });
     }
 
-    const phoneNumberId = authContext.isGlobalAdmin && body.phone_number_id
-      ? body.phone_number_id
-      : targetInstitute.phone_number_id;
+    const overrides = authContext.isGlobalAdmin
+      ? {
+          phoneNumberId: body.phone_number_id,
+          accessToken: body.whatsapp_token,
+          gupshupApiKey: body.gupshup_api_key,
+          gupshupAppName: body.gupshup_app_name,
+          gupshupSource: body.gupshup_source_number,
+        }
+      : {};
 
-    const accessToken = authContext.isGlobalAdmin && body.whatsapp_token
-      ? body.whatsapp_token
-      : targetInstitute.whatsapp_token;
-
-    if (!phoneNumberId || !accessToken) {
+    const providerConfig = resolveProviderConfig(targetInstitute, overrides);
+    if (!providerConfig.configured) {
       return NextResponse.json({
         success: false,
-        error: "WhatsApp API credentials are not configured for this institute. Contact Platform Admin.",
+        error: "WhatsApp messaging gateway is not configured for this institute yet. Please contact your account manager.",
       }, { status: 400 });
     }
 
-    const testToPhone = body.test_to_phone || targetInstitute.contact_phone;
+    const testToPhone = body.test_to_phone || targetInstitute.contact_whatsapp || targetInstitute.contact_phone;
     if (!testToPhone) {
       return NextResponse.json({
         success: false,
@@ -55,12 +63,9 @@ export async function POST(request) {
       }, { status: 400 });
     }
 
-    // Reserve 1 message slot against the target institute's plan limit so test dispatches
-    // cannot be abused to bypass monthly quota. (Global Admin override tests still respect
-    // strict per-institute quota when linked to an institute.)
-    let reserved = false;
+    let reservation = null;
     if (!authContext.isGlobalAdmin) {
-      const reservation = await reserveMessageQuota(admin, targetInstitute.id, 1, {
+      reservation = await reserveMessageQuota(admin, targetInstitute.id, 1, {
         totalRequired: 1,
       });
       if (!reservation.allowed) {
@@ -73,33 +78,55 @@ export async function POST(request) {
           { status: reservation.status || 403 }
         );
       }
-      reserved = true;
     }
 
-    const testParams = formatTemplateParameters("attendance_absent", {
-      student_name: "Test Recipient",
-      batch_name: "Connectivity Check",
-      attendance_date: new Date().toISOString().split("T")[0],
-    }, targetInstitute.name || "School Portal");
+    const testParams = formatTemplateParameters(
+      "attendance_absent",
+      {
+        student_name: "Test Recipient",
+        batch_name: "Connectivity Check",
+        attendance_date: new Date().toISOString().split("T")[0],
+      },
+      targetInstitute.name || "School Portal"
+    );
 
     try {
       const result = await dispatchWithRetry({
-        phoneNumberId,
-        accessToken,
+        ...providerConfig,
         recipientPhone: testToPhone,
         templateName: "attendance_absent",
         parameters: testParams,
       });
 
+      if (reservation) {
+        await evaluateAndTriggerQuotaAlerts(admin, targetInstitute.id, {
+          usedAfter: reservation.usedAfter,
+          limit: reservation.limit,
+        });
+      }
+
       return NextResponse.json({
         success: true,
+        provider: result.provider,
         message: `Test WhatsApp message successfully dispatched to ${testToPhone}`,
         messageId: result.messageId,
+        usedThisMonth: reservation?.usedAfter,
+        quotaRemaining: reservation ? Math.max(0, reservation.limit - reservation.usedAfter) : undefined,
       });
     } catch (dispatchErr) {
-      if (reserved) {
+      if (reservation) {
         await releaseMessageQuota(admin, targetInstitute.id, 1);
       }
+      await recordProviderAlert(admin, {
+        instituteId: targetInstitute.id,
+        provider: providerConfig.provider,
+        alertType: "api_error",
+        severity: "critical",
+        recipientPhone: testToPhone,
+        templateName: "attendance_absent",
+        errorCode: dispatchErr.metaCode || dispatchErr.status,
+        message: `${targetInstitute.name}: Connection test failed — ${dispatchErr.message}`,
+      });
       throw dispatchErr;
     }
   } catch (err) {

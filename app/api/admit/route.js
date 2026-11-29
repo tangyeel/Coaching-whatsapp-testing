@@ -1,10 +1,15 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { dispatchWithRetry, formatTemplateParameters } from "@/lib/whatsapp";
+import {
+  dispatchWithRetry,
+  formatTemplateParameters,
+  resolveProviderConfig,
+} from "@/lib/whatsapp";
 import { logAudit } from "@/lib/audit";
 import { normalizePhone } from "@/lib/utils";
 import { checkRateLimit, getClientIp, tooManyRequests } from "@/lib/rateLimit.mjs";
 import { reserveMessageQuota, releaseMessageQuota } from "@/lib/quota.mjs";
+import { recordProviderAlert, evaluateAndTriggerQuotaAlerts } from "@/lib/alerts.mjs";
 
 const FIELD_LIMITS = { short: 120, long: 500 };
 
@@ -58,10 +63,9 @@ export async function POST(request) {
 
     const admin = createAdminClient();
 
-    // 1. Fetch institute
     const { data: institute, error: instErr } = await admin
       .from("institutes")
-      .select("id, name, whatsapp_token, phone_number_id, contact_phone, is_active")
+      .select("*")
       .eq("id", institute_id)
       .single();
 
@@ -69,7 +73,6 @@ export async function POST(request) {
       return NextResponse.json({ success: false, error: "Institute not found" }, { status: 404 });
     }
 
-    // 2. Insert admission lead (always saved even if WhatsApp quota is exhausted)
     const { data: lead, error: insertErr } = await admin
       .from("admissions")
       .insert({
@@ -88,11 +91,11 @@ export async function POST(request) {
       .single();
 
     if (insertErr) {
-      console.warn("[Admissions API] Table insert error (table may be pending migration):", insertErr.message);
+      console.warn("[Admissions API] Table insert error:", insertErr.message);
     }
 
-    // 3. Dispatch automated WhatsApp acknowledgment ONLY within strict monthly quota
-    if (institute.is_active !== false && institute.whatsapp_token && institute.phone_number_id) {
+    const providerConfig = resolveProviderConfig(institute);
+    if (institute.is_active !== false && providerConfig.configured) {
       const reservation = await reserveMessageQuota(admin, institute.id, 1, {
         totalRequired: 1,
       });
@@ -110,24 +113,32 @@ export async function POST(request) {
           );
 
           await dispatchWithRetry({
-            phoneNumberId: institute.phone_number_id,
-            accessToken: institute.whatsapp_token,
+            ...providerConfig,
             recipientPhone: parent_phone.trim(),
             templateName: "test_message",
             parameters: params,
           });
+
+          await evaluateAndTriggerQuotaAlerts(admin, institute.id, {
+            usedAfter: reservation.usedAfter,
+            limit: reservation.limit,
+          });
         } catch (waErr) {
           await releaseMessageQuota(admin, institute.id, 1);
-          console.warn("[Admission WhatsApp] Notification skipped:", waErr.message);
+          await recordProviderAlert(admin, {
+            instituteId: institute.id,
+            provider: providerConfig.provider,
+            alertType: "api_error",
+            severity: "warning",
+            recipientPhone: parent_phone.trim(),
+            templateName: "test_message",
+            errorCode: waErr.metaCode || waErr.status,
+            message: `${institute.name}: Admission ack failed — ${waErr.message}`,
+          });
         }
-      } else {
-        console.info(
-          `[Admission WhatsApp] Skipped ack for institute ${institute.id}: ${reservation.code}`
-        );
       }
     }
 
-    // 4. Audit Log
     await logAudit({
       institute_id: institute.id,
       actor_email: "parent_applicant",

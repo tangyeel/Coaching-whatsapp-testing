@@ -42,6 +42,8 @@ import {
   Calendar,
   MessageCircle,
   RotateCcw,
+  Bell,
+  Link2,
 } from "lucide-react";
 import useDialogKeys from "@/components/ui/useDialogKeys";
 import PortalSkeleton from "@/components/ui/PortalSkeleton";
@@ -49,6 +51,7 @@ import PortalSkeleton from "@/components/ui/PortalSkeleton";
 const TABS = [
   { id: "tenants", label: "Tenants Ledger", icon: School },
   { id: "payments", label: "Payments & Billing", icon: CreditCard },
+  { id: "alerts", label: "Alerts", icon: Bell },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
   { id: "demos", label: "Demo Requests", icon: Inbox },
   { id: "audit", label: "Audit Log", icon: FileText },
@@ -98,6 +101,11 @@ const EMPTY_ONBOARD_FORM = {
   contact_phone: "",
   address: "",
   operator_notes: "",
+  whatsapp_provider: "gupshup",
+  gupshup_api_key: "",
+  gupshup_app_name: "",
+  gupshup_app_id: "",
+  gupshup_source_number: "",
   whatsapp_token: "",
   phone_number_id: "",
   invoice_prefix: "INV",
@@ -224,13 +232,27 @@ export default function GlobalAdminDashboard() {
   });
   const [savingPayment, setSavingPayment] = useState(false);
 
-  // Meta WhatsApp Credentials Modal
+  // Provider Credentials Modal (Gupshup + Meta)
   const [metaModalInst, setMetaModalInst] = useState(null);
   const [metaForm, setMetaForm] = useState({
+    whatsapp_provider: "gupshup",
+    gupshup_api_key: "",
+    gupshup_app_name: "",
+    gupshup_app_id: "",
+    gupshup_source_number: "",
     phone_number_id: "",
     whatsapp_token: "",
   });
   const [savingMeta, setSavingMeta] = useState(false);
+
+  // Delivery & Quota Alerts Tab State
+  const [alerts, setAlerts] = useState([]);
+  const [unresolvedAlertsCount, setUnresolvedAlertsCount] = useState(0);
+  const [loadingAlerts, setLoadingAlerts] = useState(false);
+
+  // Generated Invite / Setup Link Modal
+  const [inviteResultModal, setInviteResultModal] = useState(null);
+  const [generatingInviteId, setGeneratingInviteId] = useState(null);
 
   // Link copy feedback state & Suspend confirm modal
   const [copiedId, setCopiedId] = useState(null);
@@ -334,10 +356,27 @@ export default function GlobalAdminDashboard() {
     }
   }, []);
 
+  const fetchAlerts = useCallback(async () => {
+    setLoadingAlerts(true);
+    try {
+      const res = await fetch("/api/admin/alerts?limit=100");
+      const json = await res.json();
+      if (json.success) {
+        setAlerts(json.alerts || []);
+        setUnresolvedAlertsCount(json.unresolvedCount || 0);
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoadingAlerts(false);
+    }
+  }, []);
+
   // Same dialog keyboard contract as the institute ledger.
   useDialogKeys(Boolean(showQuotaModal && selectedInstForQuota), () => setShowQuotaModal(false));
   useDialogKeys(Boolean(contactModalInst), () => setContactModalInst(null));
   useDialogKeys(showPaymentModal, () => setShowPaymentModal(false));
+  useDialogKeys(Boolean(inviteResultModal), () => setInviteResultModal(null));
   useDialogKeys(Boolean(metaModalInst), () => setMetaModalInst(null));
   useDialogKeys(showOnboardModal, () => setShowOnboardModal(false));
   useDialogKeys(showLogDemoModal, () => setShowLogDemoModal(false));
@@ -375,9 +414,10 @@ export default function GlobalAdminDashboard() {
       fetchDemoRequests();
       fetchAuditLogs("");
       fetchPayments("");
+      fetchAlerts();
     }
     init();
-  }, [router, fetchInstitutes, fetchAnalytics, fetchDemoRequests, fetchAuditLogs, fetchPayments]);
+  }, [router, fetchInstitutes, fetchAnalytics, fetchDemoRequests, fetchAuditLogs, fetchPayments, fetchAlerts]);
 
   useEffect(() => {
     const anyModalOpen =
@@ -461,6 +501,18 @@ export default function GlobalAdminDashboard() {
         setOnboardForm(EMPTY_ONBOARD_FORM);
         fetchInstitutes();
         fetchAnalytics();
+        if (json.inviteLink) {
+          setInviteResultModal({
+            instituteName: json.institute?.name || "Institute",
+            email: onboardForm.email,
+            link: json.inviteLink,
+            whatsappShareUrl: `https://wa.me/${String(
+              onboardForm.contact_whatsapp || onboardForm.contact_phone || ""
+            ).replace(/\D/g, "")}?text=${encodeURIComponent(
+              `Hello, here is your portal setup link for ${json.institute?.name}: ${json.inviteLink}`
+            )}`,
+          });
+        }
         toast.success(json.message || "Institute onboarded successfully.");
       } else {
         setOnboardError(json.error || "Onboarding failed");
@@ -573,6 +625,7 @@ export default function GlobalAdminDashboard() {
         fetchInstitutes();
         fetchAnalytics();
         fetchAuditLogs(auditInstituteFilter);
+        fetchAlerts();
         toast.success(json.message || "WhatsApp quota & billing cycle updated.");
       } else {
         toast.error(json.error || "Failed to update quota");
@@ -659,6 +712,19 @@ export default function GlobalAdminDashboard() {
     }
   }
 
+  function openProviderModal(inst) {
+    setMetaModalInst(inst);
+    setMetaForm({
+      whatsapp_provider: inst.whatsapp_provider || (inst.phone_number_id && !inst.gupshup_app_name ? "meta" : "gupshup"),
+      gupshup_api_key: "",
+      gupshup_app_name: inst.gupshup_app_name || "",
+      gupshup_app_id: inst.gupshup_app_id || "",
+      gupshup_source_number: inst.gupshup_source_number || inst.contact_phone || "",
+      phone_number_id: inst.phone_number_id || "",
+      whatsapp_token: "",
+    });
+  }
+
   async function handleSaveMetaCredentials(e) {
     e.preventDefault();
     if (!metaModalInst) return;
@@ -667,8 +733,15 @@ export default function GlobalAdminDashboard() {
     try {
       const payload = {
         id: metaModalInst.id,
+        whatsapp_provider: metaForm.whatsapp_provider,
+        gupshup_app_name: metaForm.gupshup_app_name.trim() || null,
+        gupshup_app_id: metaForm.gupshup_app_id.trim() || null,
+        gupshup_source_number: metaForm.gupshup_source_number.trim() || null,
         phone_number_id: metaForm.phone_number_id.trim() || null,
       };
+      if (metaForm.gupshup_api_key.trim() !== "") {
+        payload.gupshup_api_key = metaForm.gupshup_api_key.trim();
+      }
       if (metaForm.whatsapp_token.trim() !== "") {
         payload.whatsapp_token = metaForm.whatsapp_token.trim();
       }
@@ -683,14 +756,64 @@ export default function GlobalAdminDashboard() {
       if (json.success) {
         setMetaModalInst(null);
         fetchInstitutes();
-        toast.success(`Meta WhatsApp credentials updated for ${metaModalInst.name}.`);
+        toast.success(`WhatsApp gateway updated for ${metaModalInst.name}.`);
       } else {
-        toast.error(json.error || "Failed to update Meta credentials");
+        toast.error(json.error || "Failed to update WhatsApp gateway credentials");
       }
     } catch (err) {
       toast.error(err.message);
     } finally {
       setSavingMeta(false);
+    }
+  }
+
+  async function handleGenerateInviteLink(inst, sendEmail = false) {
+    setGeneratingInviteId(inst.id);
+    try {
+      const res = await fetch(`/api/admin/institutes/${inst.id}/invite-link`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ send_email: sendEmail }),
+      });
+      const json = await res.json();
+      if (json.success && json.link) {
+        setInviteResultModal({
+          instituteName: inst.name,
+          email: json.email,
+          link: json.link,
+          whatsappShareUrl: json.whatsappShareUrl,
+        });
+        navigator?.clipboard?.writeText?.(json.link);
+        toast.success(
+          sendEmail ? `Setup link emailed to ${json.email} & copied.` : "One-click admin setup link copied!"
+        );
+      } else {
+        toast.error(json.error || "Could not generate setup link");
+      }
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setGeneratingInviteId(null);
+    }
+  }
+
+  async function handleResolveAlert(alertId = null, resolveAll = false) {
+    try {
+      const res = await fetch("/api/admin/alerts", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(resolveAll ? { resolve_all: true } : { id: alertId }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        fetchAlerts();
+        fetchInstitutes();
+        toast.success(resolveAll ? "All alerts resolved." : "Alert marked resolved.");
+      } else {
+        toast.error(json.error || "Failed to resolve alert");
+      }
+    } catch (err) {
+      toast.error(err.message);
     }
   }
 
@@ -818,7 +941,10 @@ export default function GlobalAdminDashboard() {
       inst.slug?.toLowerCase().includes(query) ||
       adminEmail.toLowerCase().includes(query);
 
-    const hasCreds = Boolean(inst.whatsapp_token && inst.phone_number_id);
+    const hasCreds = Boolean(
+      (inst.gupshup_api_key && inst.gupshup_app_name && inst.gupshup_source_number) ||
+      (inst.whatsapp_token && inst.phone_number_id)
+    );
     const matchesStatus =
       statusFilter === "all" ||
       (statusFilter === "active" && inst.is_active) ||
@@ -890,6 +1016,7 @@ export default function GlobalAdminDashboard() {
                 fetchDemoRequests();
                 fetchAuditLogs(auditInstituteFilter);
                 fetchPayments(paymentInstituteFilter);
+                fetchAlerts();
                 toast.info("Platform data refreshed");
               }}
               title="Refresh all platform data"
@@ -977,25 +1104,33 @@ export default function GlobalAdminDashboard() {
 
           <div className="p-4 panel col-span-2 lg:col-span-1">
             <div className="flex items-center justify-between text-ink-muted">
-              <span className="text-[11px] uppercase tracking-wider font-medium">Tenant Health</span>
-              <Activity className={`w-3.5 h-3.5 ${dormantTenants > 0 ? "text-ochre-ink" : "text-stamp-ink"}`} />
+              <span className="text-[11px] uppercase tracking-wider font-medium">
+                Gupshup Spend / Alerts
+              </span>
+              <Bell
+                className={`w-3.5 h-3.5 ${
+                  unresolvedAlertsCount > 0 ? "text-terracotta-ink" : "text-stamp-ink"
+                }`}
+              />
             </div>
-            {dormantTenants > 0 ? (
-              <>
-                <div className="text-2xl font-semibold text-ochre-ink tnum mt-1.5">{dormantTenants}</div>
-                <div className="text-[11px] text-ochre-ink mt-1 font-medium">
-                  Dormant (&gt;14d no dispatches)
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="text-base font-semibold text-stamp-ink mt-2 inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>All Active</span>
-                </div>
-                <div className="text-[11px] text-ink-muted mt-1">Zero dormant tenants flagged</div>
-              </>
-            )}
+            <div className="text-2xl font-semibold text-ink tnum mt-1.5">
+              {formatCurrency(platformStats?.totalEstimatedCostPaise || 0)}
+            </div>
+            <div className="text-[11px] mt-1 font-medium tnum">
+              {unresolvedAlertsCount > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("alerts")}
+                  className="text-terracotta-ink hover:underline"
+                >
+                  {unresolvedAlertsCount} unresolved alert{unresolvedAlertsCount === 1 ? "" : "s"} →
+                </button>
+              ) : (
+                <span className="text-stamp-ink">
+                  {dormantTenants > 0 ? `${dormantTenants} dormant` : "0 active alerts"}
+                </span>
+              )}
+            </div>
           </div>
         </section>
 
@@ -1038,6 +1173,15 @@ export default function GlobalAdminDashboard() {
                       }`}
                     >
                       {institutes.length}
+                    </span>
+                  )}
+                  {tab.id === "alerts" && unresolvedAlertsCount > 0 && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono tnum ${
+                        isActive ? "bg-terracotta text-white" : "bg-terracotta-soft text-terracotta-ink"
+                      }`}
+                    >
+                      {unresolvedAlertsCount}
                     </span>
                   )}
                   {tab.id === "demos" && newDemoCount > 0 && (
@@ -1141,7 +1285,12 @@ export default function GlobalAdminDashboard() {
                       </tr>
                     ) : (
                       filteredInstitutes.map((inst) => {
-                        const hasWhatsApp = Boolean(inst.whatsapp_token && inst.phone_number_id);
+                        const hasGupshup = Boolean(
+                          inst.gupshup_api_key && inst.gupshup_app_name && (inst.gupshup_source_number || inst.phone_number_id)
+                        );
+                        const hasMeta = Boolean(inst.whatsapp_token && inst.phone_number_id);
+                        const hasWhatsApp = hasGupshup || hasMeta;
+                        const activeProviderLabel = hasGupshup ? "Gupshup" : hasMeta ? "Meta" : "No Creds";
                         const adminProfile = inst.profiles?.find((p) => p.role === "institute_admin");
                         const studentCount = inst.studentCount ?? (inst.students_count?.[0]?.count || 0);
                         const batchCount = inst.batchCount ?? (inst.batches_count?.[0]?.count || 0);
@@ -1149,6 +1298,7 @@ export default function GlobalAdminDashboard() {
                         const effectiveLimit =
                           inst.effectiveLimit ?? resolveEffectiveLimit(inst);
                         const used = getEffectiveUsedForCurrentMonth(inst);
+                        const leftover = inst.remaining ?? Math.max(0, effectiveLimit - used);
                         const usagePct =
                           effectiveLimit > 0 ? Math.min(100, Math.round((used / effectiveLimit) * 100)) : 100;
 
@@ -1219,6 +1369,16 @@ export default function GlobalAdminDashboard() {
                                     <Copy className="w-3.5 h-3.5" />
                                   )}
                                 </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleGenerateInviteLink(inst, false)}
+                                  disabled={generatingInviteId === inst.id}
+                                  title="Generate & Copy 1-Click Admin Password Setup Link"
+                                  aria-label={`Generate setup invite link for ${inst.name}`}
+                                  className="min-w-[36px] min-h-[36px] rounded text-stamp-ink hover:bg-stamp-soft inline-flex items-center justify-center shrink-0 disabled:opacity-50"
+                                >
+                                  <Link2 className="w-3.5 h-3.5" />
+                                </button>
                               </div>
                               <div className="flex items-center gap-2 mt-0.5 flex-wrap text-[11px] text-ink-muted">
                                 {inst.contact_person && (
@@ -1276,9 +1436,10 @@ export default function GlobalAdminDashboard() {
                               )}
                               <div className="flex items-center justify-between gap-2 mt-1.5 text-[11px] text-ink-muted tnum">
                                 <span>
+                                  Leftover: <strong className="text-ink">{leftover.toLocaleString("en-IN")}</strong>
                                   {inst.current_period_end
-                                    ? `Renews ${formatDate(inst.current_period_end)}`
-                                    : "Calendar month"}
+                                    ? ` · Renews ${formatDate(inst.current_period_end)}`
+                                    : ""}
                                 </span>
                                 <span
                                   className={`px-1.5 py-0.2 rounded font-medium border ${
@@ -1303,14 +1464,8 @@ export default function GlobalAdminDashboard() {
                             <td className="py-2.5 px-4 align-middle">
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setMetaModalInst(inst);
-                                  setMetaForm({
-                                    phone_number_id: inst.phone_number_id || "",
-                                    whatsapp_token: "",
-                                  });
-                                }}
-                                title="Configure Meta Phone Number ID & Token"
+                                onClick={() => openProviderModal(inst)}
+                                title="Configure Gupshup / Meta WhatsApp Gateway"
                                 className={`inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded text-[11px] font-medium border ${
                                   hasWhatsApp
                                     ? "bg-stamp-soft text-stamp-ink border-stamp/20 hover:border-stamp/40"
@@ -1318,11 +1473,11 @@ export default function GlobalAdminDashboard() {
                                 }`}
                               >
                                 <KeyRound className="w-3 h-3" />
-                                <span>{hasWhatsApp ? "Live" : "No Creds"}</span>
+                                <span>{activeProviderLabel}</span>
                               </button>
-                              {inst.phone_number_id && (
+                              {(inst.gupshup_app_name || inst.phone_number_id) && (
                                 <div className="text-[11px] font-mono text-ink-subtle mt-0.5 truncate max-w-[120px]">
-                                  ID: {inst.phone_number_id}
+                                  {inst.gupshup_app_name || inst.phone_number_id}
                                 </div>
                               )}
                             </td>
@@ -1410,13 +1565,18 @@ export default function GlobalAdminDashboard() {
                 </div>
               ) : (
                 filteredInstitutes.map((inst) => {
-                  const hasWhatsApp = Boolean(inst.whatsapp_token && inst.phone_number_id);
+                  const hasGupshup = Boolean(
+                    inst.gupshup_api_key && inst.gupshup_app_name && (inst.gupshup_source_number || inst.phone_number_id)
+                  );
+                  const hasMeta = Boolean(inst.whatsapp_token && inst.phone_number_id);
+                  const hasWhatsApp = hasGupshup || hasMeta;
                   const adminProfile = inst.profiles?.find((p) => p.role === "institute_admin");
                   const studentCount = inst.studentCount ?? (inst.students_count?.[0]?.count || 0);
                   const batchCount = inst.batchCount ?? (inst.batches_count?.[0]?.count || 0);
                   const effectiveLimit =
                     inst.effectiveLimit ?? resolveEffectiveLimit(inst);
                   const used = getEffectiveUsedForCurrentMonth(inst);
+                  const leftover = inst.remaining ?? Math.max(0, effectiveLimit - used);
                   const usagePct =
                     effectiveLimit > 0 ? Math.min(100, Math.round((used / effectiveLimit) * 100)) : 100;
                   const barColor =
@@ -1496,9 +1656,10 @@ export default function GlobalAdminDashboard() {
                         )}
                         <div className="flex items-center justify-between text-[11px] text-ink-muted mt-1 tnum">
                           <span>
+                            Leftover: <strong className="text-ink">{leftover.toLocaleString("en-IN")}</strong>
                             {inst.current_period_end
-                              ? `Renews ${formatDate(inst.current_period_end)}`
-                              : "Calendar month"}
+                              ? ` · Renews ${formatDate(inst.current_period_end)}`
+                              : ""}
                           </span>
                           <span>
                             {inst.billing_status === "stopped"
@@ -1540,13 +1701,7 @@ export default function GlobalAdminDashboard() {
 
                         <button
                           type="button"
-                          onClick={() => {
-                            setMetaModalInst(inst);
-                            setMetaForm({
-                              phone_number_id: inst.phone_number_id || "",
-                              whatsapp_token: "",
-                            });
-                          }}
+                          onClick={() => openProviderModal(inst)}
                           className={`min-h-[44px] px-2 rounded-md text-xs font-medium border inline-flex items-center justify-center gap-1 ${
                             hasWhatsApp
                               ? "bg-stamp-soft text-stamp-ink border-stamp/20"
@@ -1554,13 +1709,22 @@ export default function GlobalAdminDashboard() {
                           }`}
                         >
                           <KeyRound className="w-3 h-3" />
-                          <span>{hasWhatsApp ? "Meta" : "Creds"}</span>
+                          <span>{hasGupshup ? "Gupshup" : hasMeta ? "Meta" : "Creds"}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => handleGenerateInviteLink(inst, false)}
+                          className="min-h-[44px] px-2 rounded-md text-xs font-medium bg-paper border border-rule-strong text-stamp-ink inline-flex items-center justify-center gap-1"
+                        >
+                          <Link2 className="w-3 h-3" />
+                          <span>Setup Link</span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => setSuspendModalInst(inst)}
-                          className={`col-span-2 sm:col-span-2 min-h-[44px] px-2 rounded-md text-xs font-medium border ${
+                          className={`min-h-[44px] px-2 rounded-md text-xs font-medium border ${
                             inst.is_active
                               ? "bg-terracotta-soft/70 text-terracotta-ink border-terracotta/20"
                               : "bg-stamp-soft text-stamp-ink border-stamp/20"
@@ -1748,7 +1912,131 @@ export default function GlobalAdminDashboard() {
         )}
 
         {/* ============================================================ */}
-        {/* TAB 3: PLATFORM ANALYTICS                                    */}
+        {/* TAB 3: GUPSHUP DELIVERY, FAILURE & QUOTA ALERTS              */}
+        {/* ============================================================ */}
+        {activeTab === "alerts" && (
+          <section
+            id="admin-tabpanel-alerts"
+            role="tabpanel"
+            aria-labelledby="admin-tab-alerts"
+            className="space-y-4"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="font-serif text-lg font-medium text-ink">
+                  Gupshup Delivery, Failure &amp; Low-Quota Alerts
+                </h2>
+                <p className="text-xs text-ink-muted">
+                  Real-time API failures, rejected deliveries, 80%/100% usage warnings, and client allowance requests
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={fetchAlerts}
+                  disabled={loadingAlerts}
+                  className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well border border-rule-strong rounded-lg text-xs font-medium text-ink"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${loadingAlerts ? "animate-spin" : ""}`} />
+                  <span>Reload</span>
+                </button>
+                {alerts.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => handleResolveAlert(null, true)}
+                    className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] btn-solid rounded-lg text-xs font-medium"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>Resolve All</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {alerts.length === 0 ? (
+              <div className="panel p-8 text-center space-y-2">
+                <CheckCircle2 className="w-8 h-8 text-stamp-ink mx-auto" />
+                <div className="text-sm font-medium text-ink">No Open Delivery or Quota Alerts</div>
+                <p className="text-xs text-ink-muted">
+                  All Gupshup dispatches and institute allowances are running smoothly.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {alerts.map((al) => (
+                  <div
+                    key={al.id}
+                    className={`panel p-4 border-l-[3px] flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      al.severity === "critical"
+                        ? "border-l-terracotta bg-terracotta-soft/20"
+                        : al.severity === "info"
+                        ? "border-l-stamp bg-stamp-soft/20"
+                        : "border-l-ochre bg-ochre-soft/20"
+                    }`}
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span
+                          className={`px-2 py-0.5 rounded text-[11px] font-mono uppercase font-semibold border ${
+                            al.severity === "critical"
+                              ? "bg-terracotta-soft text-terracotta-ink border-terracotta/25"
+                              : al.severity === "info"
+                              ? "bg-stamp-soft text-stamp-ink border-stamp/25"
+                              : "bg-ochre-soft text-ochre-ink border-ochre/25"
+                          }`}
+                        >
+                          {al.alert_type}
+                        </span>
+                        <span className="font-medium text-xs text-ink">
+                          {al.institute?.name || instituteNameById[al.institute_id] || "Platform"}
+                        </span>
+                        <span className="text-[11px] font-mono text-ink-subtle tnum">
+                          {formatTimestamp(al.created_at)}
+                        </span>
+                      </div>
+                      <p className="text-xs text-ink leading-relaxed">{al.message}</p>
+                      {(al.recipient_phone || al.template_name || al.error_code) && (
+                        <div className="text-[11px] font-mono text-ink-muted flex flex-wrap gap-3">
+                          {al.template_name && <span>Template: {al.template_name}</span>}
+                          {al.recipient_phone && <span>Phone: {al.recipient_phone}</span>}
+                          {al.error_code && <span>Code: {al.error_code}</span>}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {(al.alert_type === "low_quota" ||
+                        al.alert_type === "quota_exhausted" ||
+                        al.alert_type === "quota_request") &&
+                        al.institute_id && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const found = institutes.find((i) => i.id === al.institute_id);
+                              if (found) openQuotaModal(found);
+                            }}
+                            className="px-3 min-h-[40px] bg-paper hover:bg-well border border-rule-strong rounded-md text-xs font-medium text-stamp-ink"
+                          >
+                            Adjust Limit
+                          </button>
+                        )}
+                      <button
+                        type="button"
+                        onClick={() => handleResolveAlert(al.id, false)}
+                        className="px-3 min-h-[40px] bg-paper hover:bg-well border border-rule-strong rounded-md text-xs font-medium text-ink"
+                      >
+                        Resolve
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* ============================================================ */}
+        {/* TAB 4: PLATFORM ANALYTICS                                    */}
         {/* ============================================================ */}
         {activeTab === "analytics" && (
           <section
@@ -1867,6 +2155,82 @@ export default function GlobalAdminDashboard() {
                       ))}
                     </div>
                   )}
+                </div>
+
+                {/* Per-Institute Revenue vs Gupshup Cost & Net Margin */}
+                <div className="panel p-5 space-y-4 lg:col-span-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-rule pb-3">
+                    <div>
+                      <h3 className="text-sm font-medium text-ink">
+                        Institute Economics: Revenue vs. Est. Gupshup Cost
+                      </h3>
+                      <p className="text-xs text-ink-muted">
+                        Monthly collected subscription revenue minus estimated WhatsApp template spend
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-4 text-xs font-mono tnum">
+                      <span>
+                        Rev:{" "}
+                        <strong className="text-ink">
+                          {formatCurrency(analytics.totalRevenueThisMonthPaise || 0)}
+                        </strong>
+                      </span>
+                      <span>
+                        Est. Cost:{" "}
+                        <strong className="text-terracotta-ink">
+                          {formatCurrency(analytics.totalCostPaise || 0)}
+                        </strong>
+                      </span>
+                      <span>
+                        Net Margin:{" "}
+                        <strong className="text-stamp-ink">
+                          {formatCurrency(analytics.netMarginPaise || 0)}
+                        </strong>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead className="bg-well border-b border-rule text-[11px] uppercase tracking-wider font-medium text-ink-muted">
+                        <tr>
+                          <th className="py-2 px-3">Institute</th>
+                          <th className="py-2 px-3">Plan &amp; Gateway</th>
+                          <th className="py-2 px-3 text-right">Used / Limit (Leftover)</th>
+                          <th className="py-2 px-3 text-right">Revenue (Mo)</th>
+                          <th className="py-2 px-3 text-right">Est. Cost</th>
+                          <th className="py-2 px-3 text-right">Net Margin</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-rule">
+                        {(analytics.perInstituteEconomics || []).map((row) => (
+                          <tr key={row.id} className="hover:bg-paper/80">
+                            <td className="py-2 px-3 font-medium text-ink">{row.name}</td>
+                            <td className="py-2 px-3 capitalize text-ink-muted">
+                              {row.plan_tier} · {row.provider}
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono tnum text-ink-muted">
+                              {row.used.toLocaleString("en-IN")} / {row.limit.toLocaleString("en-IN")}{" "}
+                              <span className="text-ink">({row.remaining.toLocaleString("en-IN")} left)</span>
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono tnum text-ink">
+                              {formatCurrency(row.revenueThisMonthPaise)}
+                            </td>
+                            <td className="py-2 px-3 text-right font-mono tnum text-terracotta-ink">
+                              {formatCurrency(row.estimatedCostPaise)}
+                            </td>
+                            <td
+                              className={`py-2 px-3 text-right font-mono font-semibold tnum ${
+                                row.netMarginPaise >= 0 ? "text-stamp-ink" : "text-terracotta-ink"
+                              }`}
+                            >
+                              {formatCurrency(row.netMarginPaise)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 </div>
 
                 {/* Recent Audit Events Snapshot */}
@@ -2342,13 +2706,41 @@ export default function GlobalAdminDashboard() {
                   type="checkbox"
                   checked={quotaForm.auto_renew}
                   onChange={(e) => setQuotaForm({ ...quotaForm, auto_renew: e.target.checked })}
-                  className="w-4 h-4 rounded border-rule-strong text-stamp focus:ring-stamp"
+                  className="w-4 h-4 rounded border-rule-strong text-stamp"
                 />
                 <span className="text-xs text-ink">
                   <strong className="font-semibold">Continue month-wise automatically</strong> until I
                   manually stop this subscription
                 </span>
               </label>
+
+              {(() => {
+                const previewLimit =
+                  quotaForm.msg_limit_override !== "" && !isNaN(Number(quotaForm.msg_limit_override))
+                    ? Math.max(0, parseInt(quotaForm.msg_limit_override, 10))
+                    : PLANS[quotaForm.plan_tier]?.quota ?? 500;
+                const previewUsed = Math.max(
+                  0,
+                  parseInt(quotaForm.messages_sent_this_month || "0", 10) || 0
+                );
+                const previewLeftover = Math.max(0, previewLimit - previewUsed);
+                const previewPct =
+                  previewLimit > 0 ? Math.min(100, Math.round((previewUsed / previewLimit) * 100)) : 100;
+
+                return (
+                  <div className="p-3 rounded-lg bg-stamp-soft/50 border border-stamp/20 text-xs flex flex-wrap items-center justify-between gap-2 font-mono tnum">
+                    <span>
+                      New Limit: <strong className="text-ink">{previewLimit.toLocaleString("en-IN")}</strong>
+                    </span>
+                    <span>
+                      Used: <strong className="text-ink">{previewUsed.toLocaleString("en-IN")}</strong> ({previewPct}%)
+                    </span>
+                    <span className="text-stamp-ink font-semibold">
+                      Leftover: {previewLeftover.toLocaleString("en-IN")} msgs
+                    </span>
+                  </div>
+                );
+              })()}
 
               <div className="flex flex-wrap gap-2 pt-2 border-t border-rule">
                 <button
@@ -2795,19 +3187,19 @@ export default function GlobalAdminDashboard() {
         </div>
       )}
 
-      {/* --- MODAL: META WHATSAPP CREDENTIALS --- */}
+      {/* --- MODAL: WHATSAPP GATEWAY CREDENTIALS (GUPSHUP / META) --- */}
       {metaModalInst && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="meta-modal-title"
-          className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 modal-fade"
+          className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 overflow-y-auto modal-fade"
         >
-          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
+          <div className="panel-strong w-full max-w-md p-6 space-y-4 my-8 shadow-sheet-lg">
             <div className="flex justify-between items-start border-b border-rule pb-3">
               <div>
                 <h3 id="meta-modal-title" className="font-serif font-medium text-lg text-ink">
-                  Meta WhatsApp Credentials
+                  WhatsApp Gateway (Gupshup / Meta)
                 </h3>
                 <p className="text-xs text-ink-muted mt-0.5">{metaModalInst.name}</p>
               </div>
@@ -2821,38 +3213,147 @@ export default function GlobalAdminDashboard() {
               </button>
             </div>
 
-            <form onSubmit={handleSaveMetaCredentials} className="space-y-4">
+            <form onSubmit={handleSaveMetaCredentials} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-medium text-ink mb-1">
-                  Meta Phone Number ID
-                </label>
-                <input
-                  type="text"
-                  placeholder="1092837465..."
-                  value={metaForm.phone_number_id}
-                  onChange={(e) => setMetaForm({ ...metaForm, phone_number_id: e.target.value })}
-                  className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
-                />
+                <label className="block text-xs font-medium text-ink mb-1">Provider</label>
+                <select
+                  value={metaForm.whatsapp_provider}
+                  onChange={(e) =>
+                    setMetaForm({ ...metaForm, whatsapp_provider: e.target.value })
+                  }
+                  className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                >
+                  <option value="gupshup">Gupshup App (Recommended)</option>
+                  <option value="meta">Meta Cloud API (Direct)</option>
+                </select>
               </div>
 
-              <div>
-                <label className="block text-xs font-medium text-ink mb-1">
-                  Permanent Meta Access Token
-                </label>
-                <input
-                  type="password"
-                  placeholder={
-                    metaModalInst.whatsapp_token
-                      ? "Leave blank to keep existing token"
-                      : "EAAB..."
-                  }
-                  value={metaForm.whatsapp_token}
-                  onChange={(e) => setMetaForm({ ...metaForm, whatsapp_token: e.target.value })}
-                  className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
-                />
-                <p className="text-[11px] text-ink-muted mt-1">
-                  Only Global Admins can view or rotate Meta Cloud API credentials.
-                </p>
+              {metaForm.whatsapp_provider === "gupshup" ? (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-ink mb-1">
+                        Gupshup App Name
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="classreach_apex"
+                        value={metaForm.gupshup_app_name}
+                        onChange={(e) =>
+                          setMetaForm({ ...metaForm, gupshup_app_name: e.target.value })
+                        }
+                        className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-ink mb-1">
+                        Gupshup App ID (Opt)
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="uuid-..."
+                        value={metaForm.gupshup_app_id}
+                        onChange={(e) =>
+                          setMetaForm({ ...metaForm, gupshup_app_id: e.target.value })
+                        }
+                        className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-ink mb-1">
+                      Source WhatsApp Number (with 91)
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="919876543210"
+                      value={metaForm.gupshup_source_number}
+                      onChange={(e) =>
+                        setMetaForm({ ...metaForm, gupshup_source_number: e.target.value })
+                      }
+                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-ink mb-1">
+                      Gupshup API Key
+                    </label>
+                    <input
+                      type="password"
+                      placeholder={
+                        metaModalInst.gupshup_api_key
+                          ? "Leave blank to keep existing API key"
+                          : "sk_..."
+                      }
+                      value={metaForm.gupshup_api_key}
+                      onChange={(e) =>
+                        setMetaForm({ ...metaForm, gupshup_api_key: e.target.value })
+                      }
+                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <label className="block text-xs font-medium text-ink mb-1">
+                      Meta Phone Number ID
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="1092837465..."
+                      value={metaForm.phone_number_id}
+                      onChange={(e) =>
+                        setMetaForm({ ...metaForm, phone_number_id: e.target.value })
+                      }
+                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-medium text-ink mb-1">
+                      Permanent Meta Access Token
+                    </label>
+                    <input
+                      type="password"
+                      placeholder={
+                        metaModalInst.whatsapp_token
+                          ? "Leave blank to keep existing token"
+                          : "EAAB..."
+                      }
+                      value={metaForm.whatsapp_token}
+                      onChange={(e) =>
+                        setMetaForm({ ...metaForm, whatsapp_token: e.target.value })
+                      }
+                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                    />
+                  </div>
+                </>
+              )}
+
+              <div className="p-3 rounded-lg bg-well border border-rule text-[11px] space-y-1">
+                <div className="font-medium text-ink">Webhook URL (set inside Gupshup App Settings):</div>
+                <div className="flex items-center justify-between gap-2">
+                  <code className="font-mono text-stamp-ink truncate">
+                    {typeof window !== "undefined"
+                      ? `${window.location.origin}/api/whatsapp/webhook`
+                      : "/api/whatsapp/webhook"}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleCopyText(
+                        `${typeof window !== "undefined" ? window.location.origin : ""}/api/whatsapp/webhook`,
+                        "Webhook URL"
+                      )
+                    }
+                    className="px-2 py-1 rounded bg-paper border border-rule-strong text-ink font-medium shrink-0"
+                  >
+                    Copy
+                  </button>
+                </div>
               </div>
 
               <div className="flex gap-2 pt-2">
@@ -2868,10 +3369,66 @@ export default function GlobalAdminDashboard() {
                   disabled={savingMeta}
                   className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-medium disabled:opacity-50"
                 >
-                  {savingMeta ? "Saving..." : "Save Credentials"}
+                  {savingMeta ? "Saving..." : "Save Gateway"}
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* --- MODAL: 1-CLICK INVITE / SETUP LINK --- */}
+      {inviteResultModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="invite-result-title"
+          className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 modal-fade"
+        >
+          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
+            <div className="flex justify-between items-start border-b border-rule pb-3">
+              <div>
+                <h3 id="invite-result-title" className="font-serif font-medium text-lg text-ink">
+                  Admin Setup Link Ready
+                </h3>
+                <p className="text-xs text-ink-muted mt-0.5">
+                  {inviteResultModal.instituteName} · {inviteResultModal.email}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close modal"
+                onClick={() => setInviteResultModal(null)}
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-well"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3 bg-paper border border-rule rounded-lg font-mono text-[11px] break-all text-ink max-h-28 overflow-y-auto">
+              {inviteResultModal.link}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => handleCopyText(inviteResultModal.link, "Setup Link")}
+                className="min-h-[44px] px-3 bg-well hover:bg-rule text-ink rounded-lg text-xs font-medium border border-rule-strong inline-flex items-center justify-center gap-1.5"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copy Link</span>
+              </button>
+
+              <a
+                href={inviteResultModal.whatsappShareUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="min-h-[44px] px-3 btn-solid rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>Send on WhatsApp</span>
+              </a>
+            </div>
           </div>
         </div>
       )}
@@ -3143,38 +3700,105 @@ export default function GlobalAdminDashboard() {
               <div className="space-y-3 border-t border-rule pt-3">
                 <div className="flex justify-between items-center">
                   <h4 className="text-[11px] font-mono uppercase tracking-wider text-ochre-ink">
-                    Meta WhatsApp Cloud API
+                    WhatsApp Gateway (Gupshup / Meta)
                   </h4>
-                  <span className="text-[11px] text-ink-subtle">Global Admin only</span>
+                  <span className="text-[11px] text-ink-subtle">Hidden from institute</span>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">
-                    Permanent Meta Access Token
-                  </label>
-                  <input
-                    type="password"
-                    placeholder="EAAB..."
-                    value={onboardForm.whatsapp_token}
+                  <label className="block text-xs font-medium text-ink mb-1">Provider</label>
+                  <select
+                    value={onboardForm.whatsapp_provider}
                     onChange={(e) =>
-                      setOnboardForm({ ...onboardForm, whatsapp_token: e.target.value })
+                      setOnboardForm({ ...onboardForm, whatsapp_provider: e.target.value })
                     }
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
-                  />
+                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                  >
+                    <option value="gupshup">Gupshup App (Dedicated per institute)</option>
+                    <option value="meta">Meta Cloud API (Direct)</option>
+                  </select>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-medium text-ink mb-1">Phone Number ID</label>
-                  <input
-                    type="text"
-                    placeholder="1092837465..."
-                    value={onboardForm.phone_number_id}
-                    onChange={(e) =>
-                      setOnboardForm({ ...onboardForm, phone_number_id: e.target.value })
-                    }
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
-                  />
-                </div>
+                {onboardForm.whatsapp_provider === "gupshup" ? (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-medium text-ink mb-1">
+                          Gupshup App Name
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="classreach_apex"
+                          value={onboardForm.gupshup_app_name}
+                          onChange={(e) =>
+                            setOnboardForm({ ...onboardForm, gupshup_app_name: e.target.value })
+                          }
+                          className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-ink mb-1">
+                          Source WhatsApp Number
+                        </label>
+                        <input
+                          type="text"
+                          placeholder="919876543210"
+                          value={onboardForm.gupshup_source_number}
+                          onChange={(e) =>
+                            setOnboardForm({
+                              ...onboardForm,
+                              gupshup_source_number: e.target.value,
+                            })
+                          }
+                          className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-ink mb-1">
+                        Gupshup API Key
+                      </label>
+                      <input
+                        type="password"
+                        placeholder="sk_..."
+                        value={onboardForm.gupshup_api_key}
+                        onChange={(e) =>
+                          setOnboardForm({ ...onboardForm, gupshup_api_key: e.target.value })
+                        }
+                        className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div>
+                      <label className="block text-xs font-medium text-ink mb-1">
+                        Permanent Meta Access Token
+                      </label>
+                      <input
+                        type="password"
+                        placeholder="EAAB..."
+                        value={onboardForm.whatsapp_token}
+                        onChange={(e) =>
+                          setOnboardForm({ ...onboardForm, whatsapp_token: e.target.value })
+                        }
+                        className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-ink mb-1">Phone Number ID</label>
+                      <input
+                        type="text"
+                        placeholder="1092837465..."
+                        value={onboardForm.phone_number_id}
+                        onChange={(e) =>
+                          setOnboardForm({ ...onboardForm, phone_number_id: e.target.value })
+                        }
+                        className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                      />
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="flex gap-2 pt-3 border-t border-rule">

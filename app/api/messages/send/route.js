@@ -4,6 +4,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import {
   formatTemplateParameters,
   dispatchWithRetry,
+  resolveProviderConfig,
+  estimateMessageCostPaise,
   WHATSAPP_BATCH_SIZE,
   WHATSAPP_CHUNK_DELAY_MS,
   sleep,
@@ -11,10 +13,10 @@ import {
 import { normalizePhone } from "@/lib/utils";
 import { checkRateLimit, tooManyRequests } from "@/lib/rateLimit.mjs";
 import { reserveMessageQuota, releaseMessageQuota } from "@/lib/quota.mjs";
+import { recordProviderAlert, evaluateAndTriggerQuotaAlerts } from "@/lib/alerts.mjs";
 
 export const dynamic = "force-dynamic";
 
-// Safety ceiling so chunked loops never run past Vercel Hobby's 10s hard kill.
 const SERVER_TIME_BUDGET_MS = 7800;
 
 export async function POST(request) {
@@ -22,9 +24,6 @@ export async function POST(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
 
-  // Keyed on the signed-in user, never on the IP: a staff room shares one
-  // connection, so an IP bucket would throttle every teacher at once. 600
-  // sends an hour is far above a real roll-call burst and still stops a loop.
   const senderLimit = checkRateLimit(`messages:send:${auth.user?.id || auth.profile?.id}`, 600, 60 * 60 * 1000);
   if (!senderLimit.allowed) {
     return tooManyRequests(
@@ -56,7 +55,7 @@ export async function POST(request) {
   // 1. Fetch institute credentials & metadata
   const { data: institute, error: instErr } = await admin
     .from("institutes")
-    .select("id, name, whatsapp_token, phone_number_id")
+    .select("*")
     .eq("id", auth.instituteId)
     .single();
 
@@ -64,17 +63,28 @@ export async function POST(request) {
     return Response.json({ error: "Institute record not found" }, { status: 404 });
   }
 
-  // 2. Resolve WhatsApp credentials before reserving quota
-  const whatsappToken = (custom_token || institute.whatsapp_token || "").trim();
-  const phoneNumberId = (custom_phone_id || institute.phone_number_id || "").trim();
-  const templateName = (custom_template_name || template_key).trim();
-  const schoolName = institute.name || "School Portal";
+  // 2. Resolve provider config (Gupshup primary, Meta fallback) before reserving quota
+  const providerConfig = resolveProviderConfig(institute, {
+    accessToken: custom_token,
+    phoneNumberId: custom_phone_id,
+  });
 
-  if (!whatsappToken || !phoneNumberId) {
+  if (!providerConfig.configured) {
+    await recordProviderAlert(admin, {
+      instituteId: institute.id,
+      provider: providerConfig.provider,
+      alertType: "credentials_missing",
+      severity: "warning",
+      templateName: template_key,
+      message: `${institute.name} attempted WhatsApp dispatch without configured ${providerConfig.provider} credentials.`,
+    });
     return Response.json({
-      error: "WhatsApp credentials not configured for this institute. Contact your administrator.",
+      error: "WhatsApp service is not configured yet for this institute. Please contact your account manager.",
     }, { status: 400 });
   }
+
+  const templateName = (custom_template_name || template_key).trim();
+  const schoolName = institute.name || "School Portal";
 
   // 3. Verify parent job upfront if continuing a chunked send
   let job = null;
@@ -92,7 +102,7 @@ export async function POST(request) {
     job = existingJob;
   }
 
-  // 4. Atomically reserve quota BEFORE dispatching (prevents concurrent race overages)
+  // 4. Atomically reserve quota BEFORE dispatching
   const fullBatchRequired = requestedJobId
     ? recipients.length
     : Math.max(recipients.length, Number(requestedTotal) || 0);
@@ -116,7 +126,7 @@ export async function POST(request) {
     );
   }
 
-  // 5. Create message_jobs record if chunk 1 (if insert fails, release reserved quota)
+  // 5. Create message_jobs record if chunk 1
   if (!job) {
     const { data: createdJob, error: jobErr } = await admin
       .from("message_jobs")
@@ -142,6 +152,8 @@ export async function POST(request) {
   // 6. Chunked dispatch with exponential backoff retry and bulk recipient inserts
   let successCount = 0;
   let failedCount = 0;
+  let firstErrorMessage = null;
+  let firstErrorCode = null;
   const dispatchResults = [];
 
   for (let c = 0; c < recipients.length; c += WHATSAPP_BATCH_SIZE) {
@@ -204,8 +216,7 @@ export async function POST(request) {
       const recipientId = recordIdByKey.get(idempotencyKey);
       try {
         const res = await dispatchWithRetry({
-          phoneNumberId,
-          accessToken: whatsappToken,
+          ...providerConfig,
           recipientPhone: phone,
           templateName,
           parameters: templateParams,
@@ -226,6 +237,10 @@ export async function POST(request) {
         }
       } catch (err) {
         failedCount++;
+        if (!firstErrorMessage) {
+          firstErrorMessage = err.message;
+          firstErrorCode = err.metaCode || err.status;
+        }
         dispatchResults.push({ phone, success: false, error: err.message });
 
         if (recipientId) {
@@ -247,7 +262,21 @@ export async function POST(request) {
     }
   }
 
-  // 7. Release reserved slots for any dispatches that failed before acceptance
+  // 7. Record provider failure alert if errors occurred
+  if (failedCount > 0 && firstErrorMessage) {
+    await recordProviderAlert(admin, {
+      instituteId: institute.id,
+      provider: providerConfig.provider,
+      alertType: "api_error",
+      severity: successCount === 0 ? "critical" : "warning",
+      templateName,
+      errorCode: firstErrorCode,
+      message: `${institute.name}: ${failedCount}/${recipients.length} failed on ${templateName} — ${firstErrorMessage}`,
+      metadata: { job_id: job.id, successCount, failedCount },
+    });
+  }
+
+  // 8. Release reserved slots for any dispatches that failed before acceptance
   let finalUsedThisMonth = reservation.usedAfter;
   if (failedCount > 0) {
     const released = await releaseMessageQuota(admin, auth.instituteId, failedCount);
@@ -258,7 +287,7 @@ export async function POST(request) {
     }
   }
 
-  // 8. Finalize or update job totals
+  // 9. Update job totals + estimated Gupshup cost
   const totalSuccess = (job.success_count || 0) + successCount;
   const totalFailed = (job.failed_count || 0) + failedCount;
   const nextStatus = isFinalChunk
@@ -271,9 +300,18 @@ export async function POST(request) {
       status: nextStatus,
       success_count: totalSuccess,
       failed_count: totalFailed,
+      estimated_cost_paise: estimateMessageCostPaise(template_key, totalSuccess),
       updated_at: new Date().toISOString(),
     })
     .eq("id", job.id);
+
+  // 10. Evaluate 80% / 100% low-quota alerts
+  if (successCount > 0) {
+    await evaluateAndTriggerQuotaAlerts(admin, auth.instituteId, {
+      usedAfter: finalUsedThisMonth,
+      limit: reservation.limit,
+    });
+  }
 
   return Response.json({
     success: true,
@@ -283,6 +321,7 @@ export async function POST(request) {
     failedCount,
     usedThisMonth: finalUsedThisMonth,
     effectiveLimit: reservation.limit,
+    quotaRemaining: Math.max(0, reservation.limit - finalUsedThisMonth),
     results: dispatchResults,
   });
 }
