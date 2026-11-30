@@ -4,6 +4,7 @@ import { OVERDUE_NUDGE_DAYS, splitFeeQueue } from "@/lib/whatsappAlerts.mjs";
 import { dispatchOverdueNudges, dispatchPendingFeeNotices } from "@/lib/whatsappSend";
 import { reportFailure } from "@/lib/monitor.mjs";
 import { markCronRun } from "@/lib/cronHeartbeat.mjs";
+import { isCronAuthorized } from "@/lib/cronJobs.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -20,16 +21,8 @@ const INVOICE_FIELDS =
 export async function GET(request) {
   const startedAt = Date.now();
   try {
-    const cronSecret = process.env.CRON_SECRET;
-    const authHeader = request.headers.get("authorization");
-    const { searchParams } = new URL(request.url);
-    const keyParam = searchParams.get("key");
-
-    if (cronSecret) {
-      const isAuthorized = authHeader === `Bearer ${cronSecret}` || keyParam === cronSecret;
-      if (!isAuthorized) {
-        return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-      }
+    if (!isCronAuthorized(request)) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const admin = createAdminClient();

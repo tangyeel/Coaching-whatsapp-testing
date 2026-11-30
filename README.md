@@ -172,11 +172,9 @@ npm run start
 1. Push this repository to GitHub.
 2. Import the project into [Vercel](https://vercel.com).
 3. Add the environment variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `CRON_SECRET`.
-4. Deploy! The included `vercel.json` configures four serverless cron jobs:
-   * **Fee Reminder Autopilot**: Daily at 12:00 PM IST (06:30 UTC) (`/api/cron/fee-reminders`) to auto-dispatch 7-day, 2-day, and due-date alerts.
-   * **Quota Cycle Reset**: Daily at 23:30 IST (18:00 UTC) (`/api/cron/reset-quota`) to roll the monthly message counter forward.
-   * **Trial Reminders**: Daily at 12:15 PM IST (06:45 UTC) (`/api/cron/trial-reminders`) to email directors three days before a manual trial ends.
-   * **Retention and heartbeat**: Daily at 12:30 PM IST (07:00 UTC) (`/api/cron/prune`) to trim dispatch payloads older than 90 days, audit rows older than a year, and to page Telegram when any daily job has not run for 26 hours.
+4. Deploy! The included `vercel.json` configures two serverless cron jobs (within Vercel Hobby's 2-cron limit):
+   * **Fee Reminder Autopilot**: Daily at 12:00 PM IST (06:30 UTC) (`/api/cron/fee-reminders`) to auto-dispatch due-date fee notices and 7-day overdue nudges.
+   * **Daily Maintenance**: Daily at 12:30 PM IST (07:00 UTC) (`/api/cron/daily`) to run monthly/custom quota cycle rollover (`reset-quota`), 2-day trial ending emails (`trial-reminders`), and 90/365-day retention pruning + stale-cron Telegram heartbeat checks (`prune`). Those three endpoints (`/api/cron/reset-quota`, `/api/cron/trial-reminders`, `/api/cron/prune`) remain individually callable too.
    * `/api/ping` is available as a keep-alive endpoint, but it is not scheduled; add a cron entry if your Supabase plan pauses idle projects.
 
 ### 5. Backups
