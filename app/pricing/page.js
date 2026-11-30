@@ -170,7 +170,7 @@ export default function PricingPage() {
                   href="/signup?plan=growth"
                   className="btn-folio w-full sm:w-auto min-h-[44px] px-6 rounded-lg btn-solid font-semibold text-sm inline-flex items-center justify-center gap-2"
                 >
-                  <span>Start 14-Day Free Trial</span>
+                  <span>Get Started Free</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
                 <a

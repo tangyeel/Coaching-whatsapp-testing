@@ -2,8 +2,10 @@ import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { advanceBillingMonth, computeQuotaSnapshot } from "@/lib/quota.mjs";
 import { estimateMessageCostPaise } from "@/lib/whatsapp";
+import { guardRoute } from "@/lib/monitor.mjs";
+import { normalizeGstin, isValidGstin } from "@/lib/feePackages.mjs";
 
-export async function GET(request) {
+async function handleGET(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
   if (!auth.isGlobalAdmin) return Response.json({ error: "Forbidden: Global Admin only" }, { status: 403 });
@@ -189,7 +191,7 @@ export async function GET(request) {
   return Response.json({ data });
 }
 
-export async function POST(request) {
+async function handlePOST(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
   if (!auth.isGlobalAdmin) return Response.json({ error: "Forbidden: Global Admin only" }, { status: 403 });
@@ -338,7 +340,7 @@ export async function POST(request) {
   });
 }
 
-export async function PATCH(request) {
+async function handlePATCH(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
 
@@ -364,6 +366,8 @@ export async function PATCH(request) {
     receipt_prefix,
     fee_reminder_autopilot,
     banner_color,
+    gstin,
+    gst_rate_percent,
   } = body;
 
   const targetId = id || auth.instituteId;
@@ -384,6 +388,20 @@ export async function PATCH(request) {
   if (receipt_prefix !== undefined) updates.receipt_prefix = receipt_prefix;
   if (fee_reminder_autopilot !== undefined) updates.fee_reminder_autopilot = Boolean(fee_reminder_autopilot);
   if (banner_color !== undefined) updates.banner_color = banner_color;
+  if (gstin !== undefined) {
+    const clean = normalizeGstin(gstin);
+    if (clean && !isValidGstin(clean)) {
+      return Response.json({ error: "Enter a valid 15 character GSTIN, or leave it blank" }, { status: 400 });
+    }
+    updates.gstin = clean || null;
+  }
+  if (gst_rate_percent !== undefined && gst_rate_percent !== null && gst_rate_percent !== "") {
+    const rate = Number(gst_rate_percent);
+    if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+      return Response.json({ error: "GST rate must be between 0 and 100" }, { status: 400 });
+    }
+    updates.gst_rate_percent = rate;
+  }
 
   if (auth.isGlobalAdmin) {
     if (is_active !== undefined) updates.is_active = is_active;
@@ -410,3 +428,9 @@ export async function PATCH(request) {
   if (error) return Response.json({ error: error.message }, { status: 500 });
   return Response.json({ success: true, data });
 }
+
+export const GET = guardRoute("Admin institutes (GET) failed", handleGET);
+
+export const POST = guardRoute("Admin institutes (POST) failed", handlePOST);
+
+export const PATCH = guardRoute("Admin institutes (PATCH) failed", handlePATCH);

@@ -1,7 +1,9 @@
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { logAudit } from "@/lib/audit";
+import { guardRoute } from "@/lib/monitor.mjs";
 
-export async function GET(request) {
+async function handleGET(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
 
@@ -20,7 +22,7 @@ export async function GET(request) {
   return Response.json({ data: data || [] });
 }
 
-export async function POST(request) {
+async function handlePOST(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
   if (auth.isTeacher) return Response.json({ error: "Only institute admins can create teacher accounts" }, { status: 403 });
@@ -96,3 +98,65 @@ export async function POST(request) {
     message: `Teacher account created for ${full_name}`,
   });
 }
+
+export const GET = guardRoute("Teachers (GET) failed", handleGET);
+
+// Deactivate or restore a faculty account. A deactivated profile is rejected by
+// getAuthContext, so the login stops working immediately while the batch
+// assignments stay intact for a later reactivation.
+async function handlePATCH(request) {
+  const auth = await getAuthContext(request);
+  if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
+  if (auth.isTeacher) return Response.json({ error: "Only institute admins can manage staff access" }, { status: 403 });
+
+  const body = await request.json().catch(() => ({}));
+  const { teacher_id, is_active } = body;
+
+  if (!teacher_id || typeof is_active !== "boolean") {
+    return Response.json({ error: "teacher_id and is_active are required" }, { status: 400 });
+  }
+
+  const admin = createAdminClient();
+  const { data: teacher, error: fetchErr } = await admin
+    .from("profiles")
+    .select("id, full_name, email, role, is_active")
+    .eq("id", teacher_id)
+    .eq("institute_id", auth.instituteId)
+    .eq("role", "teacher")
+    .single();
+
+  if (fetchErr || !teacher) return Response.json({ error: "Teacher not found in your institute" }, { status: 404 });
+
+  const { data, error } = await admin
+    .from("profiles")
+    .update({ is_active })
+    .eq("id", teacher.id)
+    .eq("institute_id", auth.instituteId)
+    .select("id, full_name, email, is_active")
+    .single();
+
+  if (error) return Response.json({ error: error.message }, { status: 500 });
+
+  await logAudit({
+    institute_id: auth.instituteId,
+    actor_id: auth.user.id,
+    actor_email: auth.user.email,
+    action: is_active ? "teacher.reactivated" : "teacher.deactivated",
+    entity_type: "teacher",
+    entity_id: teacher.id,
+    entity_name: teacher.full_name,
+    metadata: { email: teacher.email },
+  });
+
+  return Response.json({
+    success: true,
+    data,
+    message: is_active
+      ? `${teacher.full_name} can sign in again`
+      : `${teacher.full_name} has been deactivated`,
+  });
+}
+
+export const PATCH = guardRoute("Teachers (PATCH) failed", handlePATCH);
+
+export const POST = guardRoute("Teachers (POST) failed", handlePOST);

@@ -1,35 +1,113 @@
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { logAudit } from "@/lib/audit";
+import { guardRoute } from "@/lib/monitor.mjs";
 
-export async function GET(request) {
+async function handleGET(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
 
   const { searchParams } = new URL(request.url);
   const receiptNo = searchParams.get("receipt_no");
   const invoiceId = searchParams.get("invoice_id");
+  const page = Math.max(0, parseInt(searchParams.get("page") || "0", 10) || 0);
+  const pageSize = Math.min(100, Math.max(1, parseInt(searchParams.get("page_size") || "25", 10) || 25));
 
   const admin = createAdminClient();
   let query = admin
     .from("fee_payments")
-    .select(`
+    .select(
+      `
       *,
       student:students(full_name, roll_no, guardian_name, guardian_phone, batches(name)),
-      invoice:fee_invoices(invoice_no, title, amount_due, amount_paid, status),
+      invoice:fee_invoices(invoice_no, title, amount_due, amount_paid, status, subtotal_paise, gst_rate_percent, gst_paise, gstin),
       collector:profiles(full_name)
-    `)
+    `,
+      page > 0 && !receiptNo ? { count: "exact" } : undefined
+    )
     .eq("institute_id", auth.instituteId)
     .order("created_at", { ascending: false });
 
   if (receiptNo) query = query.eq("receipt_no", receiptNo);
   if (invoiceId) query = query.eq("invoice_id", invoiceId);
+  if (page > 0 && !receiptNo) query = query.range((page - 1) * pageSize, page * pageSize - 1);
 
-  const { data, error } = await query;
+  const { data, error, count } = await query;
   if (error) return Response.json({ error: error.message }, { status: 500 });
-  return Response.json({ data: receiptNo ? data?.[0] || null : data });
+  if (receiptNo) return Response.json({ data: data?.[0] || null });
+  if (page > 0) {
+    return Response.json({ data: data || [], total: count || 0, page, page_size: pageSize });
+  }
+  return Response.json({ data });
 }
 
-export async function POST(request) {
+// Reverse a receipt recorded against the wrong amount or the wrong student.
+// The database trigger recomputes the invoice balance, so the ledger corrects
+// itself as soon as the row is gone.
+async function handleReversePayment(request) {
+  const auth = await getAuthContext(request);
+  if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
+  if (auth.isTeacher) return Response.json({ error: "Only institute admins can reverse payments" }, { status: 403 });
+
+  const { searchParams } = new URL(request.url);
+  let paymentId = searchParams.get("id");
+  let reason = searchParams.get("reason") || "";
+  if (!paymentId) {
+    const body = await request.json().catch(() => ({}));
+    paymentId = body.id;
+    reason = body.reason || reason;
+  }
+  if (!paymentId) return Response.json({ error: "Payment id is required" }, { status: 400 });
+
+  const admin = createAdminClient();
+  const { data: payment, error: fetchErr } = await admin
+    .from("fee_payments")
+    .select("id, receipt_no, invoice_id, student_id, amount, payment_mode")
+    .eq("id", paymentId)
+    .eq("institute_id", auth.instituteId)
+    .single();
+
+  if (fetchErr || !payment) return Response.json({ error: "Payment not found in your institute" }, { status: 404 });
+
+  const { error } = await admin
+    .from("fee_payments")
+    .delete()
+    .eq("id", payment.id)
+    .eq("institute_id", auth.instituteId);
+
+  if (error) return Response.json({ error: error.message }, { status: 500 });
+
+  const { data: invoice } = await admin
+    .from("fee_invoices")
+    .select("id, invoice_no, amount_due, amount_paid, status, subtotal_paise, gst_rate_percent, gst_paise, gstin")
+    .eq("id", payment.invoice_id)
+    .single();
+
+  await logAudit({
+    institute_id: auth.instituteId,
+    actor_id: auth.user.id,
+    actor_email: auth.user.email,
+    action: "payment.reversed",
+    entity_type: "payment",
+    entity_id: payment.id,
+    entity_name: payment.receipt_no,
+    metadata: {
+      amount: payment.amount,
+      payment_mode: payment.payment_mode,
+      invoice_id: payment.invoice_id,
+      student_id: payment.student_id,
+      reason: reason?.trim() || null,
+    },
+  });
+
+  return Response.json({
+    success: true,
+    invoice,
+    message: `Receipt ${payment.receipt_no} reversed`,
+  });
+}
+
+async function handlePOST(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
   if (auth.isTeacher) return Response.json({ error: "Only institute admins can record payments" }, { status: 403 });
@@ -91,7 +169,7 @@ export async function POST(request) {
     .select(`
       *,
       student:students(full_name, roll_no, guardian_name, guardian_phone, batches(name)),
-      invoice:fee_invoices(invoice_no, title, amount_due, amount_paid, status)
+      invoice:fee_invoices(invoice_no, title, amount_due, amount_paid, status, subtotal_paise, gst_rate_percent, gst_paise, gstin)
     `)
     .single();
 
@@ -104,3 +182,9 @@ export async function POST(request) {
     message: "Payment recorded successfully",
   });
 }
+
+export const GET = guardRoute("Fees payments (GET) failed", handleGET);
+
+export const POST = guardRoute("Fees payments (POST) failed", handlePOST);
+
+export const DELETE = guardRoute("Payment reversal failed", handleReversePayment);

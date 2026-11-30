@@ -1,7 +1,25 @@
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { guardRoute } from "@/lib/monitor.mjs";
 
-export async function GET(request) {
+// Provider credentials live on the institute row, and getAuthContext loads that
+// row with `*`. They must never leave the server: the portal only reads
+// branding, plan, quota and onboarding fields.
+function publicInstitute(institute) {
+  if (!institute) return null;
+  const {
+    gupshup_api_key,
+    whatsapp_token,
+    phone_number_id,
+    gupshup_app_id,
+    gupshup_app_name,
+    gupshup_source_number,
+    ...safe
+  } = institute;
+  return safe;
+}
+
+async function handleGET(request) {
   const auth = await getAuthContext(request);
   if (auth.error) {
     return Response.json({ error: auth.error }, { status: auth.status });
@@ -13,12 +31,12 @@ export async function GET(request) {
       email: auth.user.email,
     },
     profile: auth.profile,
-    institute: auth.institute,
+    institute: publicInstitute(auth.institute),
     role: auth.role,
   });
 }
 
-export async function PATCH(request) {
+async function handlePATCH(request) {
   const auth = await getAuthContext(request);
   if (auth.error) {
     return Response.json({ error: auth.error }, { status: auth.status });
@@ -41,3 +59,7 @@ export async function PATCH(request) {
   if (error) return Response.json({ error: error.message }, { status: 500 });
   return Response.json({ success: true, profile: data });
 }
+
+export const GET = guardRoute("Auth profile (GET) failed", handleGET);
+
+export const PATCH = guardRoute("Auth profile (PATCH) failed", handlePATCH);

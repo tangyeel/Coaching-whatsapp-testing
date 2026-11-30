@@ -21,6 +21,16 @@ export default function InvoiceReceiptModal({
   const accentColor = institute?.banner_color || "#4F46E5";
   const crestInk = getContrastInk(accentColor);
 
+  // GST is printed only when the invoice actually carries tax. An institute
+  // without a GSTIN never sees a blank tax line or a placeholder here.
+  const gstPaise = Number(invoice.gst_paise) || 0;
+  const gstRate = Number(invoice.gst_rate_percent) || 0;
+  const hasGst = gstPaise > 0 && gstRate > 0;
+  const taxablePaise = hasGst
+    ? Number(invoice.subtotal_paise) || Math.max(0, Number(invoice.amount_due) - gstPaise)
+    : Number(invoice.amount_due) || 0;
+  const gstin = invoice.gstin || institute?.gstin || null;
+
   const handlePrint = () => {
     window.print();
   };
@@ -93,6 +103,9 @@ export default function InvoiceReceiptModal({
                   <p className="text-xs text-ink-muted tnum mt-0.5">
                     Contact: {institute.contact_phone}
                   </p>
+                )}
+                {hasGst && gstin && (
+                  <p className="text-xs text-ink-muted font-mono mt-0.5">GSTIN: {gstin}</p>
                 )}
               </div>
             </div>
@@ -178,9 +191,20 @@ export default function InvoiceReceiptModal({
                   {invoice.title || "Tuition & Coaching Fee"}
                 </td>
                 <td className="py-3 px-3 text-right tnum font-semibold text-ink">
-                  {formatCurrency(isReceipt ? data.amount : invoice.amount_due)}
+                  {formatCurrency(isReceipt ? data.amount : taxablePaise)}
                 </td>
               </tr>
+              {hasGst && (
+                <tr>
+                  <td className="py-3 px-3 text-ink">
+                    GST @ {gstRate}%
+                    {gstin ? <span className="text-ink-muted"> ({gstin})</span> : null}
+                  </td>
+                  <td className="py-3 px-3 text-right tnum font-semibold text-ink">
+                    {formatCurrency(gstPaise)}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
 
@@ -190,8 +214,20 @@ export default function InvoiceReceiptModal({
                 ? `Note: ${data.notes}`
                 : "Issued as an official digital fee correspondence receipt by the institute administration."}
             </div>
-            <div className="w-full sm:w-auto sm:min-w-[220px] space-y-1.5 text-xs">
-              <div className="flex justify-between gap-8 text-ink-muted">
+            <div className="w-full sm:w-auto sm:min-w-[240px] space-y-1.5 text-xs">
+              {hasGst && (
+                <div className="flex justify-between gap-8 text-ink-muted">
+                  <span>Taxable amount:</span>
+                  <span className="tnum text-ink">{formatCurrency(taxablePaise)}</span>
+                </div>
+              )}
+              {hasGst && (
+                <div className="flex justify-between gap-8 text-ink-muted">
+                  <span>GST @ {gstRate}%:</span>
+                  <span className="tnum text-ink">{formatCurrency(gstPaise)}</span>
+                </div>
+              )}
+              <div className="flex justify-between gap-8 text-ink-muted border-t border-rule pt-1.5">
                 <span>{isReceipt ? "Total Credited:" : "Invoice Total:"}</span>
                 <span className="tnum font-bold text-ink text-sm">
                   {formatCurrency(isReceipt ? data.amount : invoice.amount_due)}

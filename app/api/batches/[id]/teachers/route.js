@@ -1,7 +1,8 @@
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { guardRoute } from "@/lib/monitor.mjs";
 
-export async function POST(request, { params }) {
+async function handlePOST(request, { params }) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
   if (auth.isTeacher) return Response.json({ error: "Forbidden" }, { status: 403 });
@@ -28,7 +29,7 @@ export async function POST(request, { params }) {
   return Response.json({ success: true, data });
 }
 
-export async function DELETE(request, { params }) {
+async function handleDELETE(request, { params }) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
   if (auth.isTeacher) return Response.json({ error: "Forbidden" }, { status: 403 });
@@ -49,3 +50,7 @@ export async function DELETE(request, { params }) {
   if (error) return Response.json({ error: error.message }, { status: 500 });
   return Response.json({ success: true });
 }
+
+export const POST = guardRoute("Batches teachers (POST) failed", handlePOST);
+
+export const DELETE = guardRoute("Batches teachers (DELETE) failed", handleDELETE);

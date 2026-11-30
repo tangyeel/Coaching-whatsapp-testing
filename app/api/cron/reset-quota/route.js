@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { computeCycleRollover } from "@/lib/quota.mjs";
+import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
+import { markCronRun } from "@/lib/cronHeartbeat.mjs";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request) {
+async function handleGET(request) {
   try {
     const cronSecret = process.env.CRON_SECRET;
     const authHeader = request.headers.get("authorization");
@@ -57,6 +59,8 @@ export async function GET(request) {
       }
     }
 
+    await markCronRun(admin, "reset-quota");
+
     return NextResponse.json({
       success: true,
       timestamp: now.toISOString(),
@@ -64,7 +68,9 @@ export async function GET(request) {
       institutes: renewedNames,
     });
   } catch (err) {
-    console.error("[Cron Reset Quota] Error:", err);
+    await reportFailure("Cron reset quota failed", err);
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }
+
+export const GET = guardRoute("Cron reset quota (GET) failed", handleGET);

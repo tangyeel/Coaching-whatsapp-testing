@@ -4,6 +4,7 @@ import { parseIntent, buildInboundReply } from "@/lib/replyHandler";
 import { resolveProviderConfig, sendWhatsAppTextReply } from "@/lib/whatsapp";
 import { safeCompare, verifyWebhookSignature } from "@/lib/whatsappSignature.mjs";
 import { recordProviderAlert } from "@/lib/alerts.mjs";
+import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -19,6 +20,37 @@ function rememberMessage(id) {
   if (seenMessageIds.has(id)) return true;
   seenMessageIds.set(id, now);
   return false;
+}
+
+/**
+ * Reads the parent's words out of any inbound message shape.
+ *
+ * Meta delivers a tapped template button or an interactive list row as
+ * `interactive` (or `button`), not as `text`. Those were being skipped, so the
+ * reply bot could never answer a button. This returns the same string either
+ * way and lets the intent parser do the routing.
+ */
+function readInboundMessage(msg) {
+  if (!msg) return null;
+
+  if (msg.type === "text") {
+    const text = String(msg.text?.body || "").trim();
+    return text ? { kind: "text", text } : null;
+  }
+
+  if (msg.type === "button") {
+    const text = String(msg.button?.payload || msg.button?.text || "").trim();
+    return text ? { kind: "button", text } : null;
+  }
+
+  if (msg.type === "interactive") {
+    const reply = msg.interactive?.button_reply || msg.interactive?.list_reply || null;
+    const text = String(reply?.id || reply?.title || "").trim();
+    const kind = msg.interactive?.list_reply ? "list" : "button";
+    return text ? { kind, text } : null;
+  }
+
+  return null;
 }
 
 async function handleInboundText(admin, institute, senderPhone, textContent) {
@@ -74,7 +106,7 @@ async function handleInboundText(admin, institute, senderPhone, textContent) {
         text: replyText,
       });
     } catch (dispatchErr) {
-      console.error("[Inbound Reply] Dispatch failed:", dispatchErr);
+      await reportFailure("Inbound WhatsApp reply failed", dispatchErr, { severity: "warning" });
     }
   }
 }
@@ -115,7 +147,7 @@ async function updateDeliveryStatus(admin, institute, { messageId, status, error
 /**
  * Verification handshake for Meta Cloud API webhook subscription & Gupshup ping.
  */
-export async function GET(request) {
+async function handleGET(request) {
   const { searchParams } = new URL(request.url);
   const mode = searchParams.get("hub.mode");
   const token = searchParams.get("hub.verify_token");
@@ -140,7 +172,7 @@ export async function GET(request) {
 /**
  * Unified Inbound Webhook for BOTH Gupshup Apps & Meta Cloud API.
  */
-export async function POST(request) {
+async function handlePOST(request) {
   try {
     const rawBody = await request.text();
     const body = JSON.parse(rawBody || "{}");
@@ -222,12 +254,13 @@ export async function POST(request) {
             });
           }
 
-          // Process inbound messages
+          // Process inbound messages, including button and list taps.
           for (const msg of value.messages || []) {
-            if (msg.type !== "text") continue;
+            const inbound = readInboundMessage(msg);
+            if (!inbound) continue; // media, reactions, location: nothing to answer
             if (rememberMessage(msg.id)) continue;
             if (institute) {
-              await handleInboundText(admin, institute, msg.from, msg.text?.body?.trim() || "");
+              await handleInboundText(admin, institute, msg.from, inbound.text);
             }
           }
         }
@@ -236,7 +269,11 @@ export async function POST(request) {
 
     return new Response("EVENT_RECEIVED", { status: 200 });
   } catch (err) {
-    console.error("[WhatsApp Webhook API] Error:", err);
+    await reportFailure("WhatsApp webhook failed", err, { severity: "critical" });
     return new Response("Internal Server Error", { status: 500 });
   }
 }
+
+export const GET = guardRoute("WhatsApp webhook (GET) failed", handleGET);
+
+export const POST = guardRoute("WhatsApp webhook (POST) failed", handlePOST);

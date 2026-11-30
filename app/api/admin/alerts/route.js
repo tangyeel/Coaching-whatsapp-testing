@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { guardRoute } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request) {
+async function handleGET(request) {
   try {
     const auth = await getAuthContext(request);
     if (auth.error) return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
@@ -75,7 +76,7 @@ export async function GET(request) {
   }
 }
 
-export async function PATCH(request) {
+async function handlePATCH(request) {
   try {
     const auth = await getAuthContext(request);
     if (auth.error) return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
@@ -114,3 +115,7 @@ export async function PATCH(request) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }
+
+export const GET = guardRoute("Admin alerts (GET) failed", handleGET);
+
+export const PATCH = guardRoute("Admin alerts (PATCH) failed", handlePATCH);

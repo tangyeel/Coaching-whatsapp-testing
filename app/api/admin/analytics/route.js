@@ -4,10 +4,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { PLANS } from "@/lib/plans";
 import { computeQuotaSnapshot } from "@/lib/quota.mjs";
 import { estimateMessageCostPaise } from "@/lib/whatsapp";
+import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request) {
+async function handleGET(request) {
   try {
     const authContext = await getAuthContext(request);
     if (!authContext.user) {
@@ -159,7 +160,9 @@ export async function GET(request) {
       },
     });
   } catch (err) {
-    console.error("[Admin Analytics API] Error:", err);
+    await reportFailure("Admin analytics failed", err);
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }
+
+export const GET = guardRoute("Admin analytics (GET) failed", handleGET);

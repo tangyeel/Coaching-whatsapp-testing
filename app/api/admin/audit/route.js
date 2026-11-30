@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request) {
+async function handleGET(request) {
   try {
     const authContext = await getAuthContext(request);
     if (!authContext.user) {
@@ -45,7 +46,9 @@ export async function GET(request) {
       logs: logs || [],
     });
   } catch (err) {
-    console.error("[Audit API] Error:", err);
+    await reportFailure("Admin audit failed", err);
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }
+
+export const GET = guardRoute("Admin audit (GET) failed", handleGET);

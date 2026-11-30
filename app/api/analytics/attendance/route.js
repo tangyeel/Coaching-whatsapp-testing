@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request) {
+async function handleGET(request) {
   try {
     const auth = await getAuthContext(request);
     if (!auth.user) {
@@ -113,7 +114,9 @@ export async function GET(request) {
       totalSessionsAnalyzed: sessions?.length || 0,
     });
   } catch (err) {
-    console.error("[Attendance Analytics API] Error:", err);
+    await reportFailure("Analytics attendance failed", err);
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }
+
+export const GET = guardRoute("Analytics attendance (GET) failed", handleGET);

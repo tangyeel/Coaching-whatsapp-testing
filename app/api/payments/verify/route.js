@@ -5,10 +5,11 @@ import { verifyRazorpaySignature } from "@/lib/razorpay";
 import { PLANS } from "@/lib/plans";
 import { sendEmail } from "@/lib/email";
 import { logAudit } from "@/lib/audit";
+import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(request) {
+async function handlePOST(request) {
   try {
     const authContext = await getAuthContext(request);
     if (!authContext.user) {
@@ -109,7 +110,9 @@ export async function POST(request) {
       institute: updatedInst,
     });
   } catch (err) {
-    console.error("[Verify Payment API] Error:", err);
+    await reportFailure("Payments verify failed", err);
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }
+
+export const POST = guardRoute("Payments verify (POST) failed", handlePOST);

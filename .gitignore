@@ -26,3 +26,7 @@ Thumbs.db
 
 # Bunshin pipeline working directory
 .bunshin/
+
+# Local database dumps from `npm run backup`
+backups/
+*.dump

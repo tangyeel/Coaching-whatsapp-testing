@@ -354,7 +354,7 @@ export default function HomePage() {
                   href="/signup"
                   className="btn-folio group mt-7 inline-flex items-center justify-center gap-2 min-h-[52px] px-7 rounded-lg bg-white text-stamp-ink font-semibold text-sm hover:bg-stamp-soft"
                 >
-                  <span>Start free for 14 days</span>
+                  <span>Get started free</span>
                   <ArrowRight className="w-4 h-4 transition-transform duration-200 ease-out group-hover:translate-x-1" />
                 </Link>
               </div>

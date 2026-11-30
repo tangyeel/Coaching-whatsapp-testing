@@ -1,7 +1,8 @@
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { guardRoute } from "@/lib/monitor.mjs";
 
-export async function GET(request) {
+async function handleGET(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
 
@@ -24,7 +25,7 @@ export async function GET(request) {
   return Response.json({ data });
 }
 
-export async function POST(request) {
+async function handlePOST(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
 
@@ -60,3 +61,7 @@ export async function POST(request) {
   if (error) return Response.json({ error: error.message }, { status: 500 });
   return Response.json({ success: true, data });
 }
+
+export const GET = guardRoute("Assessments (GET) failed", handleGET);
+
+export const POST = guardRoute("Assessments (POST) failed", handlePOST);

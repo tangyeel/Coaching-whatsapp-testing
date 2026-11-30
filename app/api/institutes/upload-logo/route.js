@@ -1,7 +1,8 @@
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
-export async function POST(request) {
+async function handlePOST(request) {
   try {
     const auth = await getAuthContext(request);
     if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
@@ -88,7 +89,9 @@ export async function POST(request) {
 
     return Response.json({ success: true, message: "No updates provided" });
   } catch (err) {
-    console.error("[Upload Logo] Error:", err);
+    await reportFailure("Institutes upload logo failed", err);
     return Response.json({ error: err.message || "Failed to process logo upload" }, { status: 500 });
   }
 }
+
+export const POST = guardRoute("Institutes upload logo (POST) failed", handlePOST);

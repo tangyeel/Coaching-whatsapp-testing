@@ -1,24 +1,21 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import {
-  dispatchWithRetry,
-  formatTemplateParameters,
-  resolveProviderConfig,
-  WHATSAPP_BATCH_SIZE,
-  WHATSAPP_CHUNK_DELAY_MS,
-  sleep,
-} from "@/lib/whatsapp";
-import { formatCurrency, formatDate } from "@/lib/utils";
-import {
-  checkQuotaEligibility,
-  reserveMessageQuota,
-  releaseMessageQuota,
-} from "@/lib/quota.mjs";
-import { recordProviderAlert, evaluateAndTriggerQuotaAlerts } from "@/lib/alerts.mjs";
+import { OVERDUE_NUDGE_DAYS, splitFeeQueue } from "@/lib/whatsappAlerts.mjs";
+import { dispatchOverdueNudges, dispatchPendingFeeNotices } from "@/lib/whatsappSend";
+import { reportFailure } from "@/lib/monitor.mjs";
+import { markCronRun } from "@/lib/cronHeartbeat.mjs";
 
 export const dynamic = "force-dynamic";
 
-const CRON_TIME_BUDGET_MS = 7500;
+// A run is capped so a 500 invoice bulk import cannot exhaust the function
+// timeout. The next daily run picks up whatever is left.
+const MAX_PER_RUN = 200;
+const CRON_TIME_BUDGET_MS = 7000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+// Only the columns the selection rules read.
+const INVOICE_FIELDS =
+  "id, student_id, invoice_no, amount_due, amount_paid, due_date, status, notice_sent_at, overdue_nudge_sent_at, student:students(full_name, guardian_name, guardian_phone)";
 
 export async function GET(request) {
   const startedAt = Date.now();
@@ -29,24 +26,17 @@ export async function GET(request) {
     const keyParam = searchParams.get("key");
 
     if (cronSecret) {
-      const isAuthorized =
-        authHeader === `Bearer ${cronSecret}` || keyParam === cronSecret;
+      const isAuthorized = authHeader === `Bearer ${cronSecret}` || keyParam === cronSecret;
       if (!isAuthorized) {
         return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
       }
     }
 
     const admin = createAdminClient();
-    const today = new Date();
-    const todayStr = today.toISOString().split("T")[0];
-
-    const dPlus7 = new Date(today);
-    dPlus7.setDate(today.getDate() + 7);
-    const dPlus7Str = dPlus7.toISOString().split("T")[0];
-
-    const dPlus2 = new Date(today);
-    dPlus2.setDate(today.getDate() + 2);
-    const dPlus2Str = dPlus2.toISOString().split("T")[0];
+    const today = new Date().toISOString().split("T")[0];
+    const nudgeCutoff = new Date(Date.now() - OVERDUE_NUDGE_DAYS * DAY_MS)
+      .toISOString()
+      .split("T")[0];
 
     const { data: institutes, error: instErr } = await admin
       .from("institutes")
@@ -56,192 +46,104 @@ export async function GET(request) {
 
     if (instErr) throw instErr;
 
-    let totalDispatched = 0;
-    let totalSkippedQuota = 0;
-    let stoppedEarly = false;
+    let totalNotices = 0;
+    let totalNudges = 0;
+    let totalSkipped = 0;
     const instituteLogs = [];
 
-    for (const inst of institutes || []) {
+    for (const institute of institutes || []) {
       if (Date.now() - startedAt > CRON_TIME_BUDGET_MS) {
-        stoppedEarly = true;
+        instituteLogs.push({ institute: institute.name, skipped: "time budget" });
         break;
       }
 
-      const providerConfig = resolveProviderConfig(inst);
-      if (!providerConfig.configured) continue;
+      // Query only invoices that still owe something. Ordering the whole table
+      // by due_date used to fill the window with already-noticed invoices, so
+      // newer ones were never reached.
+      const { data: noticeRows, error: noticeErr } = await admin
+        .from("fee_invoices")
+        .select(INVOICE_FIELDS)
+        .eq("institute_id", institute.id)
+        .in("status", ["unpaid", "partial"])
+        .is("notice_sent_at", null)
+        .order("due_date", { ascending: true })
+        .limit(MAX_PER_RUN);
 
-      const statusCheck = checkQuotaEligibility(inst, 1, 1, today);
-      if (!statusCheck.allowed) {
-        instituteLogs.push({
-          institute: inst.name,
-          sent: 0,
-          skippedQuota: 0,
-          reason: statusCheck.code,
-        });
+      if (noticeErr) {
+        instituteLogs.push({ institute: institute.name, error: noticeErr.message });
         continue;
       }
 
-      const { data: invoices, error: invErr } = await admin
-        .from("fee_invoices")
-        .select("*, student:students(*)")
-        .eq("institute_id", inst.id)
-        .in("status", ["unpaid", "partial"])
-        .or(`due_date.eq.${dPlus7Str},due_date.eq.${dPlus2Str},due_date.eq.${todayStr}`);
+      const nudgeSlots = Math.max(0, MAX_PER_RUN - (noticeRows?.length || 0));
+      let nudgeRows = [];
+      if (nudgeSlots > 0) {
+        const { data, error: nudgeErr } = await admin
+          .from("fee_invoices")
+          .select(INVOICE_FIELDS)
+          .eq("institute_id", institute.id)
+          .in("status", ["unpaid", "partial"])
+          .not("notice_sent_at", "is", null)
+          .is("overdue_nudge_sent_at", null)
+          .lte("due_date", nudgeCutoff)
+          .order("due_date", { ascending: true })
+          .limit(nudgeSlots);
 
-      if (invErr || !invoices || invoices.length === 0) continue;
-
-      let instSent = 0;
-      let instSkipped = 0;
-      let lastUsed = statusCheck.used;
-
-      const dueJobs = [];
-      for (const inv of invoices) {
-        if (!inv.student || !inv.student.guardian_phone) continue;
-
-        let reminderType = null;
-        if (inv.due_date === dPlus7Str && !inv.reminder_7d_sent) {
-          reminderType = "7d";
-        } else if (inv.due_date === dPlus2Str && !inv.reminder_2d_sent) {
-          reminderType = "2d";
-        } else if (inv.due_date === todayStr && !inv.reminder_due_sent) {
-          reminderType = "due";
-        }
-
-        if (!reminderType) continue;
-
-        if (dueJobs.length >= statusCheck.remaining) {
-          totalSkippedQuota++;
-          instSkipped++;
+        if (nudgeErr) {
+          instituteLogs.push({ institute: institute.name, error: nudgeErr.message });
           continue;
         }
-
-        dueJobs.push({ inv, reminderType });
+        nudgeRows = data || [];
       }
 
-      for (let i = 0; i < dueJobs.length; i += WHATSAPP_BATCH_SIZE) {
-        if (Date.now() - startedAt > CRON_TIME_BUDGET_MS) {
-          stoppedEarly = true;
-          break;
-        }
+      const { notices, nudges } = splitFeeQueue(
+        [...(noticeRows || []), ...nudgeRows],
+        today
+      );
 
-        const batch = dueJobs.slice(i, i + WHATSAPP_BATCH_SIZE);
-        let reservation = await reserveMessageQuota(admin, inst.id, batch.length, {
-          totalRequired: batch.length,
-        });
+      let sentNotices = 0;
+      let sentNudges = 0;
+      let skipped = 0;
 
-        if (!reservation.allowed) {
-          const fitCount = Math.max(0, reservation.remaining || 0);
-          if (fitCount === 0) {
-            const unattempted = dueJobs.length - i;
-            totalSkippedQuota += unattempted;
-            instSkipped += unattempted;
-            break;
-          }
-          const trimmedBatch = batch.slice(0, fitCount);
-          reservation = await reserveMessageQuota(admin, inst.id, trimmedBatch.length, {
-            totalRequired: trimmedBatch.length,
-          });
-          if (!reservation.allowed) {
-            totalSkippedQuota += dueJobs.length - i;
-            instSkipped += dueJobs.length - i;
-            break;
-          }
-          totalSkippedQuota += batch.length - trimmedBatch.length;
-          instSkipped += batch.length - trimmedBatch.length;
-          batch.length = 0;
-          batch.push(...trimmedBatch);
-        }
-
-        lastUsed = reservation.usedAfter;
-        let batchFailed = 0;
-        let firstFailMsg = null;
-
-        await Promise.allSettled(
-          batch.map(async ({ inv, reminderType }) => {
-            const balancePaise = Number(inv.amount_due) - Number(inv.amount_paid);
-            const parentName = inv.student.guardian_name || inv.student.full_name || "Parent/Guardian";
-
-            const params = formatTemplateParameters(
-              "fee_reminder",
-              {
-                guardian_name: parentName,
-                student_name: inv.student.full_name,
-                invoice_no: inv.invoice_no,
-                amount_due: formatCurrency(balancePaise),
-                due_date: formatDate(inv.due_date),
-              },
-              inst.name || "School Portal"
-            );
-
-            try {
-              await dispatchWithRetry({
-                ...providerConfig,
-                recipientPhone: inv.student.guardian_phone,
-                templateName: "fee_reminder",
-                parameters: params,
-              });
-
-              const updateField =
-                reminderType === "7d" ? { reminder_7d_sent: true } :
-                reminderType === "2d" ? { reminder_2d_sent: true } :
-                { reminder_due_sent: true };
-
-              await admin.from("fee_invoices").update(updateField).eq("id", inv.id);
-
-              instSent++;
-              totalDispatched++;
-            } catch (err) {
-              batchFailed++;
-              if (!firstFailMsg) firstFailMsg = err.message;
-              console.error(`[Autopilot] Failed reminder for ${inv.invoice_no}:`, err.message);
-            }
-          })
-        );
-
-        if (batchFailed > 0) {
-          const released = await releaseMessageQuota(admin, inst.id, batchFailed);
-          if (released !== null && released !== undefined) lastUsed = released;
-          if (firstFailMsg) {
-            await recordProviderAlert(admin, {
-              instituteId: inst.id,
-              provider: providerConfig.provider,
-              alertType: "api_error",
-              severity: "warning",
-              templateName: "fee_reminder",
-              message: `${inst.name}: Fee autopilot failed ${batchFailed} reminder(s) — ${firstFailMsg}`,
-            });
-          }
-        }
-
-        if (i + WHATSAPP_BATCH_SIZE < dueJobs.length && Date.now() - startedAt <= CRON_TIME_BUDGET_MS) {
-          await sleep(WHATSAPP_CHUNK_DELAY_MS);
-        }
+      // One due notice per invoice: either this run or the invoice save sends
+      // it, and whichever goes first stamps notice_sent_at so it never repeats.
+      if (notices.length > 0) {
+        const result = await dispatchPendingFeeNotices({ admin, institute, invoices: notices });
+        if (result.ok) sentNotices = result.successCount;
+        else skipped += notices.length;
       }
 
-      if (instSent > 0) {
-        await evaluateAndTriggerQuotaAlerts(admin, inst.id, {
-          usedAfter: lastUsed,
-          limit: statusCheck.limit,
-        });
+      // One nudge, seven days past due, never again.
+      if (nudges.length > 0) {
+        const result = await dispatchOverdueNudges({ admin, institute, invoices: nudges });
+        if (result.ok) sentNudges = result.successCount;
+        else skipped += nudges.length;
       }
+
+      totalNotices += sentNotices;
+      totalNudges += sentNudges;
+      totalSkipped += skipped;
 
       instituteLogs.push({
-        institute: inst.name,
-        sent: instSent,
-        skippedQuota: instSkipped,
+        institute: institute.name,
+        notices: sentNotices,
+        nudges: sentNudges,
+        skipped,
       });
     }
 
+    await markCronRun(admin, "fee-reminders");
+
     return NextResponse.json({
       success: true,
-      partial: stoppedEarly,
       timestamp: new Date().toISOString(),
-      totalDispatched,
-      totalSkippedQuota,
+      totalDispatched: totalNotices + totalNudges,
+      totalNotices,
+      totalNudges,
+      totalSkipped,
       institutes: instituteLogs,
     });
   } catch (err) {
-    console.error("[Cron Fee Reminders] Error:", err);
+    await reportFailure("Fee reminder cron failed", err);
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }

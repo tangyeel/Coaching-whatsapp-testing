@@ -63,10 +63,11 @@ function SignupFormContent() {
   useEffect(() => {
     if (!success) return undefined;
     const timer = setTimeout(() => {
-      router.push("/login");
+      const query = new URLSearchParams({ welcome: "1", email: formData.email.trim() });
+      router.push(`/login?${query.toString()}`);
     }, 2500);
     return () => clearTimeout(timer);
-  }, [success, router]);
+  }, [success, router, formData.email]);
 
   const selectedPlan = getPlanDetails(formData.plan_tier);
   const passwordHasMinLength = formData.password.length >= 8;
@@ -145,7 +146,7 @@ function SignupFormContent() {
       backHref="/pricing"
       backLabel="Compare Plans"
       maxWidth="max-w-[34rem]"
-      footerNote="14-day workspace trial · No credit card required · 18% GST applies per plan"
+      footerNote="No credit card required to start · 18% GST applies per plan"
     >
       {success ? (
         <div className="sheet-card p-6 sm:p-8">
@@ -156,14 +157,14 @@ function SignupFormContent() {
             Workspace created for {formData.institute_name}
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-ink-muted">
-            Your 14-day trial on the{" "}
-            <strong className="font-semibold text-ink">{selectedPlan.name}</strong> is ready.
+            Your workspace on the{" "}
+            <strong className="font-semibold text-ink">{selectedPlan.name}</strong> plan is ready.
             Continue to sign in with{" "}
             <span className="font-mono text-xs text-ink">{formData.email}</span>.
           </p>
 
           <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-rule pt-5">
-            <Link href="/login" className="btn-folio-primary w-auto">
+            <Link href="/login?welcome=1" className="btn-folio-primary w-auto">
               <span>Continue to Sign In</span>
               <ArrowRight className="btn-arrow h-4 w-4" aria-hidden="true" />
             </Link>
@@ -174,14 +175,14 @@ function SignupFormContent() {
         <>
           <div className="mb-6">
             <span className="auth-eyebrow block font-mono text-stamp-ink">
-              14-day free workspace trial
+              Free workspace setup
             </span>
             <h1 className="mt-2 font-serif text-[30px] font-medium leading-[1.15] tracking-[-0.02em] text-ink sm:text-[34px]">
               Create your institute workspace
             </h1>
             <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
               Set up roll-call, WhatsApp fee reminders and print-ready stationery for your
-              batches. No credit card required during your trial.
+              batches. No credit card required to get started.
             </p>
           </div>
 
@@ -424,7 +425,7 @@ function SignupFormContent() {
 
               {/* ---- Plan ---- */}
               <fieldset className="space-y-3 border-t border-rule pt-5">
-                <SectionLabel step="4">Trial plan tier</SectionLabel>
+                <SectionLabel step="4">Starting plan</SectionLabel>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                   {PLAN_LIST.map((p) => {
                     const isSelected = formData.plan_tier === p.tier;

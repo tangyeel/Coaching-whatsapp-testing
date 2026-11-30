@@ -126,6 +126,14 @@ const EMPTY_DEMO_FORM = {
   notes: "",
 };
 
+function hasWhatsAppCredentials(inst) {
+  const hasGupshup = Boolean(
+    inst.gupshup_api_key && inst.gupshup_app_name && (inst.gupshup_source_number || inst.phone_number_id)
+  );
+  const hasMeta = Boolean(inst.whatsapp_token && inst.phone_number_id);
+  return hasGupshup || hasMeta;
+}
+
 function formatTimestamp(dateStr) {
   if (!dateStr) return "-";
   try {
@@ -190,6 +198,7 @@ export default function GlobalAdminDashboard() {
     current_period_end: "",
     auto_renew: true,
     billing_status: "active",
+    trial_ends_at: "",
   });
   const [savingQuota, setSavingQuota] = useState(false);
 
@@ -419,49 +428,6 @@ export default function GlobalAdminDashboard() {
     init();
   }, [router, fetchInstitutes, fetchAnalytics, fetchDemoRequests, fetchAuditLogs, fetchPayments, fetchAlerts]);
 
-  useEffect(() => {
-    const anyModalOpen =
-      (showQuotaModal && Boolean(selectedInstForQuota)) ||
-      Boolean(contactModalInst) ||
-      showPaymentModal ||
-      Boolean(metaModalInst) ||
-      showOnboardModal ||
-      showLogDemoModal ||
-      Boolean(suspendModalInst);
-    if (!anyModalOpen) return;
-
-    function handleKeyDown(e) {
-      if (e.key !== "Escape") return;
-      if (suspendModalInst) {
-        setSuspendModalInst(null);
-      } else if (showPaymentModal) {
-        setShowPaymentModal(false);
-      } else if (contactModalInst) {
-        setContactModalInst(null);
-      } else if (showLogDemoModal) {
-        setShowLogDemoModal(false);
-      } else if (showOnboardModal) {
-        setShowOnboardModal(false);
-      } else if (metaModalInst) {
-        setMetaModalInst(null);
-      } else if (showQuotaModal) {
-        setShowQuotaModal(false);
-      }
-    }
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [
-    showQuotaModal,
-    selectedInstForQuota,
-    contactModalInst,
-    showPaymentModal,
-    metaModalInst,
-    showOnboardModal,
-    showLogDemoModal,
-    suspendModalInst,
-  ]);
-
   function handleTabListKeyDown(e) {
     if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
     e.preventDefault();
@@ -543,6 +509,7 @@ export default function GlobalAdminDashboard() {
       current_period_end: end,
       auto_renew: inst.auto_renew !== false,
       billing_status: inst.billing_status || "active",
+      trial_ends_at: inst.trial_ends_at ? String(inst.trial_ends_at).slice(0, 10) : "",
     });
     setShowQuotaModal(true);
   }
@@ -611,6 +578,7 @@ export default function GlobalAdminDashboard() {
             current_period_end: quotaForm.current_period_end || null,
             auto_renew: quotaForm.auto_renew,
             billing_status: quotaForm.billing_status,
+            trial_ends_at: quotaForm.trial_ends_at || null,
           };
 
       const res = await fetch(`/api/admin/institutes/${selectedInstForQuota.id}/quota`, {
@@ -941,10 +909,7 @@ export default function GlobalAdminDashboard() {
       inst.slug?.toLowerCase().includes(query) ||
       adminEmail.toLowerCase().includes(query);
 
-    const hasCreds = Boolean(
-      (inst.gupshup_api_key && inst.gupshup_app_name && inst.gupshup_source_number) ||
-      (inst.whatsapp_token && inst.phone_number_id)
-    );
+    const hasCreds = hasWhatsAppCredentials(inst);
     const matchesStatus =
       statusFilter === "all" ||
       (statusFilter === "active" && inst.is_active) ||
@@ -978,6 +943,7 @@ export default function GlobalAdminDashboard() {
     }, 0);
 
   const newDemoCount = demoRequests.filter((d) => d.status === "new").length;
+  const needsCredsTenants = institutes.filter((inst) => !hasWhatsAppCredentials(inst)).length;
 
   if (loading) {
     return <PortalSkeleton label="Loading platform ledger" tiles={4} />;
@@ -1040,6 +1006,83 @@ export default function GlobalAdminDashboard() {
             </button>
           </div>
         </header>
+
+        {/* Platform pulse: the first thing an operator reads */}
+        <section
+          aria-label="Platform pulse"
+          className="relative panel-strong card-iris overflow-hidden px-5 py-5 sm:px-6"
+        >
+          <div className="min-w-0 space-y-1.5">
+              <div className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-stamp-ink">
+                <span
+                  className="pulse-dot inline-block h-2 w-2 rounded-full bg-stamp"
+                  aria-hidden="true"
+                />
+                Live platform pulse
+              </div>
+              <h2 className="font-serif text-xl sm:text-2xl font-medium text-ink tracking-tight">
+                {activeTenants} of {totalTenants} institutes active
+              </h2>
+              <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
+                {messagesThisMonth.toLocaleString("en-IN")} WhatsApp messages this month
+                {messagesPrevMonth > 0
+                  ? ` (${msgGrowth > 0 ? "+" : ""}${msgGrowth}% vs last month)`
+                  : ""}
+                .{" "}
+                {unresolvedAlertsCount > 0
+                  ? `${unresolvedAlertsCount} delivery alert${unresolvedAlertsCount === 1 ? "" : "s"} need attention.`
+                  : "All delivery alerts are clear."}
+              </p>
+            </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setActiveTab("alerts")}
+              className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[34px] px-3 rounded-full bg-sheet border border-rule-strong text-[11px] font-semibold text-ink hover:bg-well"
+            >
+              <Bell
+                className={`w-3.5 h-3.5 ${unresolvedAlertsCount > 0 ? "text-terracotta-ink" : "text-stamp-ink"}`}
+                aria-hidden="true"
+              />
+              Review alerts
+              <span className="font-mono tnum text-ink-muted">{unresolvedAlertsCount}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("demos")}
+              className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[34px] px-3 rounded-full bg-sheet border border-rule-strong text-[11px] font-semibold text-ink hover:bg-well"
+            >
+              <Inbox className="w-3.5 h-3.5 text-ochre-ink" aria-hidden="true" />
+              New demos
+              <span className="font-mono tnum text-ink-muted">{newDemoCount}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setStatusFilter("dormant");
+                setActiveTab("tenants");
+              }}
+              className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[34px] px-3 rounded-full bg-sheet border border-rule-strong text-[11px] font-semibold text-ink hover:bg-well"
+            >
+              <TrendingDown className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
+              Dormant tenants
+              <span className="font-mono tnum text-ink-muted">{dormantTenants}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setStatusFilter("no_creds");
+                setActiveTab("tenants");
+              }}
+              className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[34px] px-3 rounded-full bg-sheet border border-rule-strong text-[11px] font-semibold text-ink hover:bg-well"
+            >
+              <KeyRound className="w-3.5 h-3.5 text-stamp-ink" aria-hidden="true" />
+              Needs WhatsApp creds
+              <span className="font-mono tnum text-ink-muted">{needsCredsTenants}</span>
+            </button>
+          </div>
+        </section>
 
         {/* Overview KPI Strip */}
         <section aria-label="Platform Overview" className="grid grid-cols-2 lg:grid-cols-5 gap-3">
@@ -2656,6 +2699,23 @@ export default function GlobalAdminDashboard() {
                     <option value="stopped">Stopped (Manually Ended)</option>
                   </select>
                 </div>
+              </div>
+
+              <div className="pt-1 border-t border-rule">
+                <label htmlFor="quota-trial-end" className="block text-xs font-medium text-ink mb-1">
+                  Trial ends on (optional)
+                </label>
+                <input
+                  id="quota-trial-end"
+                  type="date"
+                  value={quotaForm.trial_ends_at}
+                  onChange={(e) => setQuotaForm({ ...quotaForm, trial_ends_at: e.target.value })}
+                  className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono tnum text-ink focus:outline-none focus:border-stamp"
+                />
+                <p className="text-[11px] text-ink-muted mt-1">
+                  Trials are manual. Leave blank for no trial; after this date roster writes and
+                  WhatsApp alerts pause until the plan is upgraded.
+                </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

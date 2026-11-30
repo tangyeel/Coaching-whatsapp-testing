@@ -1,6 +1,6 @@
 "use client";
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import AuthShell from "@/components/auth/AuthShell";
@@ -8,9 +8,11 @@ import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail } from "lucide-react";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
-  const [email, setEmail] = useState("");
+  const searchParams = useSearchParams();
+  const justSignedUp = searchParams.get("welcome") === "1";
+  const [email, setEmail] = useState(() => searchParams.get("email") || "");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
@@ -92,6 +94,19 @@ export default function LoginPage() {
           automatically.
         </p>
       </div>
+
+      {justSignedUp && (
+        <div
+          className="mb-4 flex items-start gap-2 rounded-lg border border-stamp/25 bg-stamp-soft p-3.5 text-xs leading-relaxed text-stamp-ink"
+          role="status"
+        >
+          <Mail className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            Institute created. Sign in with this email to finish setup: create your first batch,
+            import or enroll students, and send a real WhatsApp test.
+          </span>
+        </div>
+      )}
 
       <div className="sheet-card p-5 sm:p-7">
         <form onSubmit={handleLogin} noValidate className="space-y-4">
@@ -233,7 +248,7 @@ export default function LoginPage() {
           href="/signup"
           className="font-semibold text-stamp-ink underline underline-offset-4 hover:text-stamp-hover"
         >
-          Start your 14-day trial
+          Create your workspace
         </Link>
       </div>
 
@@ -241,5 +256,21 @@ export default function LoginPage() {
         Need help signing in? Contact your institute administrator.
       </p>
     </AuthShell>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-paper p-8">
+          <div className="sheet-card w-full max-w-md p-8 text-center text-sm text-ink-muted">
+            Loading sign in
+          </div>
+        </div>
+      }
+    >
+      <LoginForm />
+    </Suspense>
   );
 }

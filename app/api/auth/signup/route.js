@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail } from "@/lib/email";
 import { logAudit } from "@/lib/audit";
+import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(request) {
+async function handlePOST(request) {
   try {
     const body = await request.json().catch(() => ({}));
     const { institute_name, admin_name, email, password, phone, plan_tier } = body;
@@ -58,11 +59,8 @@ export async function POST(request) {
     const userId = authData.user.id;
     const selectedTier = plan_tier || "starter";
 
-    // 3. Set 14-day trial
-    const trialEnds = new Date();
-    trialEnds.setDate(trialEnds.getDate() + 14);
-
-    // 4. Create Institute Record
+    // 3. Create the institute record. Trials are granted manually by the
+    // operator, so self-signup never starts one.
     const { data: instData, error: instErr } = await admin
       .from("institutes")
       .insert({
@@ -72,7 +70,6 @@ export async function POST(request) {
         plan_tier: selectedTier,
         is_active: true,
         signup_source: "self",
-        trial_ends_at: trialEnds.toISOString(),
       })
       .select()
       .single();
@@ -83,7 +80,7 @@ export async function POST(request) {
       return NextResponse.json({ success: false, error: instErr.message }, { status: 500 });
     }
 
-    // 5. Create Profile Record
+    // 4. Create Profile Record
     const { error: profErr } = await admin.from("profiles").insert({
       id: userId,
       institute_id: instData.id,
@@ -95,17 +92,17 @@ export async function POST(request) {
     });
 
     if (profErr) {
-      console.error("[Self Signup] Profile creation error:", profErr);
+      await reportFailure("Signup profile creation failed", profErr, { severity: "critical" });
     }
 
-    // 6. Send Welcome Email via Resend
+    // 5. Send Welcome Email via Resend
     await sendEmail({
       to: email.trim().toLowerCase(),
-      subject: `Welcome to CoachingPulse — ${institute_name} is ready!`,
+      subject: `Welcome to CoachingPulse: ${institute_name} is ready`,
       html: `
         <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
           <h2>Welcome, ${admin_name}!</h2>
-          <p>Your institutional tenant <strong>${institute_name}</strong> is live with a 14-day trial on the <strong>${selectedTier}</strong> tier.</p>
+          <p>Your institutional tenant <strong>${institute_name}</strong> is live on the <strong>${selectedTier}</strong> tier.</p>
           <p>You can sign in immediately at your portal with your registered email.</p>
           <div style="margin: 24px 0;">
             <a href="${process.env.NEXT_PUBLIC_APP_URL || 'https://schoolportal.local'}/login" style="background: #4F46E5; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold;">
@@ -116,7 +113,7 @@ export async function POST(request) {
       `,
     });
 
-    // 7. Audit Log
+    // 6. Audit Log
     await logAudit({
       institute_id: instData.id,
       actor_id: userId,
@@ -134,7 +131,9 @@ export async function POST(request) {
       institute: { id: instData.id, name: instData.name, slug: instData.slug },
     });
   } catch (err) {
-    console.error("[Signup API] Error:", err);
+    await reportFailure("Signup failed", err);
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }
+
+export const POST = guardRoute("Auth signup (POST) failed", handlePOST);

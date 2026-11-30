@@ -8,6 +8,7 @@ import {
 } from "@/lib/whatsapp";
 import { reserveMessageQuota, releaseMessageQuota } from "@/lib/quota.mjs";
 import { recordProviderAlert, evaluateAndTriggerQuotaAlerts } from "@/lib/alerts.mjs";
+import { reportFailure } from "@/lib/monitor.mjs";
 
 export async function POST(request) {
   try {
@@ -105,11 +106,22 @@ export async function POST(request) {
         });
       }
 
+      // A real accepted dispatch is what marks the onboarding step complete.
+      const verifiedAt = new Date().toISOString();
+      const { error: stampErr } = await admin
+        .from("institutes")
+        .update({ whatsapp_verified_at: verifiedAt })
+        .eq("id", targetInstitute.id);
+      if (stampErr) {
+        console.warn("[WhatsApp Test] Could not stamp verification:", stampErr.message);
+      }
+
       return NextResponse.json({
         success: true,
         provider: result.provider,
         message: `Test WhatsApp message successfully dispatched to ${testToPhone}`,
         messageId: result.messageId,
+        whatsapp_verified_at: stampErr ? null : verifiedAt,
         usedThisMonth: reservation?.usedAfter,
         quotaRemaining: reservation ? Math.max(0, reservation.limit - reservation.usedAfter) : undefined,
       });
@@ -130,7 +142,7 @@ export async function POST(request) {
       throw dispatchErr;
     }
   } catch (err) {
-    console.error("[WhatsApp Test] Error:", err);
+    await reportFailure("WhatsApp test dispatch failed", err, { severity: "warning" });
     return NextResponse.json({
       success: false,
       error: err.message || "Failed to dispatch test message",

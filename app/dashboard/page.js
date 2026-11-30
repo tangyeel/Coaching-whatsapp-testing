@@ -5,6 +5,9 @@ import dynamic from "next/dynamic";
 import { createClient } from "@/lib/supabase/client";
 import Navbar from "@/components/Navbar";
 import OnboardingChecklist from "@/components/OnboardingChecklist";
+import UsageBanners from "@/components/UsageBanners";
+import FirstRunSetup from "@/components/FirstRunSetup";
+import PhoneInputIN, { isValidIndianMobile } from "@/components/ui/PhoneInputIN";
 import PortalSkeleton from "@/components/ui/PortalSkeleton";
 
 const InvoiceReceiptModal = dynamic(() => import("@/components/InvoiceReceiptModal"), { ssr: false });
@@ -20,6 +23,13 @@ import useDialogKeys from "@/components/ui/useDialogKeys";
 import TablePager from "@/components/ui/TablePager";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { resolveEffectiveLimit, getEffectiveUsedForCurrentMonth } from "@/lib/quota.mjs";
+import FeePackagesPanel from "@/components/fees/FeePackagesPanel";
+import BatchMembersModal from "@/components/batches/BatchMembersModal";
+import RolloverPlanModal from "@/components/batches/RolloverPlanModal";
+import { PACKAGE_PERIOD_SHORT_LABELS, gstPreviewFromRupees } from "@/lib/feePackages.mjs";
+import { INPUT_CLASS, SELECT_CLASS } from "@/lib/uiClasses.mjs";
+import { computeTrialState } from "@/lib/trial.mjs";
+import { currentAcademicYear, nextAcademicYear } from "@/lib/academicYear.mjs";
 import {
   Users, Layers, Receipt, Settings, Plus, Search,
   ArrowRightLeft, FileText, CheckCircle2, AlertCircle,
@@ -30,6 +40,34 @@ import {
   ArrowUp, ArrowDown, ChevronLeft, ChevronRight, FileSpreadsheet,
   Filter, Calendar, RefreshCw, Download, TrendingUp, Copy, Check, Link2, MessageCircle
 } from "lucide-react";
+
+const EMPTY_NEW_STUDENT = {
+  batch_ids: [],
+  fee_package_id: "",
+  batch_id: "",
+  full_name: "",
+  roll_no: "",
+  guardian_phone: "",
+  guardian_name: "",
+  monthly_fee: "",
+  allow_duplicate: false,
+};
+
+function feeDeliveryStatus(invoice) {
+  if (invoice.status === "paid") {
+    return { label: "Settled", tone: "text-ink-muted" };
+  }
+  if (invoice.status === "cancelled") {
+    return { label: "Cancelled", tone: "text-ink-subtle" };
+  }
+  if (invoice.overdue_nudge_sent_at) {
+    return { label: "Nudge sent", tone: "text-stamp-ink" };
+  }
+  if (invoice.notice_sent_at) {
+    return { label: "Notice sent", tone: "text-ink" };
+  }
+  return { label: "Notice pending", tone: "text-ochre-ink" };
+}
 
 export default function InstituteAdminDashboard() {
   const router = useRouter();
@@ -51,6 +89,16 @@ export default function InstituteAdminDashboard() {
   const [searchStudentInput, setSearchStudentInput] = useState("");
   const [searchStudent, setSearchStudent] = useState("");
   const [filterBatchId, setFilterBatchId] = useState("");
+  const [rosterTotal, setRosterTotal] = useState(0);
+  const [unassignedTotal, setUnassignedTotal] = useState(0);
+  const [studentFilterTotal, setStudentFilterTotal] = useState(0);
+  const [studentOptions, setStudentOptions] = useState([]);
+  const [recentImports, setRecentImports] = useState([]);
+  const [revertingImportId, setRevertingImportId] = useState(null);
+  const [restoringChecklist, setRestoringChecklist] = useState(false);
+  const [reverifyingWhatsApp, setReverifyingWhatsApp] = useState(false);
+  const [rolloverPreview, setRolloverPreview] = useState(null);
+  const [loadingRolloverPreview, setLoadingRolloverPreview] = useState(false);
 
   // Copy Admission Link Feedback
   const [copiedAdmitLink, setCopiedAdmitLink] = useState(false);
@@ -69,6 +117,7 @@ export default function InstituteAdminDashboard() {
   const [showBulkInvoiceModal, setShowBulkInvoiceModal] = useState(false);
   const [bulkInvoice, setBulkInvoice] = useState({
     batch_id: "",
+    package_id: "",
     title: "Monthly Tuition Fee",
     amount_due: "",
     due_date: new Date().toISOString().split("T")[0],
@@ -91,21 +140,60 @@ export default function InstituteAdminDashboard() {
   const [selectedStudentForProfile, setSelectedStudentForProfile] = useState(null);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [sendingReminderId, setSendingReminderId] = useState(null);
+  const [cancellingInvoiceId, setCancellingInvoiceId] = useState(null);
+  const [reversingPaymentId, setReversingPaymentId] = useState(null);
+  const [recentPayments, setRecentPayments] = useState([]);
+  const [paymentsTotal, setPaymentsTotal] = useState(0);
+  const [paymentsPage, setPaymentsPage] = useState(1);
+  const [loadingPayments, setLoadingPayments] = useState(false);
+  const [togglingTeacherId, setTogglingTeacherId] = useState(null);
+  const [retryingJobId, setRetryingJobId] = useState(null);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [loadingAudit, setLoadingAudit] = useState(false);
+  const [editInvoice, setEditInvoice] = useState(null);
+  const [editInvoiceForm, setEditInvoiceForm] = useState({ title: "", amount_due: "", due_date: "" });
+  const [savingInvoiceEdit, setSavingInvoiceEdit] = useState(false);
+
+  // Fee packages: a saved price list shared by invoices and enrollment
+  const [feePackages, setFeePackages] = useState([]);
+  const [packageForm, setPackageForm] = useState({ name: "", amount: "", period: "monthly" });
+  const [savingPackage, setSavingPackage] = useState(false);
+  const [packageError, setPackageError] = useState("");
+
+  // Batch roster editor (add or remove a student from one batch)
+  const [batchMembersModal, setBatchMembersModal] = useState(null);
+  const [batchMemberRows, setBatchMemberRows] = useState([]);
+  const [batchMemberSearch, setBatchMemberSearch] = useState("");
+  const [batchMemberLoading, setBatchMemberLoading] = useState(false);
+  const [batchMemberToAdd, setBatchMemberToAdd] = useState("");
+
+  // Rollover plan: renamed batches and the students continuing
+  const [rolloverPlan, setRolloverPlan] = useState([]);
+  const [passwordForm, setPasswordForm] = useState({
+    current_password: "",
+    new_password: "",
+    confirm_password: "",
+  });
+  const [changingPassword, setChangingPassword] = useState(false);
 
   // New Batch State
   const [showNewBatchModal, setShowNewBatchModal] = useState(false);
   const [newBatchName, setNewBatchName] = useState("");
-  const [newBatchYear, setNewBatchYear] = useState("2026-2027");
+  const [newBatchYear, setNewBatchYear] = useState(() => currentAcademicYear());
+
+  // Academic-year rollover
+  const [showRolloverModal, setShowRolloverModal] = useState(false);
+  const [rolloverYear, setRolloverYear] = useState("");
+  const [rolloverMoveStudents, setRolloverMoveStudents] = useState(true);
+  const [rolloverArchivePrevious, setRolloverArchivePrevious] = useState(true);
+  const [rollingOver, setRollingOver] = useState(false);
+  const [rolloverError, setRolloverError] = useState("");
 
   // New Student State
   const [showNewStudentModal, setShowNewStudentModal] = useState(false);
-  const [newStudent, setNewStudent] = useState({
-    batch_id: "",
-    full_name: "",
-    roll_no: "",
-    guardian_phone: "",
-    guardian_name: "",
-  });
+  const [newStudent, setNewStudent] = useState(EMPTY_NEW_STUDENT);
+  const [guardianLookup, setGuardianLookup] = useState(null);
+  const [studentDuplicate, setStudentDuplicate] = useState(null);
 
   // New Teacher State
   const [showNewTeacherModal, setShowNewTeacherModal] = useState(false);
@@ -127,6 +215,7 @@ export default function InstituteAdminDashboard() {
   const [showNewInvoiceModal, setShowNewInvoiceModal] = useState(false);
   const [newInvoice, setNewInvoice] = useState({
     student_id: "",
+    package_id: "",
     title: "Tuition Fee",
     amount_due: "",
     due_date: new Date().toISOString().split("T")[0],
@@ -158,6 +247,8 @@ export default function InstituteAdminDashboard() {
     address: "",
     invoice_prefix: "INV",
     receipt_prefix: "REC",
+    gstin: "",
+    gst_rate_percent: 18,
   });
   const [isSavingSettings, setIsSavingSettings] = useState(false);
 
@@ -237,6 +328,8 @@ export default function InstituteAdminDashboard() {
           address: data.institute.address || "",
           invoice_prefix: data.institute.invoice_prefix || "INV",
           receipt_prefix: data.institute.receipt_prefix || "REC",
+          gstin: data.institute.gstin || "",
+          gst_rate_percent: data.institute.gst_rate_percent ?? 18,
         });
         setBannerColor(data.institute.banner_color || "#4F46E5");
         setLogoPreview(data.institute.logo_url || null);
@@ -246,10 +339,12 @@ export default function InstituteAdminDashboard() {
       setLoading(false);
 
       fetchBatches(false);
-      fetchStudents(false);
+      fetchStudentStats();
+      loadRecentImports();
       fetchTeachers();
       fetchInvoices();
       fetchMessageJobs();
+      fetchFeePackages();
     }
     init();
   }, [router]);
@@ -274,7 +369,8 @@ export default function InstituteAdminDashboard() {
     showAssignTeacherModal ||
     showNewInvoiceModal ||
     showPaymentModal ||
-    showBulkInvoiceModal
+    showBulkInvoiceModal ||
+    showRolloverModal
   );
 
   const isAnyModalOpen = Boolean(
@@ -323,6 +419,7 @@ export default function InstituteAdminDashboard() {
       setShowNewInvoiceModal(false);
       setShowPaymentModal(false);
       setShowBulkInvoiceModal(false);
+      setShowRolloverModal(false);
     }
     window.addEventListener("keydown", handleEscape);
     return () => window.removeEventListener("keydown", handleEscape);
@@ -336,12 +433,332 @@ export default function InstituteAdminDashboard() {
     } catch (err) { console.error(err); }
   }
 
-  async function fetchStudents(includeArchived = showArchivedStudents) {
+  async function fetchStudents() {
     try {
-      const res = await fetch(`/api/students?include_archived=${includeArchived}`);
+      const params = new URLSearchParams({
+        include_archived: String(showArchivedStudents),
+        page: String(studentPage),
+        page_size: String(STUDENTS_PER_PAGE),
+        sort: studentSortField,
+        dir: studentSortDir,
+      });
+      if (searchStudent.trim()) params.set("q", searchStudent.trim());
+      if (filterBatchId) params.set("batch_id", filterBatchId);
+      const res = await fetch(`/api/students?${params.toString()}`);
       const json = await res.json();
-      if (json.data) setStudents(json.data);
+      if (json.data) {
+        const total = json.total ?? json.data.length;
+        setStudentFilterTotal(total);
+        // Archiving the last row of a page should not leave an empty page behind.
+        if (json.data.length === 0 && total > 0 && studentPage > 1) {
+          setStudentPage(Math.max(1, Math.ceil(total / STUDENTS_PER_PAGE)));
+          return;
+        }
+        setStudents(json.data);
+      }
     } catch (err) { console.error(err); }
+  }
+
+  async function fetchStudentStats() {
+    try {
+      const [totalRes, unassignedRes] = await Promise.all([
+        fetch("/api/students?count_only=1"),
+        fetch("/api/students?count_only=1&unassigned=1"),
+      ]);
+      const [totalJson, unassignedJson] = await Promise.all([
+        totalRes.json(),
+        unassignedRes.json(),
+      ]);
+      if (typeof totalJson.count === "number") setRosterTotal(totalJson.count);
+      if (typeof unassignedJson.count === "number") setUnassignedTotal(unassignedJson.count);
+    } catch (err) { console.error(err); }
+  }
+
+  async function loadStudentOptions() {
+    if (studentOptions.length > 0) return;
+    try {
+      const res = await fetch("/api/students");
+      const json = await res.json();
+      if (json.data) setStudentOptions(json.data);
+    } catch (err) { console.error(err); }
+  }
+
+  function openNewInvoiceModal() {
+    setShowNewInvoiceModal(true);
+    loadStudentOptions();
+  }
+
+  function openBulkInvoiceModal() {
+    setShowBulkInvoiceModal(true);
+    loadStudentOptions();
+  }
+
+  async function loadRecentImports() {
+    try {
+      const res = await fetch("/api/students/imports");
+      const json = await res.json();
+      if (json.data) setRecentImports(json.data);
+    } catch (err) { console.error(err); }
+  }
+
+  async function handleRevertImport(auditId) {
+    setRevertingImportId(auditId);
+    try {
+      const res = await fetch("/api/students/imports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ audit_id: auditId }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        toast.error(json.error || "Could not revert this import");
+        return;
+      }
+      toast.success(
+        json.skipped > 0
+          ? `${json.reverted} imported students removed, ${json.skipped} already changed`
+          : `${json.reverted} imported students removed`
+      );
+      setStudentOptions([]);
+      loadRecentImports();
+      fetchStudents();
+      fetchStudentStats();
+      fetchBatches(showArchivedBatches);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setRevertingImportId(null);
+    }
+  }
+
+  async function handleRestoreChecklist() {
+    setRestoringChecklist(true);
+    try {
+      const res = await fetch("/api/institutes/onboarding", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dismissed: false }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        toast.error(json.error || "Could not restore the setup checklist");
+        return;
+      }
+      setInstitute(prev => ({ ...prev, onboarding_dismissed_at: null }));
+      setActiveTab("overview");
+      toast.success("Setup checklist is visible on Overview again");
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setRestoringChecklist(false);
+    }
+  }
+
+  async function handleReverifyWhatsApp() {
+    setReverifyingWhatsApp(true);
+    try {
+      const res = await fetch("/api/institutes/onboarding", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reverify_whatsapp: true }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        toast.error(json.error || "Could not reset WhatsApp verification");
+        return;
+      }
+      setInstitute(prev => ({ ...prev, whatsapp_verified_at: null }));
+      setTestResult(null);
+      toast.success("Verification cleared. Send a fresh test message to re-verify.");
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setReverifyingWhatsApp(false);
+    }
+  }
+
+  async function fetchRolloverPreview() {
+    const year = rolloverYear.trim();
+    if (!year) {
+      setRolloverPreview(null);
+      return;
+    }
+    setLoadingRolloverPreview(true);
+    try {
+      const params = new URLSearchParams({
+        next_academic_year: year,
+        move_students: String(rolloverMoveStudents),
+        archive_previous: String(rolloverArchivePrevious),
+      });
+      const res = await fetch(`/api/batches/rollover?${params.toString()}`);
+      const json = await res.json();
+      setRolloverPreview(res.ok && json.success ? json : null);
+      setRolloverPlan(
+        res.ok && json.success
+          ? (json.batches || []).map((batch) => ({
+              id: batch.id,
+              name: batch.suggested_name || batch.name,
+              original_name: batch.name,
+              students: (batch.students || []).map((student) => ({ ...student, carry: true })),
+            }))
+          : []
+      );
+    } catch {
+      setRolloverPreview(null);
+      setRolloverPlan([]);
+    } finally {
+      setLoadingRolloverPreview(false);
+    }
+  }
+
+  async function fetchFeePackages() {
+    try {
+      const res = await fetch("/api/fees/packages");
+      const json = await res.json();
+      if (json.data) setFeePackages(json.data);
+    } catch (err) { console.error(err); }
+  }
+
+  const gstActive = Boolean(institute?.gstin);
+  const gstRate = Number(institute?.gst_rate_percent ?? 18) || 0;
+
+  // Pre-tax fee in, invoice total out. The arithmetic lives in
+  // lib/feePackages.mjs so previews and the invoice route cannot disagree.
+  function withGst(amountValue) {
+    return gstPreviewFromRupees(amountValue, institute);
+  }
+
+  async function handleCreatePackage(e) {
+    e.preventDefault();
+    setPackageError("");
+    setSavingPackage(true);
+    try {
+      const res = await fetch("/api/fees/packages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...packageForm, amount: Number(packageForm.amount) }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setPackageError(json.error || "Could not save the package");
+        return;
+      }
+      setPackageForm({ name: "", amount: "", period: "monthly" });
+      fetchFeePackages();
+      toast.success("Fee package saved");
+    } catch (err) {
+      setPackageError(err.message);
+    } finally {
+      setSavingPackage(false);
+    }
+  }
+
+  async function handleTogglePackage(pkg) {
+    try {
+      const res = await fetch("/api/fees/packages", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: pkg.id, is_active: !pkg.is_active }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        toast.error(json.error || "Could not update the package");
+        return;
+      }
+      fetchFeePackages();
+    } catch (err) {
+      toast.error(err.message);
+    }
+  }
+
+  async function loadBatchMembers(batch, search = "") {
+    if (!batch) return;
+    setBatchMemberLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (search.trim()) params.set("q", search.trim());
+      const res = await fetch(`/api/batches/${batch.id}/students?${params.toString()}`);
+      const json = await res.json();
+      if (json.data) setBatchMemberRows(json.data);
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setBatchMemberLoading(false);
+    }
+  }
+
+  function openBatchMembers(batch) {
+    setBatchMembersModal(batch);
+    setBatchMemberSearch("");
+    setBatchMemberToAdd("");
+    setBatchMemberRows([]);
+    loadStudentOptions();
+    loadBatchMembers(batch);
+  }
+
+  async function handleAddBatchMember(e) {
+    e.preventDefault();
+    if (!batchMembersModal || !batchMemberToAdd) return;
+    try {
+      const res = await fetch(`/api/batches/${batchMembersModal.id}/students`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ student_ids: [batchMemberToAdd] }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        toast.error(json.error || "Could not add the student");
+        return;
+      }
+      setBatchMemberToAdd("");
+      loadBatchMembers(batchMembersModal, batchMemberSearch);
+      fetchBatches(showArchivedBatches);
+      setStudentOptions([]);
+      toast.success(json.added > 0 ? "Student added to the batch" : "That student is already on this batch");
+    } catch (err) {
+      toast.error(err.message);
+    }
+  }
+
+  async function handleRemoveBatchMember(student) {
+    if (!batchMembersModal) return;
+    try {
+      const res = await fetch(`/api/batches/${batchMembersModal.id}/students?student_id=${student.id}`, {
+        method: "DELETE",
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        toast.error(json.error || "Could not remove the student");
+        return;
+      }
+      loadBatchMembers(batchMembersModal, batchMemberSearch);
+      fetchBatches(showArchivedBatches);
+      setStudentOptions([]);
+      toast.success(`${student.full_name} removed from this batch`);
+    } catch (err) {
+      toast.error(err.message);
+    }
+  }
+
+  function toggleRolloverStudent(batchId, studentId) {
+    setRolloverPlan((plan) =>
+      plan.map((batch) =>
+        batch.id === batchId
+          ? {
+              ...batch,
+              students: batch.students.map((student) =>
+                student.id === studentId ? { ...student, carry: !student.carry } : student
+              ),
+            }
+          : batch
+      )
+    );
+  }
+
+  function renameRolloverBatch(batchId, name) {
+    setRolloverPlan((plan) =>
+      plan.map((batch) => (batch.id === batchId ? { ...batch, name } : batch))
+    );
   }
 
   async function fetchTeachers() {
@@ -366,6 +783,205 @@ export default function InstituteAdminDashboard() {
       const json = await res.json();
       if (json.data) setMessageJobs(json.data);
     } catch (err) { console.error(err); }
+  }
+
+  const PAYMENTS_PER_PAGE = 8;
+
+  async function fetchRecentPayments(page = 1) {
+    setLoadingPayments(true);
+    try {
+      const res = await fetch(`/api/fees/payments?page=${page}&page_size=${PAYMENTS_PER_PAGE}`);
+      const json = await res.json();
+      if (Array.isArray(json.data)) {
+        setRecentPayments(json.data);
+        setPaymentsTotal(Number(json.total || 0));
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoadingPayments(false);
+    }
+  }
+
+  async function fetchAuditLogs() {
+    setLoadingAudit(true);
+    try {
+      const res = await fetch("/api/admin/audit?limit=25");
+      const json = await res.json();
+      if (Array.isArray(json.logs)) setAuditLogs(json.logs);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoadingAudit(false);
+    }
+  }
+
+  async function handleCancelInvoice(inv) {
+    if (!confirm(`Cancel invoice ${inv.invoice_no}? It stops counting as dues and cannot be restored.`)) return;
+    setCancellingInvoiceId(inv.id);
+    try {
+      const res = await fetch(`/api/fees/invoices?id=${inv.id}`, { method: "DELETE" });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        fetchInvoices();
+        toast.success(json.message || "Invoice cancelled");
+      } else {
+        toast.error(json.error || "Failed to cancel invoice");
+      }
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setCancellingInvoiceId(null);
+    }
+  }
+
+  async function handleReversePayment(payment) {
+    const reason = prompt(
+      `Reverse receipt ${payment.receipt_no} of ${formatCurrency(payment.amount)}?\n\nReason (optional):`
+    );
+    if (reason === null) return;
+
+    setReversingPaymentId(payment.id);
+    try {
+      const res = await fetch("/api/fees/payments", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: payment.id, reason }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        fetchInvoices();
+        fetchRecentPayments(paymentsPage);
+        toast.success(json.message || "Payment reversed");
+      } else {
+        toast.error(json.error || "Failed to reverse payment");
+      }
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setReversingPaymentId(null);
+    }
+  }
+
+  async function handleToggleTeacherActive(teacher) {
+    const nextActive = !teacher.is_active;
+    const promptText = nextActive
+      ? `Restore sign-in access for ${teacher.full_name}?`
+      : `Deactivate ${teacher.full_name}? They are signed out and cannot log in until restored.`;
+    if (!confirm(promptText)) return;
+
+    setTogglingTeacherId(teacher.id);
+    try {
+      const res = await fetch("/api/teachers", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ teacher_id: teacher.id, is_active: nextActive }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        fetchTeachers();
+        toast.success(json.message || "Staff access updated");
+      } else {
+        toast.error(json.error || "Failed to update staff access");
+      }
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setTogglingTeacherId(null);
+    }
+  }
+
+  function openEditInvoice(inv) {
+    setEditInvoice(inv);
+    setEditInvoiceForm({
+      title: inv.title || "",
+      amount_due: (Number(inv.amount_due || 0) / 100).toString(),
+      due_date: inv.due_date || "",
+    });
+  }
+
+  async function handleUpdateInvoice(e) {
+    e.preventDefault();
+    if (!editInvoice) return;
+    setSavingInvoiceEdit(true);
+    try {
+      const res = await fetch("/api/fees/invoices", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editInvoice.id,
+          title: editInvoiceForm.title,
+          amount_due: editInvoiceForm.amount_due,
+          due_date: editInvoiceForm.due_date,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setEditInvoice(null);
+        fetchInvoices();
+        toast.success(json.message || "Invoice updated");
+      } else {
+        toast.error(json.error || "Failed to update invoice");
+      }
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setSavingInvoiceEdit(false);
+    }
+  }
+
+  async function handleChangePassword(e) {
+    e.preventDefault();
+    if (passwordForm.new_password !== passwordForm.confirm_password) {
+      toast.error("The new password and confirmation do not match");
+      return;
+    }
+
+    setChangingPassword(true);
+    try {
+      const res = await fetch("/api/auth/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          current_password: passwordForm.current_password,
+          new_password: passwordForm.new_password,
+        }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        setPasswordForm({ current_password: "", new_password: "", confirm_password: "" });
+        toast.success("Password updated. Use it the next time you sign in.");
+      } else {
+        toast.error(json.error || "Failed to change password");
+      }
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setChangingPassword(false);
+    }
+  }
+
+  async function handleRetryJob(job) {
+    if (!confirm(`Re-send ${job.failed_count} failed message(s) from this dispatch?`)) return;
+    setRetryingJobId(job.id);
+    try {
+      const res = await fetch("/api/messages/retry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ job_id: job.id }),
+      });
+      const json = await res.json();
+      if (res.ok && json.success) {
+        fetchMessageJobs();
+        toast.success(json.message || "Failed messages re-sent");
+      } else {
+        toast.error(json.error || "Retry failed");
+      }
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setRetryingJobId(null);
+    }
   }
 
   function handleCopyAdmitLink() {
@@ -456,7 +1072,7 @@ export default function InstituteAdminDashboard() {
         fetchBatches(showArchivedBatches);
         if (json.inviteLink && navigator?.clipboard?.writeText) {
           navigator.clipboard.writeText(json.inviteLink).catch(() => {});
-          toast.success(`${json.message} — Setup link copied to clipboard!`);
+          toast.success(`${json.message}. Setup link copied to clipboard.`);
         } else {
           toast.success(json.message || "Teacher account created!");
         }
@@ -526,20 +1142,101 @@ export default function InstituteAdminDashboard() {
       const res = await fetch("/api/students", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newStudent),
+        body: JSON.stringify({
+          ...newStudent,
+          monthly_fee: newStudent.monthly_fee === "" ? null : Number(newStudent.monthly_fee),
+        }),
       });
       const json = await res.json();
       if (json.success) {
+        const siblingCount = json.siblings?.length || 0;
         setShowNewStudentModal(false);
-        setNewStudent({ batch_id: "", full_name: "", roll_no: "", guardian_phone: "", guardian_name: "" });
-        fetchStudents(showArchivedStudents);
+        setNewStudent(EMPTY_NEW_STUDENT);
+        setGuardianLookup(null);
+        setStudentDuplicate(null);
+        setStudentOptions([]);
+        fetchStudents();
+        fetchStudentStats();
         fetchBatches(showArchivedBatches);
-        toast.success("Student enrolled successfully!");
+        toast.success(
+          siblingCount > 0
+            ? `Student enrolled. This guardian now has ${siblingCount + 1} students.`
+            : "Student enrolled successfully!"
+        );
+      } else if (json.code === "DUPLICATE_STUDENT") {
+        setStudentDuplicate(json);
+        toast.error(json.error);
       } else {
         toast.error(json.error || "Failed to enroll student");
       }
     } catch (err) {
       toast.error(err.message);
+    }
+  }
+
+  async function lookupGuardian(phone) {
+    if (!isValidIndianMobile(phone)) {
+      setGuardianLookup(null);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/students/lookup?phone=${encodeURIComponent(phone)}`);
+      const json = await res.json();
+      setGuardianLookup(json.data || null);
+    } catch {
+      setGuardianLookup(null);
+    }
+  }
+
+  function openNewStudentModal() {
+    setNewStudent(EMPTY_NEW_STUDENT);
+    setGuardianLookup(null);
+    setStudentDuplicate(null);
+    setShowNewStudentModal(true);
+  }
+
+  async function handleRolloverYear(e) {
+    e.preventDefault();
+    setRollingOver(true);
+    setRolloverError("");
+    try {
+      const res = await fetch("/api/batches/rollover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          next_academic_year: rolloverYear.trim(),
+          move_students: rolloverMoveStudents,
+          archive_previous: rolloverArchivePrevious,
+          ...(rolloverPlan.length > 0
+            ? {
+                batches: rolloverPlan.map((batch) => ({
+                  batch_id: batch.id,
+                  name: batch.name.trim() || batch.original_name,
+                  student_ids: rolloverMoveStudents
+                    ? batch.students.filter((student) => student.carry).map((student) => student.id)
+                    : [],
+                })),
+              }
+            : {}),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setRolloverError(json.error || "Rollover failed.");
+        return;
+      }
+      setShowRolloverModal(false);
+      fetchBatches(showArchivedBatches);
+      if (rolloverMoveStudents) fetchStudents(showArchivedStudents);
+      toast.success(
+        `${json.batches_created} batches created for ${json.academic_year}` +
+          (rolloverMoveStudents ? `, ${json.students_moved} students carried forward` : "") +
+          (json.students_marked_left > 0 ? `, ${json.students_marked_left} marked as left` : "")
+      );
+    } catch (err) {
+      setRolloverError(err.message);
+    } finally {
+      setRollingOver(false);
     }
   }
 
@@ -549,7 +1246,9 @@ export default function InstituteAdminDashboard() {
       const json = await res.json();
       if (json.success) {
         setArchiveModalStudent(null);
-        fetchStudents(showArchivedStudents);
+        setStudentOptions([]);
+        fetchStudents();
+        fetchStudentStats();
         fetchBatches(showArchivedBatches);
         toast.success(`Student ${student.full_name} archived`);
       } else {
@@ -569,7 +1268,9 @@ export default function InstituteAdminDashboard() {
       });
       const json = await res.json();
       if (json.success) {
-        fetchStudents(showArchivedStudents);
+        setStudentOptions([]);
+        fetchStudents();
+        fetchStudentStats();
         fetchBatches(showArchivedBatches);
         toast.success(`Student ${student.full_name} restored`);
       } else {
@@ -592,7 +1293,7 @@ export default function InstituteAdminDashboard() {
       const json = await res.json();
       if (json.success) {
         setShowNewInvoiceModal(false);
-        setNewInvoice({ student_id: "", title: "Tuition Fee", amount_due: "", due_date: new Date().toISOString().split("T")[0] });
+        setNewInvoice({ student_id: "", package_id: "", title: "Tuition Fee", amount_due: "", due_date: new Date().toISOString().split("T")[0] });
         fetchInvoices();
         toast.success("Fee invoice generated successfully!");
       } else {
@@ -605,8 +1306,8 @@ export default function InstituteAdminDashboard() {
 
   async function handleCreateBulkInvoice(e) {
     e.preventDefault();
-    if (!bulkInvoice.batch_id || !bulkInvoice.title.trim() || !bulkInvoice.amount_due || !bulkInvoice.due_date) {
-      toast.error("Please fill in all bulk invoice fields");
+    if (!bulkInvoice.batch_id || !bulkInvoice.title.trim() || !bulkInvoice.due_date) {
+      toast.error("Choose a batch, a description and a due date");
       return;
     }
     setCreatingBulkInvoice(true);
@@ -616,6 +1317,7 @@ export default function InstituteAdminDashboard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           bulk_batch_id: bulkInvoice.batch_id,
+          package_id: bulkInvoice.package_id || null,
           title: bulkInvoice.title.trim(),
           amount_due: bulkInvoice.amount_due,
           due_date: bulkInvoice.due_date,
@@ -626,6 +1328,7 @@ export default function InstituteAdminDashboard() {
         setShowBulkInvoiceModal(false);
         setBulkInvoice({
           batch_id: "",
+          package_id: "",
           title: "Monthly Tuition Fee",
           amount_due: "",
           due_date: new Date().toISOString().split("T")[0],
@@ -826,6 +1529,9 @@ export default function InstituteAdminDashboard() {
       if (json.usedThisMonth !== undefined && institute) {
         setInstitute({ ...institute, messages_sent_this_month: json.usedThisMonth });
       }
+      if (json.success && json.whatsapp_verified_at) {
+        setInstitute(prev => ({ ...prev, whatsapp_verified_at: json.whatsapp_verified_at }));
+      }
     } catch (err) {
       setTestResult({ success: false, error: err.message });
     } finally {
@@ -864,6 +1570,9 @@ export default function InstituteAdminDashboard() {
     usagePercentage >= 75 ? "bg-ochre" :
     "bg-stamp";
 
+  const trialState = computeTrialState(institute);
+  const activeBatchList = batches.filter(b => !b.deleted_at);
+
   const supportEmail = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@coachingpulse.in";
 
   // Every dialog in this ledger shares one keyboard contract: Escape closes the
@@ -876,12 +1585,34 @@ export default function InstituteAdminDashboard() {
   useDialogKeys(Boolean(showAssignTeacherModal && selectedBatchForAssign), () => setShowAssignTeacherModal(false));
   useDialogKeys(showNewInvoiceModal, () => setShowNewInvoiceModal(false));
   useDialogKeys(Boolean(showPaymentModal && selectedInvoiceForPayment), () => setShowPaymentModal(false));
+  useDialogKeys(Boolean(editInvoice), () => setEditInvoice(null));
   useDialogKeys(showBulkInvoiceModal, () => setShowBulkInvoiceModal(false));
 
   // Reset student pagination when filters change
   useEffect(() => {
     setStudentPage(1);
-  }, [searchStudent, filterBatchId, showArchivedStudents]);
+  }, [searchStudent, filterBatchId, showArchivedStudents, studentSortField, studentSortDir]);
+
+  // Search, filter, sort and paging run on the server; the roster never has to
+  // be loaded whole just to show 25 rows.
+  useEffect(() => {
+    if (loading) return;
+    fetchStudents();
+  }, [
+    loading,
+    studentPage,
+    searchStudent,
+    filterBatchId,
+    showArchivedStudents,
+    studentSortField,
+    studentSortDir,
+  ]);
+
+  useEffect(() => {
+    if (!showRolloverModal) return;
+    const timer = setTimeout(fetchRolloverPreview, 350);
+    return () => clearTimeout(timer);
+  }, [showRolloverModal, rolloverYear, rolloverMoveStudents, rolloverArchivePrevious]);
 
   // Typing filters a long roster, so let the keystroke paint before the
   // expensive filter and sort run.
@@ -893,27 +1624,40 @@ export default function InstituteAdminDashboard() {
   useEffect(() => { setInvoicePage(1); }, [feeFilterBatchId, feeFilterStatus]);
   useEffect(() => { setJobPage(1); }, [messageJobs.length]);
 
+  useEffect(() => {
+    if (activeTab === "fees") fetchRecentPayments(paymentsPage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, paymentsPage]);
+
+  useEffect(() => {
+    if (activeTab === "settings") fetchAuditLogs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab]);
+
   const [invoicePage, setInvoicePage] = useState(1);
   const [jobPage, setJobPage] = useState(1);
   const INVOICES_PER_PAGE = 25;
   const JOBS_PER_PAGE = 20;
 
   // Computed Overview Metrics
-  const totalStudents = students.filter(s => !s.deleted_at && s.is_active).length;
+  const totalStudents = rosterTotal;
   const totalBatches = batches.filter(b => !b.deleted_at && b.is_active).length;
   const totalTeachers = teachers.length;
   let totalRevenueCollectedPaise = 0;
   let totalRevenueDuePaise = 0;
   invoices.forEach(inv => {
+    if (inv.status === "cancelled") return;
     totalRevenueCollectedPaise += Number(inv.amount_paid || 0);
     totalRevenueDuePaise += Number(inv.amount_due || 0);
   });
 
   // Overview Command Center Action Items
   const todayStr = new Date().toISOString().split("T")[0];
-  const overdueInvoices = invoices.filter(inv => inv.status !== "paid" && inv.due_date < todayStr);
+  const overdueInvoices = invoices.filter(
+    inv => inv.status !== "paid" && inv.status !== "cancelled" && inv.due_date < todayStr
+  );
   const dueSoonInvoices = invoices.filter(inv => {
-    if (inv.status === "paid" || inv.due_date < todayStr) return false;
+    if (inv.status === "paid" || inv.status === "cancelled" || inv.due_date < todayStr) return false;
     const dueTime = new Date(inv.due_date).getTime();
     const nowTime = new Date(todayStr).getTime();
     const diffDays = Math.ceil((dueTime - nowTime) / (1000 * 60 * 60 * 24));
@@ -929,15 +1673,7 @@ export default function InstituteAdminDashboard() {
     0
   );
 
-  const unassignedStudents = students.filter(s => !s.deleted_at && !s.batch_id);
-
-  // Student Filter, Sort, & Pagination
-  const filteredStudents = useMemo(() => students.filter(s => {
-    const matchesSearch = s.full_name?.toLowerCase().includes(searchStudent.toLowerCase()) ||
-      s.guardian_phone?.includes(searchStudent) || s.roll_no?.includes(searchStudent);
-    const matchesBatch = filterBatchId ? s.batch_id === filterBatchId : true;
-    return matchesSearch && matchesBatch;
-  }), [students, searchStudent, filterBatchId]);
+  const unassignedCount = unassignedTotal;
 
   function toggleStudentSort(field) {
     if (studentSortField === field) {
@@ -949,27 +1685,7 @@ export default function InstituteAdminDashboard() {
     setStudentPage(1);
   }
 
-  const sortedStudents = useMemo(() => [...filteredStudents].sort((a, b) => {
-    let aVal = "", bVal = "";
-    if (studentSortField === "roll_no") {
-      aVal = String(a.roll_no || "");
-      bVal = String(b.roll_no || "");
-    } else if (studentSortField === "batch") {
-      aVal = a.batches?.name || "";
-      bVal = b.batches?.name || "";
-    } else {
-      aVal = a.full_name || "";
-      bVal = b.full_name || "";
-    }
-    const cmp = aVal.localeCompare(bVal, undefined, { numeric: true, sensitivity: "base" });
-    return studentSortDir === "asc" ? cmp : -cmp;
-  }), [filteredStudents, studentSortField, studentSortDir]);
-
-  const totalStudentPages = Math.max(1, Math.ceil(sortedStudents.length / STUDENTS_PER_PAGE));
-  const paginatedStudents = sortedStudents.slice(
-    (studentPage - 1) * STUDENTS_PER_PAGE,
-    studentPage * STUDENTS_PER_PAGE
-  );
+  const totalStudentPages = Math.max(1, Math.ceil(studentFilterTotal / STUDENTS_PER_PAGE));
 
   // Fee Tab Sticky Filtered Invoices
   const filteredInvoices = useMemo(() => invoices.filter(inv => {
@@ -995,6 +1711,7 @@ export default function InstituteAdminDashboard() {
   let filteredFeeDuePaise = 0;
   let filteredFeePaidPaise = 0;
   filteredInvoices.forEach(inv => {
+    if (inv.status === "cancelled") return;
     filteredFeeDuePaise += Number(inv.amount_due || 0);
     filteredFeePaidPaise += Number(inv.amount_paid || 0);
   });
@@ -1009,12 +1726,6 @@ export default function InstituteAdminDashboard() {
     { id: "messages", label: "WhatsApp Outbox", icon: MessageSquare },
     { id: "settings", label: "Institute Settings", icon: Settings },
   ];
-
-  const inputClass =
-    "w-full bg-paper border border-rule-strong rounded-lg px-3.5 min-h-[44px] text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp transition-colors";
-
-  const selectClass =
-    "bg-paper border border-rule-strong rounded-lg px-3 min-h-[44px] text-base sm:text-sm text-ink focus:outline-none focus:border-stamp transition-colors";
 
   if (loading) {
     return <PortalSkeleton label="Loading institute ledger" />;
@@ -1204,43 +1915,32 @@ export default function InstituteAdminDashboard() {
                 </span>
               </div>
 
-              {/* Low Quota / Quota Exhausted Alert Banner on Overview */}
-              {(isQuotaReached || usagePercentage >= 80) && (
-                <div
-                  className={`p-3.5 rounded-lg border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
-                    isQuotaReached
-                      ? "bg-terracotta-soft/50 border-terracotta/25 text-terracotta-ink"
-                      : "bg-ochre-soft/60 border-ochre/25 text-ochre-ink"
-                  }`}
-                >
-                  <div className="flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 shrink-0" />
-                    <span>
-                      {isQuotaReached
-                        ? "Monthly WhatsApp allowance reached (0 messages remaining). Outbound notifications are paused."
-                        : `Low WhatsApp allowance: ${usagePercentage}% used (${Math.max(
-                            0,
-                            effectiveLimit - messagesUsedThisMonth
-                          ).toLocaleString("en-IN")} messages remaining).`}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowPlanUpgradeModal(true)}
-                    className="px-3 min-h-[36px] rounded-md bg-ink text-white font-semibold text-xs shrink-0"
-                  >
-                    Request More Messages
-                  </button>
-                </div>
+              <UsageBanners
+                trialState={trialState}
+                isQuotaReached={isQuotaReached}
+                usagePercentage={usagePercentage}
+                effectiveLimit={effectiveLimit}
+                messagesUsedThisMonth={messagesUsedThisMonth}
+                onUpgrade={() => setShowPlanUpgradeModal(true)}
+              />
+
+              {/* First-run path when no batch exists yet */}
+              {!activeBatchList.length && (
+                <FirstRunSetup
+                  onBatchCreated={() => fetchBatches(showArchivedBatches)}
+                  onNavigate={(tab) => setActiveTab(tab)}
+                />
               )}
 
               {/* Onboarding Checklist for campus setup */}
               <OnboardingChecklist
                 institute={institute}
                 students={students}
+                studentCount={rosterTotal}
                 batches={batches}
                 invoices={invoices}
                 onNavigate={(tab) => setActiveTab(tab)}
+                onInstituteUpdate={(patch) => setInstitute(prev => ({ ...prev, ...patch }))}
               />
 
               {/* 4 KPI Ledger Cards (Attio-style 3px semantic left borders) */}
@@ -1454,13 +2154,13 @@ export default function InstituteAdminDashboard() {
                   </div>
                 </div>
 
-                {unassignedStudents.length > 0 && (
+                {unassignedCount > 0 && (
                   <div className="p-3.5 bg-ochre-soft/50 border border-ochre/25 rounded-md text-xs text-ink flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Users className="w-4 h-4 text-ochre-ink shrink-0" />
                       <span>
-                        <strong className="tnum">{unassignedStudents.length}</strong> enrolled{" "}
-                        {unassignedStudents.length === 1 ? "student has" : "students have"} not been assigned to an academic batch.
+                        <strong className="tnum">{unassignedCount}</strong> enrolled{" "}
+                        {unassignedCount === 1 ? "student has" : "students have"} not been assigned to an academic batch.
                       </span>
                     </div>
                     <button
@@ -1482,7 +2182,7 @@ export default function InstituteAdminDashboard() {
                 <div className="flex flex-wrap gap-3">
                   <button
                     type="button"
-                    onClick={() => setShowNewStudentModal(true)}
+                    onClick={openNewStudentModal}
                     className="inline-flex items-center gap-2 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-lg"
                   >
                     <Plus className="w-4 h-4" />
@@ -1498,7 +2198,7 @@ export default function InstituteAdminDashboard() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => setShowBulkInvoiceModal(true)}
+                    onClick={openBulkInvoiceModal}
                     className="inline-flex items-center gap-2 px-4 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
                   >
                     <FileSpreadsheet className="w-4 h-4 text-stamp-ink" />
@@ -1564,6 +2264,20 @@ export default function InstituteAdminDashboard() {
 
                   <button
                     type="button"
+                    onClick={() => {
+                      const base = activeBatchList[0]?.academic_year || currentAcademicYear();
+                      setRolloverYear(nextAcademicYear(base));
+                      setRolloverError("");
+                      setShowRolloverModal(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5 text-stamp-ink" />
+                    <span>Roll over year</span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => setShowNewBatchModal(true)}
                     className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-lg"
                   >
@@ -1572,6 +2286,15 @@ export default function InstituteAdminDashboard() {
                   </button>
                 </div>
               </div>
+
+              <UsageBanners
+                trialState={trialState}
+                isQuotaReached={isQuotaReached}
+                usagePercentage={usagePercentage}
+                effectiveLimit={effectiveLimit}
+                messagesUsedThisMonth={messagesUsedThisMonth}
+                onUpgrade={() => setShowPlanUpgradeModal(true)}
+              />
 
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                 {batches.map(b => {
@@ -1619,6 +2342,13 @@ export default function InstituteAdminDashboard() {
                         <div className="flex items-center gap-2 shrink-0">
                           {!isArchived ? (
                             <>
+                              <button
+                                type="button"
+                                onClick={() => openBatchMembers(b)}
+                                className="text-xs text-ink-muted hover:text-ink font-semibold min-h-[44px] px-2.5 inline-flex items-center rounded border border-rule bg-paper"
+                              >
+                                Students
+                              </button>
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1680,9 +2410,18 @@ export default function InstituteAdminDashboard() {
                     <UploadCloud className="w-4 h-4 text-stamp-ink" />
                     <span>Import Excel</span>
                   </button>
+                  <a
+                    href={`/api/students/export?include_archived=${showArchivedStudents}${filterBatchId ? `&batch_id=${filterBatchId}` : ""}`}
+                    download
+                    className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
+                    title="Export the current roster as CSV"
+                  >
+                    <Download className="w-4 h-4 text-ink-muted" />
+                    <span>Export CSV</span>
+                  </a>
                   <button
                     type="button"
-                    onClick={() => setShowNewStudentModal(true)}
+                    onClick={openNewStudentModal}
                     className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-lg"
                   >
                     <Plus className="w-4 h-4" />
@@ -1714,7 +2453,7 @@ export default function InstituteAdminDashboard() {
                     aria-label="Filter students by batch"
                     value={filterBatchId}
                     onChange={e => setFilterBatchId(e.target.value)}
-                    className={selectClass}
+                    className={SELECT_CLASS}
                   >
                     <option value="">All Batches</option>
                     {batches.map(b => (
@@ -1729,7 +2468,6 @@ export default function InstituteAdminDashboard() {
                     checked={showArchivedStudents}
                     onChange={e => {
                       setShowArchivedStudents(e.target.checked);
-                      fetchStudents(e.target.checked);
                     }}
                     className="rounded border-rule-strong text-stamp-ink focus:ring-stamp"
                   />
@@ -1737,14 +2475,71 @@ export default function InstituteAdminDashboard() {
                 </label>
               </div>
 
+              <UsageBanners
+                trialState={trialState}
+                isQuotaReached={isQuotaReached}
+                usagePercentage={usagePercentage}
+                effectiveLimit={effectiveLimit}
+                messagesUsedThisMonth={messagesUsedThisMonth}
+                onUpgrade={() => setShowPlanUpgradeModal(true)}
+              />
+
+              {/* Recent roster imports, revertable while their students are untouched */}
+              {recentImports.length > 0 && (
+                <div className="panel p-4 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                      Recent imports
+                    </h3>
+                    <span className="text-[11px] text-ink-subtle">
+                      Undo removes only the rows that import added
+                    </span>
+                  </div>
+                  <div className="divide-y divide-rule">
+                    {recentImports.map((item) => (
+                      <div
+                        key={item.id}
+                        className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <span className="font-medium text-ink">
+                            {item.insert} new, {item.update} updated
+                          </span>
+                          <span className="text-ink-muted"> · {formatDate(item.created_at)}</span>
+                        </div>
+                        {item.reverted_at ? (
+                          <span className="text-[11px] font-semibold text-ink-muted">
+                            Reverted
+                          </span>
+                        ) : item.inserted_ids.length > 0 ? (
+                          <button
+                            type="button"
+                            onClick={() => handleRevertImport(item.id)}
+                            disabled={revertingImportId === item.id}
+                            className="inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-md bg-paper border border-rule-strong text-[11px] font-semibold text-terracotta-ink disabled:opacity-50"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>
+                              {revertingImportId === item.id ? "Reverting..." : "Revert this import"}
+                            </span>
+                          </button>
+                        ) : (
+                          <span className="text-[11px] text-ink-subtle">No new rows</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {/* Mobile Stacked Cards (Attio 3px left-accent pattern) */}
               <div className="md:hidden space-y-3">
-                {paginatedStudents.length === 0 ? (
+                {students.length === 0 ? (
                   <div className="panel py-8 text-center text-ink-muted text-xs">
                     No students found matching your criteria.
                   </div>
                 ) : (
-                  paginatedStudents.map(s => {
+                  students.map(s => {
                     const isArchived = Boolean(s.deleted_at);
                     return (
                       <div
@@ -1768,7 +2563,7 @@ export default function InstituteAdminDashboard() {
                             <div className="text-xs text-ink-muted mt-0.5 flex flex-wrap items-center gap-2">
                               <span className="font-mono tnum">Roll: {s.roll_no || "-"}</span>
                               <span>·</span>
-                              <span>{s.batches?.name || "General"}</span>
+                              <span>{s.batch_names?.length ? s.batch_names.join(", ") : s.batches?.name || "General"}</span>
                             </div>
                           </div>
                           {isArchived && (
@@ -1810,10 +2605,11 @@ export default function InstituteAdminDashboard() {
                               <button
                                 type="button"
                                 onClick={() => setArchiveModalStudent(s)}
-                                className="ml-auto min-w-[44px] min-h-[44px] flex items-center justify-center text-ink-subtle hover:text-terracotta-ink hover:bg-terracotta-soft/50 rounded-md border border-rule"
-                                aria-label={`Archive ${s.full_name}`}
+                                className="ml-auto inline-flex items-center gap-1 px-3 min-h-[44px] text-ink-subtle hover:text-terracotta-ink hover:bg-terracotta-soft/50 rounded-md border border-rule"
+                                aria-label={`Remove ${s.full_name}`}
                               >
                                 <Archive className="w-4 h-4" />
+                                <span>Remove</span>
                               </button>
                             </>
                           ) : (
@@ -1883,14 +2679,14 @@ export default function InstituteAdminDashboard() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-rule">
-                      {paginatedStudents.length === 0 ? (
+                      {students.length === 0 ? (
                         <tr>
                           <td colSpan={5} className="py-10 text-center text-ink-muted text-xs">
                             No students found matching your criteria.
                           </td>
                         </tr>
                       ) : (
-                        paginatedStudents.map(s => {
+                        students.map(s => {
                           const isArchived = Boolean(s.deleted_at);
                           return (
                             <tr
@@ -1921,7 +2717,7 @@ export default function InstituteAdminDashboard() {
                                 </div>
                               </td>
                               <td className="py-3 px-4 text-xs text-ink font-medium">
-                                {s.batches?.name || "General"}
+                                {s.batch_names?.length ? s.batch_names.join(", ") : s.batches?.name || "General"}
                               </td>
                               <td className="py-3 px-4 text-xs font-mono text-ink-muted tnum">
                                 {s.guardian_phone}
@@ -1954,11 +2750,12 @@ export default function InstituteAdminDashboard() {
                                     <button
                                       type="button"
                                       onClick={() => setArchiveModalStudent(s)}
-                                      className="min-w-[44px] min-h-[44px] text-ink-subtle hover:text-terracotta-ink hover:bg-terracotta-soft/50 rounded-md inline-flex items-center justify-center"
-                                      title="Archive Student (Soft Delete)"
-                                      aria-label={`Archive ${s.full_name}`}
+                                      className="px-3 min-h-[44px] text-ink-subtle hover:text-terracotta-ink hover:bg-terracotta-soft/50 rounded-md inline-flex items-center justify-center gap-1"
+                                      title="Remove student (keeps academic and fee records)"
+                                      aria-label={`Remove ${s.full_name}`}
                                     >
                                       <Archive className="w-4 h-4" />
+                                      <span>Remove</span>
                                     </button>
                                   </>
                                 ) : (
@@ -1982,7 +2779,7 @@ export default function InstituteAdminDashboard() {
               </div>
 
               {/* Pagination Controls */}
-              {sortedStudents.length > 0 && (
+              {studentFilterTotal > 0 && (
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 panel text-xs text-ink-muted">
                   <div className="tnum">
                     Showing{" "}
@@ -1991,10 +2788,10 @@ export default function InstituteAdminDashboard() {
                     </span>{" "}
                     to{" "}
                     <span className="font-semibold text-ink">
-                      {Math.min(studentPage * STUDENTS_PER_PAGE, sortedStudents.length)}
+                      {Math.min(studentPage * STUDENTS_PER_PAGE, studentFilterTotal)}
                     </span>{" "}
                     of{" "}
-                    <span className="font-semibold text-ink font-mono">{sortedStudents.length}</span> students
+                    <span className="font-semibold text-ink font-mono">{studentFilterTotal}</span> students
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -2064,6 +2861,27 @@ export default function InstituteAdminDashboard() {
                       <div className="font-serif text-base font-medium text-ink">{t.full_name}</div>
                       <div className="text-xs font-mono text-ink-muted break-all">{t.email}</div>
                       <div className="text-xs font-mono text-ink-muted tnum">Phone: {t.phone || "-"}</div>
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <span
+                          className={`text-[11px] font-semibold uppercase tracking-wider ${
+                            t.is_active === false ? "text-ink-subtle" : "text-stamp-ink"
+                          }`}
+                        >
+                          {t.is_active === false ? "Deactivated" : "Active"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleTeacherActive(t)}
+                          disabled={togglingTeacherId === t.id}
+                          className="px-3 min-h-[40px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-medium rounded-md disabled:opacity-50"
+                        >
+                          {togglingTeacherId === t.id
+                            ? "Saving..."
+                            : t.is_active === false
+                            ? "Restore access"
+                            : "Deactivate"}
+                        </button>
+                      </div>
                       <div className="pt-2 border-t border-rule space-y-2">
                         {t.assigned_batches?.length > 0 ? (
                           <div className="flex flex-wrap gap-1.5">
@@ -2115,13 +2933,14 @@ export default function InstituteAdminDashboard() {
                         <th className="py-3 px-4">Email</th>
                         <th className="py-3 px-4">Contact Phone</th>
                         <th className="py-3 px-4">Assigned Cohorts</th>
+                        <th className="py-3 px-4 text-center">Access</th>
                         <th className="py-3 px-4 text-right">Setup Invite</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-rule">
                       {teachers.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="py-10 text-center text-ink-muted text-xs">
+                          <td colSpan={6} className="py-10 text-center text-ink-muted text-xs">
                             No faculty members registered yet. Click &quot;Add Teacher Account&quot; to create credentials.
                           </td>
                         </tr>
@@ -2146,6 +2965,29 @@ export default function InstituteAdminDashboard() {
                               ) : (
                                 <span className="text-ink-subtle italic">No batches assigned yet</span>
                               )}
+                            </td>
+                            <td className="py-3 px-4 text-center whitespace-nowrap">
+                              <div className="inline-flex flex-col items-center gap-1">
+                                <span
+                                  className={`text-[11px] font-semibold uppercase tracking-wider ${
+                                    t.is_active === false ? "text-ink-subtle" : "text-stamp-ink"
+                                  }`}
+                                >
+                                  {t.is_active === false ? "Deactivated" : "Active"}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleTeacherActive(t)}
+                                  disabled={togglingTeacherId === t.id}
+                                  className="px-2.5 min-h-[36px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-md text-[11px] font-medium disabled:opacity-50"
+                                >
+                                  {togglingTeacherId === t.id
+                                    ? "Saving..."
+                                    : t.is_active === false
+                                    ? "Restore"
+                                    : "Deactivate"}
+                                </button>
+                              </div>
                             </td>
                             <td className="py-3 px-4 text-right whitespace-nowrap">
                               <div className="inline-flex items-center gap-1.5">
@@ -2213,15 +3055,33 @@ export default function InstituteAdminDashboard() {
                   </a>
                   <button
                     type="button"
-                    onClick={() => setShowBulkInvoiceModal(true)}
+                    onClick={openBulkInvoiceModal}
                     className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
                   >
                     <FileSpreadsheet className="w-4 h-4 text-stamp-ink" />
                     <span>Bulk Issue by Batch</span>
                   </button>
+                  <a
+                    href={`/api/fees/export?scope=invoices&format=csv${feeFilterBatchId ? `&batch_id=${feeFilterBatchId}` : ""}`}
+                    download
+                    className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
+                    title="Export every invoice as CSV"
+                  >
+                    <Download className="w-3.5 h-3.5 text-ink-muted" />
+                    <span>Export invoices</span>
+                  </a>
+                  <a
+                    href={`/api/fees/export?scope=payments&format=csv${feeFilterBatchId ? `&batch_id=${feeFilterBatchId}` : ""}`}
+                    download
+                    className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
+                    title="Export recorded payments as CSV"
+                  >
+                    <Download className="w-3.5 h-3.5 text-ink-muted" />
+                    <span>Export payments</span>
+                  </a>
                   <button
                     type="button"
-                    onClick={() => setShowNewInvoiceModal(true)}
+                    onClick={openNewInvoiceModal}
                     className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-lg"
                   >
                     <Plus className="w-4 h-4" />
@@ -2229,6 +3089,27 @@ export default function InstituteAdminDashboard() {
                   </button>
                 </div>
               </div>
+
+              <UsageBanners
+                trialState={trialState}
+                isQuotaReached={isQuotaReached}
+                usagePercentage={usagePercentage}
+                effectiveLimit={effectiveLimit}
+                messagesUsedThisMonth={messagesUsedThisMonth}
+                onUpgrade={() => setShowPlanUpgradeModal(true)}
+              />
+
+              <FeePackagesPanel
+                packages={feePackages}
+                form={packageForm}
+                onFormChange={setPackageForm}
+                onSubmit={handleCreatePackage}
+                onToggle={handleTogglePackage}
+                saving={savingPackage}
+                error={packageError}
+                gstActive={gstActive}
+                gstRate={gstRate}
+              />
 
               {/* Filter Bar: Batch & Status */}
               <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-sheet p-3.5 rounded-lg border border-rule">
@@ -2242,7 +3123,7 @@ export default function InstituteAdminDashboard() {
                       id="fee-filter-batch"
                       value={feeFilterBatchId}
                       onChange={e => setFeeFilterBatchId(e.target.value)}
-                      className={selectClass}
+                      className={SELECT_CLASS}
                     >
                       <option value="">All Batches</option>
                       {batches.map(b => (
@@ -2259,12 +3140,13 @@ export default function InstituteAdminDashboard() {
                       id="fee-filter-status"
                       value={feeFilterStatus}
                       onChange={e => setFeeFilterStatus(e.target.value)}
-                      className={selectClass}
+                      className={SELECT_CLASS}
                     >
                       <option value="">All Statuses</option>
                       <option value="unpaid">Unpaid Only</option>
                       <option value="partial">Partially Paid</option>
                       <option value="paid">Fully Paid</option>
+                      <option value="cancelled">Cancelled</option>
                     </select>
                   </div>
                 </div>
@@ -2342,6 +3224,8 @@ export default function InstituteAdminDashboard() {
                             className={`px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase shrink-0 ${
                               isPaid
                                 ? "bg-stamp-soft text-stamp-ink"
+                                : inv.status === "cancelled"
+                                ? "bg-well text-ink-subtle"
                                 : inv.status === "partial"
                                 ? "bg-ochre-soft text-ochre-ink"
                                 : "bg-terracotta-soft text-terracotta-ink"
@@ -2364,6 +3248,13 @@ export default function InstituteAdminDashboard() {
                               {formatCurrency(inv.amount_paid)}
                             </span>
                           </div>
+                        </div>
+
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="text-ink-subtle uppercase tracking-wider">Fee status</span>
+                          <span className={`font-semibold ${feeDeliveryStatus(inv).tone}`}>
+                            {feeDeliveryStatus(inv).label}
+                          </span>
                         </div>
 
                         <div className="pt-2 border-t border-rule flex flex-wrap items-center gap-2">
@@ -2393,6 +3284,27 @@ export default function InstituteAdminDashboard() {
                                 className="px-3 min-h-[44px] btn-solid text-xs font-semibold rounded-lg"
                               >
                                 Collect
+                              </button>
+                            </>
+                          )}
+                          {inv.status !== "cancelled" && Number(inv.amount_paid) === 0 && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openEditInvoice(inv)}
+                                className="px-3 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-medium rounded-md"
+                                title="Edit the title, amount or due date"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleCancelInvoice(inv)}
+                                disabled={cancellingInvoiceId === inv.id}
+                                className="px-3 min-h-[44px] bg-paper hover:bg-terracotta-soft text-terracotta-ink border border-rule-strong text-xs font-medium rounded-md disabled:opacity-50"
+                                title="Cancel this invoice"
+                              >
+                                {cancellingInvoiceId === inv.id ? "Cancelling..." : "Cancel"}
                               </button>
                             </>
                           )}
@@ -2426,13 +3338,14 @@ export default function InstituteAdminDashboard() {
                         <th className="py-3 px-4 text-right">Amount Due</th>
                         <th className="py-3 px-4 text-right">Paid</th>
                         <th className="py-3 px-4 text-center">Status</th>
+                        <th className="py-3 px-4 text-center">Fee status</th>
                         <th className="py-3 px-4 text-right">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-rule">
                       {filteredInvoices.length === 0 ? (
                         <tr>
-                          <td colSpan={7} className="py-10 text-center text-ink-muted text-xs">
+                          <td colSpan={8} className="py-10 text-center text-ink-muted text-xs">
                             No fee invoices found matching your filter criteria.
                           </td>
                         </tr>
@@ -2461,12 +3374,19 @@ export default function InstituteAdminDashboard() {
                                   className={`inline-block px-2.5 py-0.5 rounded-md text-[11px] font-semibold uppercase ${
                                     isPaid
                                       ? "bg-stamp-soft text-stamp-ink"
+                                      : inv.status === "cancelled"
+                                      ? "bg-well text-ink-subtle"
                                       : inv.status === "partial"
                                       ? "bg-ochre-soft text-ochre-ink"
                                       : "bg-terracotta-soft text-terracotta-ink"
                                   }`}
                                 >
                                   {inv.status}
+                                </span>
+                              </td>
+                              <td className="py-3 px-4 text-center">
+                                <span className={`text-[11px] font-semibold ${feeDeliveryStatus(inv).tone}`}>
+                                  {feeDeliveryStatus(inv).label}
                                 </span>
                               </td>
                               <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
@@ -2500,6 +3420,27 @@ export default function InstituteAdminDashboard() {
                                     </button>
                                   </>
                                 )}
+                                {inv.status !== "cancelled" && Number(inv.amount_paid) === 0 && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => openEditInvoice(inv)}
+                                      className="px-3 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-medium rounded-md inline-flex items-center justify-center"
+                                      title="Edit the title, amount or due date"
+                                    >
+                                      Edit
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCancelInvoice(inv)}
+                                      disabled={cancellingInvoiceId === inv.id}
+                                      className="px-3 min-h-[44px] bg-paper hover:bg-terracotta-soft text-terracotta-ink border border-rule-strong text-xs font-medium rounded-md inline-flex items-center justify-center disabled:opacity-50"
+                                      title="Cancel this invoice"
+                                    >
+                                      {cancellingInvoiceId === inv.id ? "Cancelling..." : "Cancel"}
+                                    </button>
+                                  </>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => {
@@ -2519,6 +3460,84 @@ export default function InstituteAdminDashboard() {
                     </tbody>
                   </table>
                 </div>
+              </div>
+
+              {/* Recent receipts, with reversal for a mistyped collection */}
+              <div className="panel overflow-hidden">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 border-b border-rule">
+                  <div>
+                    <h3 className="text-xs font-semibold text-ink uppercase tracking-wider">
+                      Recorded Receipts
+                    </h3>
+                    <p className="text-[11px] text-ink-muted mt-0.5">
+                      Reverse a receipt to correct a wrong amount or a wrong student
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => fetchRecentPayments(paymentsPage)}
+                    disabled={loadingPayments}
+                    className="inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-md bg-paper hover:bg-well text-ink text-xs font-medium border border-rule-strong disabled:opacity-50 self-start sm:self-auto"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingPayments ? "animate-spin text-stamp-ink" : ""}`} />
+                    <span>Refresh</span>
+                  </button>
+                </div>
+
+                <TablePager
+                  page={paymentsPage}
+                  pageSize={PAYMENTS_PER_PAGE}
+                  total={paymentsTotal}
+                  onChange={setPaymentsPage}
+                  noun="receipts"
+                />
+
+                {recentPayments.length === 0 ? (
+                  <div className="py-8 text-center text-ink-muted text-xs">
+                    {loadingPayments ? "Loading receipts..." : "No payments recorded yet."}
+                  </div>
+                ) : (
+                  <div className="divide-y divide-rule">
+                    {recentPayments.map(payment => (
+                      <div
+                        key={payment.id}
+                        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-xs font-semibold text-ink tnum">
+                              {payment.receipt_no}
+                            </span>
+                            <span className="text-[11px] font-semibold uppercase text-ink-muted">
+                              {payment.payment_mode}
+                            </span>
+                          </div>
+                          <div className="text-xs text-ink mt-0.5 truncate">
+                            {payment.student?.full_name || "Student"}
+                            {payment.invoice?.invoice_no ? (
+                              <span className="text-ink-subtle"> · {payment.invoice.invoice_no}</span>
+                            ) : null}
+                          </div>
+                          <div className="text-[11px] text-ink-subtle tnum">{formatDate(payment.payment_date)}</div>
+                        </div>
+                        <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
+                          <span className="font-mono font-semibold text-stamp-ink tnum">
+                            {formatCurrency(payment.amount)}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleReversePayment(payment)}
+                            disabled={reversingPaymentId === payment.id}
+                            className="px-3 min-h-[40px] bg-paper hover:bg-terracotta-soft text-terracotta-ink border border-rule-strong text-xs font-medium rounded-md disabled:opacity-50"
+                            title="Delete this receipt and recompute the invoice balance"
+                          >
+                            {reversingPaymentId === payment.id ? "Reversing..." : "Reverse"}
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -2674,6 +3693,17 @@ export default function InstituteAdminDashboard() {
                       <div className="text-xs text-ink-muted">
                         Dispatched by: <span className="text-ink font-medium">{job.creator?.full_name || "Admin"}</span>
                       </div>
+                      {job.failed_count > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRetryJob(job)}
+                          disabled={retryingJobId === job.id}
+                          className="w-full min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-medium rounded-md inline-flex items-center justify-center gap-1 disabled:opacity-50"
+                        >
+                          <RefreshCw className="w-3.5 h-3.5 text-stamp-ink" />
+                          <span>{retryingJobId === job.id ? "Retrying..." : `Retry ${job.failed_count} failed`}</span>
+                        </button>
+                      )}
                     </div>
                   ))
                 )}
@@ -2690,12 +3720,13 @@ export default function InstituteAdminDashboard() {
                         <th className="py-3 px-4 text-center">Status</th>
                         <th className="py-3 px-4 text-center">Success / Failed</th>
                         <th className="py-3 px-4">Dispatched By</th>
+                        <th className="py-3 px-4 text-right">Recovery</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-rule">
                       {messageJobs.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="py-10 text-center text-ink-muted text-xs">
+                          <td colSpan={6} className="py-10 text-center text-ink-muted text-xs">
                             No WhatsApp message jobs recorded yet.
                           </td>
                         </tr>
@@ -2722,6 +3753,22 @@ export default function InstituteAdminDashboard() {
                             <td className="py-3 px-4 text-xs text-ink">
                               {job.creator?.full_name || "Admin"}
                             </td>
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              {job.failed_count > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRetryJob(job)}
+                                  disabled={retryingJobId === job.id}
+                                  className="px-3 min-h-[40px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-medium rounded-md inline-flex items-center gap-1 disabled:opacity-50"
+                                  title="Re-send only the failed recipients"
+                                >
+                                  <RefreshCw className="w-3.5 h-3.5 text-stamp-ink" />
+                                  <span>{retryingJobId === job.id ? "Retrying..." : `Retry ${job.failed_count}`}</span>
+                                </button>
+                              ) : (
+                                <span className="text-[11px] text-ink-subtle">All delivered</span>
+                              )}
+                            </td>
                           </tr>
                         ))
                       )}
@@ -2742,7 +3789,7 @@ export default function InstituteAdminDashboard() {
                   Institute Settings &amp; White-Label Branding
                 </h2>
                 <p className="text-xs text-ink-muted mt-0.5">
-                  Manage campus particulars, 2-slot letterhead branding, fee autopilot, and Meta WhatsApp connectivity
+                  Manage campus particulars, 2-slot letterhead branding, fee autopilot, account security, and WhatsApp connectivity
                 </p>
               </div>
 
@@ -2766,7 +3813,7 @@ export default function InstituteAdminDashboard() {
                           type="text"
                           value={settingsForm.name}
                           onChange={e => setSettingsForm({ ...settingsForm, name: e.target.value })}
-                          className={inputClass}
+                          className={INPUT_CLASS}
                         />
                       </div>
 
@@ -2781,7 +3828,7 @@ export default function InstituteAdminDashboard() {
                             value={settingsForm.contact_phone}
                             onChange={e => setSettingsForm({ ...settingsForm, contact_phone: e.target.value })}
                             placeholder="+91 9876543210"
-                            className={inputClass}
+                            className={INPUT_CLASS}
                           />
                         </div>
                         <div>
@@ -2794,7 +3841,7 @@ export default function InstituteAdminDashboard() {
                             value={settingsForm.address}
                             onChange={e => setSettingsForm({ ...settingsForm, address: e.target.value })}
                             placeholder="MG Road, City"
-                            className={inputClass}
+                            className={INPUT_CLASS}
                           />
                         </div>
                       </div>
@@ -2809,7 +3856,7 @@ export default function InstituteAdminDashboard() {
                             type="text"
                             value={settingsForm.invoice_prefix}
                             onChange={e => setSettingsForm({ ...settingsForm, invoice_prefix: e.target.value.toUpperCase() })}
-                            className={`${inputClass} font-mono`}
+                            className={`${INPUT_CLASS} font-mono`}
                           />
                         </div>
                         <div>
@@ -2821,10 +3868,45 @@ export default function InstituteAdminDashboard() {
                             type="text"
                             value={settingsForm.receipt_prefix}
                             onChange={e => setSettingsForm({ ...settingsForm, receipt_prefix: e.target.value.toUpperCase() })}
-                            className={`${inputClass} font-mono`}
+                            className={`${INPUT_CLASS} font-mono`}
                           />
                         </div>
                       </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label htmlFor="settings-gstin" className="block text-xs font-medium text-ink-muted mb-1">
+                            GSTIN
+                          </label>
+                          <input
+                            id="settings-gstin"
+                            type="text"
+                            maxLength={15}
+                            value={settingsForm.gstin}
+                            onChange={e => setSettingsForm({ ...settingsForm, gstin: e.target.value.toUpperCase() })}
+                            placeholder="27AABCU9603R1ZM"
+                            className={`${INPUT_CLASS} font-mono`}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="settings-gst-rate" className="block text-xs font-medium text-ink-muted mb-1">
+                            GST Rate (%)
+                          </label>
+                          <input
+                            id="settings-gst-rate"
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.01"
+                            value={settingsForm.gst_rate_percent}
+                            onChange={e => setSettingsForm({ ...settingsForm, gst_rate_percent: e.target.value })}
+                            className={`${INPUT_CLASS} font-mono tnum`}
+                          />
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-ink-muted leading-snug">
+                        Add a GSTIN and every invoice adds GST at this rate automatically. Leave it blank and invoices carry no tax line at all.
+                      </p>
 
                       <button
                         type="submit"
@@ -2834,6 +3916,117 @@ export default function InstituteAdminDashboard() {
                         {isSavingSettings ? "Saving Info..." : "Save Campus Details"}
                       </button>
                     </form>
+                  </div>
+
+                  {/* Card: Account security & full data export */}
+                  <div className="panel p-5 sm:p-6 space-y-4">
+                    <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
+                      <KeyRound className="w-4 h-4 text-stamp-ink" />
+                      <span>Account &amp; Security</span>
+                    </h3>
+
+                    <form onSubmit={handleChangePassword} className="space-y-3">
+                      <div>
+                        <label htmlFor="settings-current-password" className="block text-xs font-medium text-ink-muted mb-1">
+                          Current Password
+                        </label>
+                        <input
+                          id="settings-current-password"
+                          type="password"
+                          autoComplete="current-password"
+                          value={passwordForm.current_password}
+                          onChange={e => setPasswordForm({ ...passwordForm, current_password: e.target.value })}
+                          className={INPUT_CLASS}
+                          required
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label htmlFor="settings-new-password" className="block text-xs font-medium text-ink-muted mb-1">
+                            New Password
+                          </label>
+                          <input
+                            id="settings-new-password"
+                            type="password"
+                            autoComplete="new-password"
+                            minLength={8}
+                            value={passwordForm.new_password}
+                            onChange={e => setPasswordForm({ ...passwordForm, new_password: e.target.value })}
+                            className={INPUT_CLASS}
+                            required
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="settings-confirm-password" className="block text-xs font-medium text-ink-muted mb-1">
+                            Confirm New Password
+                          </label>
+                          <input
+                            id="settings-confirm-password"
+                            type="password"
+                            autoComplete="new-password"
+                            minLength={8}
+                            value={passwordForm.confirm_password}
+                            onChange={e => setPasswordForm({ ...passwordForm, confirm_password: e.target.value })}
+                            className={INPUT_CLASS}
+                            required
+                          />
+                        </div>
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={changingPassword}
+                        className="w-full min-h-[44px] bg-paper hover:bg-well text-ink font-semibold rounded-md text-xs border border-rule-strong disabled:opacity-50"
+                      >
+                        {changingPassword ? "Updating..." : "Update Password"}
+                      </button>
+
+                      <p className="text-[11px] text-ink-subtle">
+                        Forgot it entirely? Sign out and use{" "}
+                        <a href="/forgot-password" className="underline font-medium text-ink-muted hover:text-ink">
+                          the reset link
+                        </a>{" "}
+                        on the login screen.
+                      </p>
+                    </form>
+
+                    <div className="border-t border-rule pt-4 space-y-2">
+                      <div className="text-xs font-semibold text-ink">Full data export</div>
+                      <p className="text-[11px] text-ink-muted leading-relaxed">
+                        One workbook with students, batches, staff, invoices, receipts, dispatch history and activity. Use it for an offline backup or when closing the account.
+                      </p>
+                      <a
+                        href="/api/institutes/export"
+                        download
+                        className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
+                      >
+                        <Download className="w-3.5 h-3.5 text-stamp-ink" />
+                        <span>Download all institute data</span>
+                      </a>
+                    </div>
+                  </div>
+
+                  {/* Setup checklist recovery: dismissal is not permanent */}
+                  <div className="panel p-5 sm:p-6 space-y-3">
+                    <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-stamp-ink" />
+                      <span>Setup Checklist</span>
+                    </h3>
+                    <p className="text-xs text-ink-muted leading-relaxed">
+                      {institute?.onboarding_dismissed_at
+                        ? "The guided setup path is hidden. Bring it back to finish branding, WhatsApp verification, batches, students and invoicing."
+                        : "The guided setup path is currently visible on Overview."}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleRestoreChecklist}
+                      disabled={restoringChecklist}
+                      className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong disabled:opacity-50"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 text-stamp-ink" />
+                      <span>{restoringChecklist ? "Restoring..." : "Show setup checklist"}</span>
+                    </button>
                   </div>
 
                   {/* Card 2: Automations (Fee Reminder Autopilot) */}
@@ -3049,6 +4242,30 @@ export default function InstituteAdminDashboard() {
                     </button>
 
                     <div className="border-t border-rule pt-4 space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span
+                          className={
+                            institute?.whatsapp_verified_at
+                              ? "font-semibold text-stamp-ink"
+                              : "font-semibold text-ink-muted"
+                          }
+                        >
+                          {institute?.whatsapp_verified_at
+                            ? "Delivery verified"
+                            : "Not verified yet"}
+                        </span>
+                        {institute?.whatsapp_verified_at && (
+                          <button
+                            type="button"
+                            onClick={handleReverifyWhatsApp}
+                            disabled={reverifyingWhatsApp}
+                            className="inline-flex items-center gap-1 px-3 min-h-[36px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-md text-[11px] font-semibold disabled:opacity-50"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            <span>{reverifyingWhatsApp ? "Resetting..." : "Re-verify"}</span>
+                          </button>
+                        )}
+                      </div>
                       <div className="flex items-center justify-between">
                         <label htmlFor="test-whatsapp-phone" className="text-xs font-semibold text-ink">
                           Test WhatsApp Connection
@@ -3064,7 +4281,7 @@ export default function InstituteAdminDashboard() {
                           placeholder="e.g. 919876543210"
                           value={testPhone}
                           onChange={e => setTestPhone(e.target.value)}
-                          className={`${inputClass} font-mono flex-1`}
+                          className={`${INPUT_CLASS} font-mono flex-1`}
                         />
                         <button
                           type="submit"
@@ -3179,6 +4396,56 @@ export default function InstituteAdminDashboard() {
                       </div>
                     )}
                   </div>
+
+                  {/* Card 6: Activity trail */}
+                  <div className="panel p-5 sm:p-6 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
+                        <ShieldAlert className="w-4 h-4 text-stamp-ink" />
+                        <span>Recent Activity</span>
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={fetchAuditLogs}
+                        disabled={loadingAudit}
+                        className="inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-md bg-paper hover:bg-well text-ink text-xs font-medium border border-rule-strong disabled:opacity-50"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${loadingAudit ? "animate-spin text-stamp-ink" : ""}`} />
+                        <span>Refresh</span>
+                      </button>
+                    </div>
+
+                    <p className="text-xs text-ink-muted leading-relaxed">
+                      Who changed what: invoices, receipts, staff access, attendance and imports.
+                    </p>
+
+                    {auditLogs.length === 0 ? (
+                      <div className="p-3 bg-paper rounded-md text-xs text-ink-muted border border-rule text-center">
+                        {loadingAudit ? "Loading activity..." : "No activity recorded yet."}
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-rule max-h-72 overflow-y-auto">
+                        {auditLogs.map(log => (
+                          <div key={log.id} className="py-2.5 text-xs">
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="font-mono text-[11px] font-semibold text-stamp-ink break-all">
+                                {log.action}
+                              </span>
+                              <span className="text-[11px] text-ink-subtle tnum shrink-0">
+                                {formatDate(log.created_at)}
+                              </span>
+                            </div>
+                            <div className="text-ink mt-0.5 break-words">
+                              {log.entity_name || log.entity_type || "Record"}
+                            </div>
+                            <div className="text-[11px] text-ink-subtle break-all">
+                              {log.actor_email || "system"}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -3187,6 +4454,107 @@ export default function InstituteAdminDashboard() {
       </div>
 
       {/* --- MODALS --- */}
+
+      {/* Modal: Edit an unpaid invoice */}
+      {editInvoice && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-invoice-modal-title"
+          className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setEditInvoice(null);
+          }}
+        >
+          <div className="bg-sheet border border-rule rounded-xl w-full max-w-md p-5 sm:p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 id="edit-invoice-modal-title" className="font-serif text-lg font-medium text-ink">
+                  Edit Invoice
+                </h3>
+                <p className="text-xs text-ink-muted mt-0.5 font-mono">{editInvoice.invoice_no}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditInvoice(null)}
+                aria-label="Close edit invoice dialog"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-md text-ink-subtle hover:text-ink hover:bg-well"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleUpdateInvoice} className="space-y-3">
+              <div>
+                <label htmlFor="edit-invoice-title" className="block text-xs font-medium text-ink-muted mb-1">
+                  Description
+                </label>
+                <input
+                  id="edit-invoice-title"
+                  type="text"
+                  value={editInvoiceForm.title}
+                  onChange={(e) => setEditInvoiceForm({ ...editInvoiceForm, title: e.target.value })}
+                  className={INPUT_CLASS}
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="edit-invoice-amount" className="block text-xs font-medium text-ink-muted mb-1">
+                    Amount (INR)
+                  </label>
+                  <input
+                    id="edit-invoice-amount"
+                    type="number"
+                    min="1"
+                    step="0.01"
+                    inputMode="decimal"
+                    value={editInvoiceForm.amount_due}
+                    onChange={(e) => setEditInvoiceForm({ ...editInvoiceForm, amount_due: e.target.value })}
+                    className={`${INPUT_CLASS} font-mono tnum`}
+                    required
+                  />
+                </div>
+                <div>
+                  <label htmlFor="edit-invoice-due" className="block text-xs font-medium text-ink-muted mb-1">
+                    Due Date
+                  </label>
+                  <input
+                    id="edit-invoice-due"
+                    type="date"
+                    value={editInvoiceForm.due_date}
+                    onChange={(e) => setEditInvoiceForm({ ...editInvoiceForm, due_date: e.target.value })}
+                    className={INPUT_CLASS}
+                    required
+                  />
+                </div>
+              </div>
+
+              <p className="text-[11px] text-ink-subtle">
+                Only invoices with no recorded payment can be edited. Reverse a receipt first if money has already been collected.
+              </p>
+
+              <div className="flex gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setEditInvoice(null)}
+                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-semibold rounded-md"
+                >
+                  Keep as is
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingInvoiceEdit}
+                  className="flex-1 min-h-[44px] btn-solid text-xs font-semibold rounded-md disabled:opacity-50"
+                >
+                  {savingInvoiceEdit ? "Saving..." : "Save changes"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Modal: Confirm Archive Student */}
       {archiveModalStudent && (
@@ -3303,7 +4671,7 @@ export default function InstituteAdminDashboard() {
                   placeholder="e.g. Class 10 - Batch A (Morning)"
                   value={newBatchName}
                   onChange={e => setNewBatchName(e.target.value)}
-                  className={inputClass}
+                  className={INPUT_CLASS}
                 />
               </div>
               <div>
@@ -3315,7 +4683,7 @@ export default function InstituteAdminDashboard() {
                   type="text"
                   value={newBatchYear}
                   onChange={e => setNewBatchYear(e.target.value)}
-                  className={`${inputClass} font-mono`}
+                  className={`${INPUT_CLASS} font-mono`}
                 />
               </div>
               <div className="flex gap-2 pt-2">
@@ -3337,6 +4705,40 @@ export default function InstituteAdminDashboard() {
           </div>
         </div>
       )}
+
+      <RolloverPlanModal
+        open={showRolloverModal}
+        preview={rolloverPreview}
+        loadingPreview={loadingRolloverPreview}
+        plan={rolloverPlan}
+        year={rolloverYear}
+        onYearChange={setRolloverYear}
+        onRename={renameRolloverBatch}
+        onToggleStudent={toggleRolloverStudent}
+        moveStudents={rolloverMoveStudents}
+        onMoveStudentsChange={setRolloverMoveStudents}
+        archivePrevious={rolloverArchivePrevious}
+        onArchivePreviousChange={setRolloverArchivePrevious}
+        error={rolloverError}
+        submitting={rollingOver}
+        onSubmit={handleRolloverYear}
+        onClose={() => setShowRolloverModal(false)}
+      />
+
+      <BatchMembersModal
+        batch={batchMembersModal}
+        rows={batchMemberRows}
+        loading={batchMemberLoading}
+        search={batchMemberSearch}
+        onSearchChange={setBatchMemberSearch}
+        onSearchSubmit={() => loadBatchMembers(batchMembersModal, batchMemberSearch)}
+        toAdd={batchMemberToAdd}
+        onToAddChange={setBatchMemberToAdd}
+        onAdd={handleAddBatchMember}
+        onRemove={handleRemoveBatchMember}
+        options={studentOptions}
+        onClose={() => setBatchMembersModal(null)}
+      />
 
       {/* Modal: Enroll Student */}
       {showNewStudentModal && (
@@ -3362,21 +4764,44 @@ export default function InstituteAdminDashboard() {
             </div>
             <form onSubmit={handleCreateStudent} className="space-y-3">
               <div>
-                <label htmlFor="new-student-batch" className="block text-xs font-medium text-ink-muted mb-1">
-                  Select Batch
-                </label>
-                <select
-                  id="new-student-batch"
-                  required
-                  value={newStudent.batch_id}
-                  onChange={e => setNewStudent({ ...newStudent, batch_id: e.target.value })}
-                  className={`w-full ${selectClass}`}
+                <span id="new-student-batches-label" className="block text-xs font-medium text-ink-muted mb-1">
+                  Batches (tick every subject the student attends)
+                </span>
+                <div
+                  role="group"
+                  aria-labelledby="new-student-batches-label"
+                  className="max-h-40 overflow-y-auto space-y-1 bg-paper p-2.5 rounded-md border border-rule"
                 >
-                  <option value="">Choose batch...</option>
                   {batches.filter(b => !b.deleted_at).map(b => (
-                    <option key={b.id} value={b.id}>{b.name}</option>
+                    <label key={b.id} className="flex items-center gap-2 text-xs text-ink cursor-pointer min-h-[44px]">
+                      <input
+                        type="checkbox"
+                        checked={newStudent.batch_ids.includes(b.id)}
+                        onChange={e => {
+                          const nextBatchIds = e.target.checked
+                            ? [...newStudent.batch_ids, b.id]
+                            : newStudent.batch_ids.filter(id => id !== b.id);
+                          setNewStudent({ ...newStudent, batch_ids: nextBatchIds, batch_id: nextBatchIds[0] || "" });
+                        }}
+                        className="rounded border-rule-strong text-stamp-ink focus:ring-stamp"
+                      />
+                      <span>{b.name}</span>
+                    </label>
                   ))}
-                </select>
+                </div>
+                {!batches.some(b => !b.deleted_at) && (
+                  <p className="text-[11px] text-ochre-ink mt-1">
+                    No batch yet.{" "}
+                    <button
+                      type="button"
+                      onClick={() => { setShowNewStudentModal(false); setShowNewBatchModal(true); }}
+                      className="font-semibold underline"
+                    >
+                      Create one first
+                    </button>
+                    , then come back to enroll.
+                  </p>
+                )}
               </div>
               <div>
                 <label htmlFor="new-student-name" className="block text-xs font-medium text-ink-muted mb-1">
@@ -3389,7 +4814,7 @@ export default function InstituteAdminDashboard() {
                   placeholder="Aarav Sharma"
                   value={newStudent.full_name}
                   onChange={e => setNewStudent({ ...newStudent, full_name: e.target.value })}
-                  className={inputClass}
+                  className={INPUT_CLASS}
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -3403,21 +4828,20 @@ export default function InstituteAdminDashboard() {
                     placeholder="e.g. 101"
                     value={newStudent.roll_no}
                     onChange={e => setNewStudent({ ...newStudent, roll_no: e.target.value })}
-                    className={`${inputClass} font-mono tnum`}
+                    className={`${INPUT_CLASS} font-mono tnum`}
                   />
                 </div>
                 <div>
-                  <label htmlFor="new-student-phone" className="block text-xs font-medium text-ink-muted mb-1">
-                    Guardian Phone (WhatsApp)
-                  </label>
-                  <input
+                  <PhoneInputIN
                     id="new-student-phone"
-                    type="text"
+                    label="Guardian Phone (WhatsApp)"
                     required
-                    placeholder="919876543210"
                     value={newStudent.guardian_phone}
-                    onChange={e => setNewStudent({ ...newStudent, guardian_phone: e.target.value })}
-                    className={`${inputClass} font-mono tnum`}
+                    onChange={(digits) => {
+                      setNewStudent({ ...newStudent, guardian_phone: digits });
+                      setStudentDuplicate(null);
+                    }}
+                    onBlurValidate={(digits) => lookupGuardian(digits)}
                   />
                 </div>
               </div>
@@ -3431,9 +4855,75 @@ export default function InstituteAdminDashboard() {
                   placeholder="Parent / Guardian"
                   value={newStudent.guardian_name}
                   onChange={e => setNewStudent({ ...newStudent, guardian_name: e.target.value })}
-                  className={inputClass}
+                  className={INPUT_CLASS}
                 />
               </div>
+
+              <div>
+                <label htmlFor="new-student-fee" className="block text-xs font-medium text-ink-muted mb-1">
+                  Monthly Fee (₹) <span className="font-normal">optional</span>
+                </label>
+                <input
+                  id="new-student-fee"
+                  type="number"
+                  min="0"
+                  placeholder="2500"
+                  value={newStudent.monthly_fee}
+                  onChange={e => setNewStudent({ ...newStudent, monthly_fee: e.target.value })}
+                  className={`${INPUT_CLASS} font-mono tnum`}
+                />
+                <p className="text-[11px] text-ink-muted mt-1 leading-snug">
+                  Prefills this student&apos;s fee invoices later.
+                </p>
+              </div>
+
+              <div>
+                <label htmlFor="new-student-package" className="block text-xs font-medium text-ink-muted mb-1">
+                  Fee Package <span className="font-normal">optional</span>
+                </label>
+                <select
+                  id="new-student-package"
+                  value={newStudent.fee_package_id}
+                  onChange={e => setNewStudent({ ...newStudent, fee_package_id: e.target.value })}
+                  className={`w-full ${SELECT_CLASS}`}
+                >
+                  <option value="">Custom amount / use the monthly fee</option>
+                  {feePackages.filter(pkg => pkg.is_active).map(pkg => (
+                    <option key={pkg.id} value={pkg.id}>
+                      {pkg.name} - {formatCurrency(pkg.amount_paise)} {PACKAGE_PERIOD_SHORT_LABELS[pkg.period] || pkg.period}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-ink-muted mt-1 leading-snug">
+                  Invoices use the package price when one is set. Leave it blank to use this student&apos;s own amount.
+                </p>
+              </div>
+
+              {guardianLookup && guardianLookup.siblings > 0 && (
+                <div className="p-3 bg-ochre-soft/60 border border-ochre/25 rounded-md text-[11px] text-ochre-ink leading-snug">
+                  This guardian already has {guardianLookup.siblings} student
+                  {guardianLookup.siblings === 1 ? "" : "s"} enrolled
+                  {guardianLookup.students?.length > 0 && (
+                    <>: {guardianLookup.students.map(s => s.full_name).join(", ")}</>
+                  )}
+                  . Enrolling a sibling is fine.
+                </div>
+              )}
+
+              {studentDuplicate && (
+                <div className="p-3 bg-terracotta-soft border border-terracotta/25 rounded-md text-[11px] text-terracotta-ink space-y-1">
+                  <p>{studentDuplicate.error}</p>
+                  <label className="flex items-start gap-2 cursor-pointer min-h-[44px] pt-1">
+                    <input
+                      type="checkbox"
+                      checked={newStudent.allow_duplicate}
+                      onChange={e => setNewStudent({ ...newStudent, allow_duplicate: e.target.checked })}
+                      className="mt-0.5 rounded border-rule-strong text-stamp-ink focus:ring-stamp"
+                    />
+                    <span>Enroll anyway (a different child with the same name)</span>
+                  </label>
+                </div>
+              )}
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
@@ -3444,7 +4934,8 @@ export default function InstituteAdminDashboard() {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-semibold"
+                  disabled={(Boolean(studentDuplicate) && !newStudent.allow_duplicate) || newStudent.batch_ids.length === 0}
+                  className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-semibold disabled:opacity-50"
                 >
                   Enroll Student
                 </button>
@@ -3489,7 +4980,7 @@ export default function InstituteAdminDashboard() {
                   placeholder="Prof. Rajesh Verma"
                   value={newTeacher.full_name}
                   onChange={e => setNewTeacher({ ...newTeacher, full_name: e.target.value })}
-                  className={inputClass}
+                  className={INPUT_CLASS}
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -3504,7 +4995,7 @@ export default function InstituteAdminDashboard() {
                     placeholder="teacher@school.com"
                     value={newTeacher.email}
                     onChange={e => setNewTeacher({ ...newTeacher, email: e.target.value })}
-                    className={inputClass}
+                    className={INPUT_CLASS}
                   />
                 </div>
                 <div>
@@ -3519,7 +5010,7 @@ export default function InstituteAdminDashboard() {
                     placeholder="••••••••"
                     value={newTeacher.password}
                     onChange={e => setNewTeacher({ ...newTeacher, password: e.target.value })}
-                    className={inputClass}
+                    className={INPUT_CLASS}
                   />
                 </div>
               </div>
@@ -3606,7 +5097,7 @@ export default function InstituteAdminDashboard() {
                   required
                   value={selectedTeacherIdToAssign}
                   onChange={e => setSelectedTeacherIdToAssign(e.target.value)}
-                  className={`w-full ${selectClass}`}
+                  className={`w-full ${SELECT_CLASS}`}
                 >
                   <option value="">Choose teacher...</option>
                   {teachers.map(t => (
@@ -3665,13 +5156,55 @@ export default function InstituteAdminDashboard() {
                   id="new-invoice-student"
                   required
                   value={newInvoice.student_id}
-                  onChange={e => setNewInvoice({ ...newInvoice, student_id: e.target.value })}
-                  className={`w-full ${selectClass}`}
+                  onChange={e => {
+                    const student = studentOptions.find(s => s.id === e.target.value);
+                    const studentPackage = student?.fee_package_id
+                      ? feePackages.find(pkg => pkg.id === student.fee_package_id)
+                      : null;
+                    const fee = studentPackage
+                      ? String(studentPackage.amount_paise / 100)
+                      : student?.monthly_fee_paise
+                        ? String(student.monthly_fee_paise / 100)
+                        : newInvoice.amount_due;
+                    setNewInvoice({
+                      ...newInvoice,
+                      student_id: e.target.value,
+                      package_id: studentPackage?.id || "",
+                      amount_due: fee,
+                    });
+                  }}
+                  className={`w-full ${SELECT_CLASS}`}
                 >
                   <option value="">Select student...</option>
-                  {students.filter(s => !s.deleted_at).map(s => (
+                  {studentOptions.filter(s => !s.deleted_at).map(s => (
                     <option key={s.id} value={s.id}>
-                      {s.full_name} ({s.batches?.name || "General"})
+                      {s.full_name} ({s.batch_names?.length ? s.batch_names.join(", ") : s.batches?.name || "General"})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="new-invoice-package" className="block text-xs font-medium text-ink-muted mb-1">
+                  Fee Package <span className="font-normal">optional</span>
+                </label>
+                <select
+                  id="new-invoice-package"
+                  value={newInvoice.package_id}
+                  onChange={e => {
+                    const pkg = feePackages.find(item => item.id === e.target.value);
+                    setNewInvoice({
+                      ...newInvoice,
+                      package_id: e.target.value,
+                      amount_due: pkg ? String(pkg.amount_paise / 100) : newInvoice.amount_due,
+                      title: pkg ? pkg.name : newInvoice.title,
+                    });
+                  }}
+                  className={`w-full ${SELECT_CLASS}`}
+                >
+                  <option value="">Custom amount</option>
+                  {feePackages.filter(pkg => pkg.is_active).map(pkg => (
+                    <option key={pkg.id} value={pkg.id}>
+                      {pkg.name} - {formatCurrency(pkg.amount_paise)}
                     </option>
                   ))}
                 </select>
@@ -3687,13 +5220,13 @@ export default function InstituteAdminDashboard() {
                   value={newInvoice.title}
                   onChange={e => setNewInvoice({ ...newInvoice, title: e.target.value })}
                   placeholder="Term 1 Tuition Fee"
-                  className={inputClass}
+                  className={INPUT_CLASS}
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="new-invoice-amount" className="block text-xs font-medium text-ink-muted mb-1">
-                    Amount Due (₹)
+                    {gstActive ? "Fee amount before GST (₹)" : "Amount due (₹)"}
                   </label>
                   <input
                     id="new-invoice-amount"
@@ -3702,9 +5235,25 @@ export default function InstituteAdminDashboard() {
                     placeholder="2500"
                     value={newInvoice.amount_due}
                     onChange={e => setNewInvoice({ ...newInvoice, amount_due: e.target.value })}
-                    className={`${inputClass} font-mono tnum`}
+                    className={`${INPUT_CLASS} font-mono tnum`}
                   />
                 </div>
+                {gstActive && Number(newInvoice.amount_due) > 0 && (
+                  <div className="sm:col-span-2 p-3 bg-paper border border-rule rounded-md text-xs space-y-1">
+                    <div className="flex justify-between gap-4 text-ink-muted">
+                      <span>Fee before GST</span>
+                      <span className="tnum text-ink">{formatCurrency(withGst(newInvoice.amount_due).subtotal)}</span>
+                    </div>
+                    <div className="flex justify-between gap-4 text-ink-muted">
+                      <span>GST @ {gstRate}%{institute?.gstin ? ` (${institute.gstin})` : ""}</span>
+                      <span className="tnum text-ink">{formatCurrency(withGst(newInvoice.amount_due).gst)}</span>
+                    </div>
+                    <div className="flex justify-between gap-4 font-semibold text-ink border-t border-rule pt-1">
+                      <span>Invoice total</span>
+                      <span className="tnum">{formatCurrency(withGst(newInvoice.amount_due).total)}</span>
+                    </div>
+                  </div>
+                )}
                 <div>
                   <label htmlFor="new-invoice-due-date" className="block text-xs font-medium text-ink-muted mb-1">
                     Due Date
@@ -3715,7 +5264,7 @@ export default function InstituteAdminDashboard() {
                     required
                     value={newInvoice.due_date}
                     onChange={e => setNewInvoice({ ...newInvoice, due_date: e.target.value })}
-                    className={inputClass}
+                    className={INPUT_CLASS}
                   />
                 </div>
               </div>
@@ -3789,7 +5338,7 @@ export default function InstituteAdminDashboard() {
                   required
                   value={paymentForm.amount}
                   onChange={e => setPaymentForm({ ...paymentForm, amount: e.target.value })}
-                  className={`${inputClass} font-mono tnum`}
+                  className={`${INPUT_CLASS} font-mono tnum`}
                 />
               </div>
 
@@ -3801,7 +5350,7 @@ export default function InstituteAdminDashboard() {
                   id="payment-mode"
                   value={paymentForm.payment_mode}
                   onChange={e => setPaymentForm({ ...paymentForm, payment_mode: e.target.value })}
-                  className={`w-full ${selectClass}`}
+                  className={`w-full ${SELECT_CLASS}`}
                 >
                   <option value="cash">Cash</option>
                   <option value="upi">UPI (GPay / PhonePe / Paytm)</option>
@@ -3821,7 +5370,7 @@ export default function InstituteAdminDashboard() {
                   placeholder="UPI Txn ID, Cheque #, or Receipt Ref"
                   value={paymentForm.reference_no}
                   onChange={e => setPaymentForm({ ...paymentForm, reference_no: e.target.value })}
-                  className={inputClass}
+                  className={INPUT_CLASS}
                 />
               </div>
 
@@ -3884,7 +5433,7 @@ export default function InstituteAdminDashboard() {
                   required
                   value={bulkInvoice.batch_id}
                   onChange={e => setBulkInvoice({ ...bulkInvoice, batch_id: e.target.value })}
-                  className={`w-full ${selectClass}`}
+                  className={`w-full ${SELECT_CLASS}`}
                 >
                   <option value="">Choose a batch...</option>
                   {batches.filter(b => !b.deleted_at).map(b => (
@@ -3899,12 +5448,42 @@ export default function InstituteAdminDashboard() {
                     <span>
                       Will generate invoices for{" "}
                       <strong className="tnum">
-                        {students.filter(s => s.batch_id === bulkInvoice.batch_id && !s.deleted_at).length}
+                        {studentOptions.filter(s => !s.deleted_at && (s.batch_ids || [s.batch_id]).includes(bulkInvoice.batch_id)).length}
                       </strong>{" "}
                       students
                     </span>
                   </div>
                 )}
+              </div>
+
+              <div>
+                <label htmlFor="bulk-invoice-package" className="block text-xs font-medium text-ink-muted mb-1">
+                  Fee Package <span className="font-normal">optional</span>
+                </label>
+                <select
+                  id="bulk-invoice-package"
+                  value={bulkInvoice.package_id}
+                  onChange={e => {
+                    const pkg = feePackages.find(item => item.id === e.target.value);
+                    setBulkInvoice({
+                      ...bulkInvoice,
+                      package_id: e.target.value,
+                      amount_due: pkg ? String(pkg.amount_paise / 100) : bulkInvoice.amount_due,
+                      title: pkg ? pkg.name : bulkInvoice.title,
+                    });
+                  }}
+                  className={`w-full ${SELECT_CLASS}`}
+                >
+                  <option value="">Each student&apos;s own package or saved fee</option>
+                  {feePackages.filter(pkg => pkg.is_active).map(pkg => (
+                    <option key={pkg.id} value={pkg.id}>
+                      {pkg.name} - {formatCurrency(pkg.amount_paise)}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-ink-muted mt-1 leading-snug">
+                  Pick one package for the whole batch, or leave it to each student&apos;s own package or saved amount.
+                </p>
               </div>
 
               <div>
@@ -3918,24 +5497,23 @@ export default function InstituteAdminDashboard() {
                   value={bulkInvoice.title}
                   onChange={e => setBulkInvoice({ ...bulkInvoice, title: e.target.value })}
                   placeholder="e.g. October 2026 Tuition Fee"
-                  className={inputClass}
+                  className={INPUT_CLASS}
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="bulk-invoice-amount" className="block text-xs font-medium text-ink-muted mb-1">
-                    Amount Due Per Student (₹)
+                    Amount Per Student (₹) <span className="font-normal">optional</span>
                   </label>
                   <input
                     id="bulk-invoice-amount"
                     type="number"
-                    required
-                    min="1"
+                    min="0"
                     placeholder="2500"
                     value={bulkInvoice.amount_due}
                     onChange={e => setBulkInvoice({ ...bulkInvoice, amount_due: e.target.value })}
-                    className={`${inputClass} font-mono tnum`}
+                    className={`${INPUT_CLASS} font-mono tnum`}
                   />
                 </div>
                 <div>
@@ -3948,7 +5526,7 @@ export default function InstituteAdminDashboard() {
                     required
                     value={bulkInvoice.due_date}
                     onChange={e => setBulkInvoice({ ...bulkInvoice, due_date: e.target.value })}
-                    className={inputClass}
+                    className={INPUT_CLASS}
                   />
                 </div>
               </div>
@@ -3980,7 +5558,10 @@ export default function InstituteAdminDashboard() {
         onClose={() => setShowExcelImportModal(false)}
         batches={batches.filter(b => !b.deleted_at)}
         onImportSuccess={() => {
-          fetchStudents(showArchivedStudents);
+          setStudentOptions([]);
+          fetchStudents();
+          fetchStudentStats();
+          loadRecentImports();
           fetchBatches(showArchivedBatches);
         }}
       />
@@ -3992,7 +5573,9 @@ export default function InstituteAdminDashboard() {
         student={selectedStudentForTransfer}
         batches={batches.filter(b => !b.deleted_at)}
         onTransferSuccess={() => {
-          fetchStudents(showArchivedStudents);
+          setStudentOptions([]);
+          fetchStudents();
+          fetchStudentStats();
           fetchBatches(showArchivedBatches);
         }}
       />

@@ -1,7 +1,7 @@
 export const metadata = {
-  title: "Start 14-Day Institute Trial",
+  title: "Create Your Institute Workspace",
   description:
-    "Create your CoachingPulse workspace on Starter, Growth, or Pro with a 14-day trial and published monthly INR tiers.",
+    "Create your CoachingPulse workspace on Starter, Growth, or Pro with published monthly INR tiers.",
   alternates: {
     canonical: "/signup",
   },

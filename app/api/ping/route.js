@@ -1,8 +1,9 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { guardRoute } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(request) {
+async function handleGET(request) {
   try {
     const cronSecret = process.env.CRON_SECRET;
     const authHeader = request.headers.get("authorization");
@@ -34,3 +35,5 @@ export async function GET(request) {
     return Response.json({ ok: false, error: err.message }, { status: 500 });
   }
 }
+
+export const GET = guardRoute("Ping (GET) failed", handleGET);

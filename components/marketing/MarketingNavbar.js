@@ -173,7 +173,7 @@ export default function MarketingNavbar() {
                   onClick={() => setMobileMenuOpen(false)}
                   className="btn-folio w-full min-h-[44px] flex items-center justify-center rounded-md bg-stamp text-white font-semibold text-sm"
                 >
-                  Start free for 14 days
+                  Get started free
                 </Link>
                 <Link
                   href="/login"

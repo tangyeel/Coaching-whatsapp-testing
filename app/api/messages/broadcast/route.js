@@ -14,12 +14,13 @@ import { logAudit } from "@/lib/audit";
 import { checkRateLimit, tooManyRequests } from "@/lib/rateLimit.mjs";
 import { reserveMessageQuota, releaseMessageQuota } from "@/lib/quota.mjs";
 import { recordProviderAlert, evaluateAndTriggerQuotaAlerts } from "@/lib/alerts.mjs";
+import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
 
 const SERVER_TIME_BUDGET_MS = 7800;
 
-export async function POST(request) {
+async function handlePOST(request) {
   const startedAt = Date.now();
   try {
     const authContext = await getAuthContext(request);
@@ -100,15 +101,19 @@ export async function POST(request) {
         .map((p) => ({ phone: String(p).replace(/\D/g, ""), full_name: "" }))
         .filter((r) => r.phone.length >= 10);
     } else {
+      // A batch announcement goes to every child on that roster, including the
+      // ones who also attend another subject batch.
+      const studentSelect =
+        "id, full_name, guardian_phone, student_phone, batch_id, batches(name)";
       let studentQuery = admin
         .from("students")
-        .select("id, full_name, guardian_phone, student_phone, batch_id, batches(name)")
+        .select(batch_id ? `${studentSelect}, student_batches!inner(batch_id)` : studentSelect)
         .eq("institute_id", instituteId)
         .is("deleted_at", null)
         .eq("is_active", true);
 
       if (batch_id) {
-        studentQuery = studentQuery.eq("batch_id", batch_id);
+        studentQuery = studentQuery.eq("student_batches.batch_id", batch_id);
       }
 
       const { data: students, error: studErr } = await studentQuery;
@@ -319,7 +324,9 @@ export async function POST(request) {
       errors: errors.slice(0, 5),
     });
   } catch (err) {
-    console.error("[Broadcast API] Error:", err);
+    await reportFailure("Messages broadcast failed", err);
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }
+
+export const POST = guardRoute("Messages broadcast (POST) failed", handlePOST);

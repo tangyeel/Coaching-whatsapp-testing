@@ -7,6 +7,14 @@
     {
       "path": "/api/cron/reset-quota",
       "schedule": "0 18 * * *"
+    },
+    {
+      "path": "/api/cron/trial-reminders",
+      "schedule": "45 6 * * *"
+    },
+    {
+      "path": "/api/cron/prune",
+      "schedule": "0 7 * * *"
     }
   ]
 }

@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth";
 import { createRazorpayOrder } from "@/lib/razorpay";
 import { PLANS } from "@/lib/plans";
+import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(request) {
+async function handlePOST(request) {
   try {
     const authContext = await getAuthContext(request);
     if (!authContext.user) {
@@ -47,7 +48,9 @@ export async function POST(request) {
       mock: Boolean(order.mock),
     });
   } catch (err) {
-    console.error("[Create Order API] Error:", err);
+    await reportFailure("Payments create order failed", err);
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }
+
+export const POST = guardRoute("Payments create order (POST) failed", handlePOST);

@@ -6,6 +6,18 @@ import { AlertTriangle, RotateCcw } from "lucide-react";
 export default function AppError({ error, reset }) {
   useEffect(() => {
     console.error("[CoachingPulse] route error", error);
+    // Tell the operator. Failure here is silent on purpose: an error reporter
+    // must never become a second error for the person already blocked.
+    fetch("/api/monitor/client-error", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: String(error?.message || "Unknown client error").slice(0, 400),
+        digest: error?.digest || null,
+        path: typeof window !== "undefined" ? window.location.pathname : null,
+      }),
+      keepalive: true,
+    }).catch(() => {});
   }, [error]);
 
   return (

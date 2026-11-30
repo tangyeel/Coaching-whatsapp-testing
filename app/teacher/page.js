@@ -6,7 +6,6 @@ import Navbar from "@/components/Navbar";
 import ReportCardModal from "@/components/ReportCardModal";
 import { toast } from "@/components/Toast";
 import PortalSkeleton from "@/components/ui/PortalSkeleton";
-import { sendMessagesInChunks } from "@/lib/chunkedSend.mjs";
 import {
   Calendar,
   CalendarOff,
@@ -45,6 +44,7 @@ export default function TeacherPortal() {
   const [holidayTitle, setHolidayTitle] = useState("");
   const [attendance, setAttendance] = useState({}); // { studentId: "present" | "absent" }
   const [savingAtt, setSavingAtt] = useState(false);
+  const [clearingAtt, setClearingAtt] = useState(false);
   const [sendingAlerts, setSendingAlerts] = useState(false);
   const [alertsProgress, setAlertsProgress] = useState("");
   const [attMessage, setAttMessage] = useState("");
@@ -246,6 +246,37 @@ export default function TeacherPortal() {
     }
   }
 
+  async function handleClearAttendance() {
+    if (!selectedBatchId || !attDate) return;
+    if (
+      !confirm(
+        `Clear the saved attendance for ${attDate}? Every present and absent mark for that day is removed so you can take it again.`
+      )
+    ) {
+      return;
+    }
+
+    setClearingAtt(true);
+    try {
+      const res = await fetch(
+        `/api/attendance/sessions?batch_id=${encodeURIComponent(selectedBatchId)}&date=${encodeURIComponent(attDate)}`,
+        { method: "DELETE" }
+      );
+      const json = await res.json();
+      if (json.success) {
+        setAttMessage("Attendance cleared for this date");
+        toast.success("Saved attendance cleared for this date.");
+        markAllPresent();
+      } else {
+        toast.error(json.error || "Failed to clear attendance");
+      }
+    } catch (err) {
+      toast.error(err.message);
+    } finally {
+      setClearingAtt(false);
+    }
+  }
+
   // --- Attendance Actions ---
   function markAllPresent() {
     const updated = {};
@@ -286,8 +317,15 @@ export default function TeacherPortal() {
 
       const json = await res.json();
       if (json.success) {
+        const savedAbsent = records.filter((r) => r.status === "absent").length;
         setAttMessage(isHoliday ? "Marked as holiday" : "Attendance saved");
         toast.success(isHoliday ? "Date marked as holiday." : "Attendance saved successfully.");
+        if (!isHoliday && savedAbsent > 0) {
+          const notifyNow = confirm(
+            `${savedAbsent} student${savedAbsent === 1 ? " was" : "s were"} marked absent. Send WhatsApp absence alerts to their parents now?`
+          );
+          if (notifyNow) await handleSendAbsenceAlerts(true);
+        }
       } else {
         setAttMessage(`Failed: ${json.error}`);
         toast.error(`Failed: ${json.error}`);
@@ -300,39 +338,43 @@ export default function TeacherPortal() {
     }
   }
 
-  async function handleSendAbsenceAlerts() {
+  async function handleSendAbsenceAlerts(skipConfirm = false) {
     const absents = students.filter((s) => attendance[s.id] === "absent");
     if (absents.length === 0) {
       toast.info("No students marked absent.");
       return;
     }
 
-    if (!confirm(`Send WhatsApp alerts to parents of ${absents.length} absent students?`)) {
+    if (!skipConfirm && !confirm(`Send WhatsApp alerts to parents of ${absents.length} absent students?`)) {
       return;
     }
 
     setSendingAlerts(true);
     setAlertsProgress(`0/${absents.length}`);
     try {
-      const currentBatchName = batches.find((b) => b.id === selectedBatchId)?.name || "Class";
-      const recipients = absents.map((s) => ({
-        student_id: s.id,
-        student_name: s.full_name,
-        guardian_phone: s.guardian_phone,
-        batch_name: currentBatchName,
-        attendance_date: attDate,
-      }));
-
-      const json = await sendMessagesInChunks({
-        templateKey: "attendance_absent",
-        recipients,
-        onProgress: ({ processed, total }) => setAlertsProgress(`${processed}/${total}`),
+      // The server reads this session's absent records itself, so a present
+      // student can never be alerted even if the list on screen were wrong.
+      const res = await fetch("/api/messages/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          template_key: "attendance_absent",
+          batch_id: selectedBatchId,
+          date: attDate,
+        }),
       });
+
+      const json = await res.json().catch(() => ({}));
 
       if (json.success) {
         toast.success(
           `Dispatched absence alerts: ${json.successCount} sent, ${json.failedCount} failed.`
         );
+        if (json.stampError) {
+          toast.error(
+            "Alerts were sent, but the one-time send stamps did not save. Sending again would message those parents twice."
+          );
+        }
       } else {
         const prefix = json.partial
           ? `Sent ${json.successCount} before stopping: `
@@ -483,8 +525,14 @@ export default function TeacherPortal() {
 
       const json = await res.json();
       if (json.success) {
-        setMarksMessage("Marks saved successfully");
-        toast.success("Marks saved successfully!");
+        const notified = json.alerts?.successCount || 0;
+        setMarksMessage(notified > 0 ? `Marks saved. ${notified} parents notified.` : "Marks saved successfully");
+        toast.success(notified > 0 ? `Marks saved. ${notified} parents notified on WhatsApp.` : "Marks saved successfully!");
+        if (json.alerts?.stampError) {
+          toast.error(
+            "Marks were sent, but the send stamps did not save. Resending would message those parents twice."
+          );
+        }
       } else {
         setMarksMessage(`Failed: ${json.error}`);
         toast.error(`Failed to save marks: ${json.error}`);
@@ -498,42 +546,39 @@ export default function TeacherPortal() {
   }
 
   async function handleSendMarksAlerts() {
-    const assessment = assessments.find((a) => a.id === selectedAssessmentId);
-    if (!assessment) return;
-
-    const scoredStudents = students.filter(
-      (s) => marksState[s.id] !== undefined && marksState[s.id] !== ""
-    );
-    if (scoredStudents.length === 0) {
-      toast.info("No marks entered to dispatch.");
+    if (!selectedAssessmentId) {
+      toast.info("Select an assessment first.");
       return;
     }
 
-    if (!confirm(`Dispatch WhatsApp marks updates to ${scoredStudents.length} parents?`)) {
+    if (!confirm("Resend WhatsApp marks updates to every scored student?")) {
       return;
     }
 
     setSendingMarks(true);
-    setMarksProgress(`0/${scoredStudents.length}`);
+    setMarksProgress("...");
     try {
-      const recipients = scoredStudents.map((s) => ({
-        student_id: s.id,
-        student_name: s.full_name,
-        guardian_phone: s.guardian_phone,
-        test_name: assessment.title,
-        max_marks: assessment.max_marks,
-        marks_obtained: marksState[s.id],
-        test_date: assessment.date,
-      }));
-
-      const json = await sendMessagesInChunks({
-        templateKey: "marks_update",
-        recipients,
-        onProgress: ({ processed, total }) => setMarksProgress(`${processed}/${total}`),
+      // Marks already go out when they are saved. This button is the explicit
+      // resend after a correction, so it asks the server to allow one.
+      const res = await fetch("/api/messages/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          template_key: "marks_update",
+          assessment_id: selectedAssessmentId,
+          resend: true,
+        }),
       });
+
+      const json = await res.json().catch(() => ({}));
 
       if (json.success) {
         toast.success(`Dispatched marks: ${json.successCount} sent, ${json.failedCount} failed.`);
+        if (json.stampError) {
+          toast.error(
+            "Marks were sent, but the send stamps did not save. Resending would message those parents twice."
+          );
+        }
       } else {
         const prefix = json.partial ? `Sent ${json.successCount} before stopping: ` : "Failed: ";
         toast.error(`${prefix}${json.error}`);
@@ -664,6 +709,15 @@ export default function TeacherPortal() {
                   onChange={(e) => setAttDate(e.target.value)}
                   className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm font-medium text-ink tnum focus:outline-none focus:border-stamp"
                 />
+                <button
+                  type="button"
+                  onClick={handleClearAttendance}
+                  disabled={clearingAtt || !selectedBatchId}
+                  className="w-full mt-2 min-h-[40px] px-3 rounded-md bg-paper hover:bg-well text-ink-muted border border-rule text-[11px] font-medium disabled:opacity-50"
+                  title="Delete the saved session for this date and take it again"
+                >
+                  {clearingAtt ? "Clearing..." : "Clear saved day"}
+                </button>
               </div>
 
               {/* Explicit Holiday / No-Class Toggle */}
@@ -981,7 +1035,7 @@ export default function TeacherPortal() {
                   {!isHoliday && (
                     <button
                       type="button"
-                      onClick={handleSendAbsenceAlerts}
+                      onClick={() => handleSendAbsenceAlerts()}
                       disabled={sendingAlerts || absentCount === 0}
                       className="flex-1 sm:flex-initial min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md bg-terracotta hover:opacity-90 disabled:bg-well disabled:text-ink-subtle disabled:border disabled:border-rule text-white text-xs font-semibold"
                     >

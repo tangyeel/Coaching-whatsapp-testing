@@ -28,7 +28,8 @@ export default function BroadcastModal({
     if (s.deleted_at || !s.is_active) return false;
     const phone = s.guardian_phone || s.student_phone;
     if (!phone || phone.replace(/\D/g, "").length < 10) return false;
-    if (selectedBatchId && s.batch_id !== selectedBatchId) return false;
+    // A child who attends two subjects belongs to both batch audiences.
+    if (selectedBatchId && !(s.batch_ids || [s.batch_id]).includes(selectedBatchId)) return false;
     return true;
   });
 

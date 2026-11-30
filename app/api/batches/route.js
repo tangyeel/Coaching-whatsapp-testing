@@ -1,7 +1,11 @@
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { checkBatchCapacity } from "@/lib/planLimits.mjs";
+import { currentAcademicYear } from "@/lib/academicYear.mjs";
+import { trialWriteBlock } from "@/lib/trial.mjs";
+import { guardRoute } from "@/lib/monitor.mjs";
 
-export async function GET(request) {
+async function handleGET(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
 
@@ -18,7 +22,7 @@ export async function GET(request) {
     .from("batches")
     .select(`
       *,
-      students:students(count),
+      student_batches(count),
       teacher_batch_assignments(teacher_id, profiles(id, full_name, email))
     `)
     .eq("institute_id", targetInstituteId)
@@ -44,19 +48,31 @@ export async function GET(request) {
 
   const formatted = (data || []).map(b => ({
     ...b,
-    student_count: b.students?.[0]?.count || 0,
+    // Counted from the roster join table so a student in Science and Maths is
+    // counted once in each of their batches.
+    student_count: b.student_batches?.[0]?.count || 0,
     assigned_teachers: b.teacher_batch_assignments?.map(t => t.profiles) || [],
   }));
 
   return Response.json({ data: formatted });
 }
 
-export async function POST(request) {
+async function handlePOST(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
 
   if (auth.isTeacher) {
     return Response.json({ error: "Teachers cannot create batches" }, { status: 403 });
+  }
+
+  if (!auth.isGlobalAdmin) {
+    const block = trialWriteBlock(auth.institute);
+    if (block) {
+      return Response.json(
+        { success: false, code: block.code, error: block.error, trial: block.trial },
+        { status: block.status }
+      );
+    }
   }
 
   const body = await request.json();
@@ -68,13 +84,44 @@ export async function POST(request) {
   }
 
   const admin = createAdminClient();
+
+  // A global admin can create a batch for any institute, so read the target
+  // institute's tier instead of the caller's own.
+  let planTier = auth.institute?.plan_tier;
+  if (targetInstituteId !== auth.instituteId) {
+    const { data: targetInstitute } = await admin
+      .from("institutes")
+      .select("plan_tier")
+      .eq("id", targetInstituteId)
+      .single();
+    planTier = targetInstitute?.plan_tier ?? planTier;
+  }
+
+  const { count: currentBatches } = await admin
+    .from("batches")
+    .select("id", { count: "exact", head: true })
+    .eq("institute_id", targetInstituteId)
+    .is("deleted_at", null);
+
+  const capacity = checkBatchCapacity({
+    planTier,
+    currentCount: currentBatches || 0,
+    adding: 1,
+  });
+  if (!capacity.allowed) {
+    return Response.json(
+      { success: false, code: capacity.code, error: capacity.error, plan: capacity },
+      { status: 403 }
+    );
+  }
+
   const { data, error } = await admin
     .from("batches")
     .insert([
       {
         institute_id: targetInstituteId,
         name: name.trim(),
-        academic_year: academic_year || "2026-2027",
+        academic_year: academic_year || currentAcademicYear(),
         subject_tags: Array.isArray(subject_tags) ? subject_tags : [],
         is_active: true,
         deleted_at: null,
@@ -87,12 +134,22 @@ export async function POST(request) {
   return Response.json({ success: true, data });
 }
 
-export async function PATCH(request) {
+async function handlePATCH(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
 
   if (auth.isTeacher) {
     return Response.json({ error: "Teachers cannot edit batches" }, { status: 403 });
+  }
+
+  if (!auth.isGlobalAdmin) {
+    const block = trialWriteBlock(auth.institute);
+    if (block) {
+      return Response.json(
+        { success: false, code: block.code, error: block.error, trial: block.trial },
+        { status: block.status }
+      );
+    }
   }
 
   const body = await request.json();
@@ -122,12 +179,22 @@ export async function PATCH(request) {
   return Response.json({ success: true, data });
 }
 
-export async function DELETE(request) {
+async function handleDELETE(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
 
   if (auth.isTeacher) {
     return Response.json({ error: "Teachers cannot delete batches" }, { status: 403 });
+  }
+
+  if (!auth.isGlobalAdmin) {
+    const block = trialWriteBlock(auth.institute);
+    if (block) {
+      return Response.json(
+        { success: false, code: block.code, error: block.error, trial: block.trial },
+        { status: block.status }
+      );
+    }
   }
 
   const { searchParams } = new URL(request.url);
@@ -155,3 +222,11 @@ export async function DELETE(request) {
     message: `Batch "${data.name}" archived. Historical records are preserved.`,
   });
 }
+
+export const GET = guardRoute("Batches (GET) failed", handleGET);
+
+export const POST = guardRoute("Batches (POST) failed", handlePOST);
+
+export const PATCH = guardRoute("Batches (PATCH) failed", handlePATCH);
+
+export const DELETE = guardRoute("Batches (DELETE) failed", handleDELETE);

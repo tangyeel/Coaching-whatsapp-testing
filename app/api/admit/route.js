@@ -10,6 +10,7 @@ import { normalizePhone } from "@/lib/utils";
 import { checkRateLimit, getClientIp, tooManyRequests } from "@/lib/rateLimit.mjs";
 import { reserveMessageQuota, releaseMessageQuota } from "@/lib/quota.mjs";
 import { recordProviderAlert, evaluateAndTriggerQuotaAlerts } from "@/lib/alerts.mjs";
+import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
 const FIELD_LIMITS = { short: 120, long: 500 };
 
@@ -19,7 +20,7 @@ function clipped(value, max) {
 
 export const dynamic = "force-dynamic";
 
-export async function POST(request) {
+async function handlePOST(request) {
   try {
     const body = await request.json().catch(() => ({}));
     const {
@@ -155,7 +156,9 @@ export async function POST(request) {
       lead_id: lead?.id || null,
     });
   } catch (err) {
-    console.error("[Admissions API] Error:", err);
+    await reportFailure("Admit failed", err);
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }
+
+export const POST = guardRoute("Admit (POST) failed", handlePOST);

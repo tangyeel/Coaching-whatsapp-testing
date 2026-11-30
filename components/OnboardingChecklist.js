@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   CheckCircle2,
   Circle,
@@ -11,42 +11,106 @@ import {
   UserPlus,
   Receipt,
   CheckCheck,
+  AlertCircle,
 } from "lucide-react";
+import PhoneInputIN, { isValidIndianMobile } from "@/components/ui/PhoneInputIN";
 
 export default function OnboardingChecklist({
   institute,
   students = [],
+  studentCount = null,
   batches = [],
   invoices = [],
   onNavigate,
+  onInstituteUpdate,
 }) {
-  const [dismissed, setDismissed] = useState(false);
-  const [waVerified, setWaVerified] = useState(false);
+  const [dismissing, setDismissing] = useState(false);
+  const [error, setError] = useState("");
+  const [sendingTest, setSendingTest] = useState(false);
+  const [testResult, setTestResult] = useState(null);
+  const [testPhone, setTestPhone] = useState(() =>
+    String(institute?.contact_whatsapp || institute?.contact_phone || "")
+      .replace(/\D/g, "")
+      .slice(-10)
+  );
 
-  useEffect(() => {
-    if (!institute?.id) return;
-    try {
-      const isDismissed = localStorage.getItem(`checklist_dismissed_${institute.id}`) === "true";
-      const isWaDone = localStorage.getItem(`checklist_wa_verified_${institute.id}`) === "true";
-      if (isDismissed) setDismissed(true);
-      if (isWaDone) setWaVerified(true);
-    } catch (e) {
-      // Ignore storage failures
-    }
-  }, [institute?.id]);
+  if (!institute) return null;
 
-  if (dismissed || !institute) return null;
+  const dismissed = Boolean(institute.onboarding_dismissed_at);
+  if (dismissed) return null;
+
+  const waVerified = Boolean(institute.whatsapp_verified_at);
 
   const hasLogo = Boolean(institute.logo_url);
   const hasBatches = batches.filter((b) => !b.deleted_at).length > 0;
-  const hasStudents = students.filter((s) => !s.deleted_at).length > 0;
+  const hasStudents =
+    studentCount !== null
+      ? studentCount > 0
+      : students.filter((s) => !s.deleted_at).length > 0;
   const hasInvoices = invoices.length > 0;
+
+  async function handleDismiss() {
+    setDismissing(true);
+    setError("");
+    try {
+      const res = await fetch("/api/institutes/onboarding", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dismissed: true }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success || !json.data?.onboarding_dismissed_at) {
+        setError(json.error || "The dismissal was not saved. Please try again.");
+        return;
+      }
+      onInstituteUpdate?.(json.data);
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setDismissing(false);
+    }
+  }
+
+  async function handleSendTest() {
+    if (!isValidIndianMobile(testPhone)) {
+      setTestResult({ success: false, error: "Enter a valid 10-digit Indian mobile number." });
+      return;
+    }
+    setSendingTest(true);
+    setTestResult(null);
+    try {
+      const res = await fetch("/api/whatsapp/test", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ test_to_phone: `91${testPhone}` }),
+      });
+      const json = await res.json();
+      if (json.success && json.whatsapp_verified_at) {
+        setTestResult(json);
+        onInstituteUpdate?.({ whatsapp_verified_at: json.whatsapp_verified_at });
+      } else if (json.success) {
+        // Provider accepted the message but the stamp did not persist, so the
+        // step must not look complete.
+        setTestResult({
+          success: false,
+          error:
+            "Message sent, but the verification was not saved. Apply the latest database migration and try again.",
+        });
+      } else {
+        setTestResult(json);
+      }
+    } catch (err) {
+      setTestResult({ success: false, error: err.message });
+    } finally {
+      setSendingTest(false);
+    }
+  }
 
   const steps = [
     {
       id: "branding",
       title: "Set Institute Branding",
-      desc: "Upload logo and accent color for receipts and report cards",
+      desc: "Upload logo and accent colour for receipts and report cards",
       isDone: hasLogo,
       tab: "settings",
       icon: Palette,
@@ -54,17 +118,11 @@ export default function OnboardingChecklist({
     {
       id: "whatsapp",
       title: "Verify WhatsApp Dispatch",
-      desc: "Send a test ping to confirm parent alert delivery",
+      desc: "Send a real test alert to confirm parent delivery",
       isDone: waVerified,
       tab: "settings",
       icon: KeyRound,
-      customAction: () => {
-        const next = !waVerified;
-        setWaVerified(next);
-        try {
-          localStorage.setItem(`checklist_wa_verified_${institute.id}`, next ? "true" : "false");
-        } catch (e) {}
-      },
+      isTest: true,
     },
     {
       id: "batches",
@@ -77,7 +135,7 @@ export default function OnboardingChecklist({
     {
       id: "students",
       title: "Enroll Students",
-      desc: "Add students manually or import roster via .xlsx spreadsheet",
+      desc: "Add students manually or import a roster from Excel or CSV",
       isDone: hasStudents,
       tab: "students",
       icon: UserPlus,
@@ -85,7 +143,7 @@ export default function OnboardingChecklist({
     {
       id: "invoices",
       title: "Issue First Fee Invoice",
-      desc: "Create tuition dues and preview printable A4 receipt",
+      desc: "Create tuition dues and preview the printable A4 receipt",
       isDone: hasInvoices,
       tab: "fees",
       icon: Receipt,
@@ -94,13 +152,6 @@ export default function OnboardingChecklist({
 
   const completedCount = steps.filter((s) => s.isDone).length;
   const progressFraction = completedCount / steps.length;
-
-  function handleDismiss() {
-    setDismissed(true);
-    try {
-      localStorage.setItem(`checklist_dismissed_${institute.id}`, "true");
-    } catch (e) {}
-  }
 
   if (completedCount === steps.length) {
     return (
@@ -117,15 +168,17 @@ export default function OnboardingChecklist({
               </span>
             </h3>
             <p className="text-xs text-ink-muted mt-0.5">
-              Branding, batch rosters, and billing stationery are configured for daily operations.
+              Branding, verified dispatch, batch rosters, and billing stationery are configured.
             </p>
           </div>
         </div>
         <button
+          type="button"
           onClick={handleDismiss}
-          className="text-xs font-medium text-ink hover:text-stamp-ink px-3 min-h-[44px] sm:min-h-[38px] rounded-md bg-sheet border border-rule"
+          disabled={dismissing}
+          className="text-xs font-medium text-ink px-3 min-h-[44px] sm:min-h-[38px] rounded-md bg-sheet border border-rule disabled:opacity-50"
         >
-          Dismiss
+          {dismissing ? "Dismissing..." : "Dismiss"}
         </button>
       </div>
     );
@@ -144,21 +197,23 @@ export default function OnboardingChecklist({
             </span>
           </div>
           <p className="text-xs text-ink-muted">
-            Complete these five steps to prepare attendance roll-call, WhatsApp notices, and printable stationery.
+            Five steps to prepare attendance roll-call, WhatsApp notices, and printable stationery.
+            Progress is saved for the whole institute, not just this browser.
           </p>
         </div>
 
         <button
+          type="button"
           onClick={handleDismiss}
+          disabled={dismissing}
           title="Dismiss Checklist"
           aria-label="Dismiss setup checklist"
-          className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center rounded-md text-ink-subtle hover:text-ink hover:bg-well"
+          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-md text-ink-subtle hover:text-ink hover:bg-well disabled:opacity-50"
         >
           <X className="w-4 h-4" />
         </button>
       </div>
 
-      {/* GPU-composited Progress Bar (transform scaleX, zero width animation) */}
       <div className="w-full bg-well rounded-full h-1.5 overflow-hidden">
         <div
           className="h-full bg-stamp origin-left transition-transform duration-300 ease-out"
@@ -166,17 +221,22 @@ export default function OnboardingChecklist({
         />
       </div>
 
-      {/* Steps */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-1">
+      {error && (
+        <div className="p-3 bg-terracotta-soft border border-terracotta/25 rounded-md text-xs text-terracotta-ink flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 pt-1">
         {steps.map((step) => {
+          const showTestForm = step.isTest && !step.isDone;
           return (
             <div
               key={step.id}
-              className={`p-3.5 rounded-md border flex flex-col justify-between transition-colors ${
-                step.isDone
-                  ? "bg-paper border-rule opacity-75"
-                  : "bg-sheet border-rule hover:border-rule-strong"
-              }`}
+              className={`p-3.5 rounded-md border flex flex-col justify-between ${
+                showTestForm ? "sm:col-span-2" : ""
+              } ${step.isDone ? "bg-paper border-rule opacity-75" : "bg-sheet border-rule"}`}
             >
               <div className="flex items-start gap-2.5">
                 {step.isDone ? (
@@ -196,22 +256,46 @@ export default function OnboardingChecklist({
                 </div>
               </div>
 
-              <div className="mt-3 pt-2 border-t border-rule flex items-center justify-between text-xs">
-                {step.customAction ? (
-                  <button
-                    onClick={step.customAction}
-                    className="text-[11px] font-medium text-ink-muted hover:text-ink underline"
-                  >
-                    {step.isDone ? "Mark Unverified" : "Mark Verified"}
-                  </button>
-                ) : (
-                  <span className="text-[11px] font-mono text-ink-subtle uppercase tracking-wider">
-                    {step.isDone ? "Complete" : "Pending"}
-                  </span>
-                )}
+              {showTestForm && (
+                <div className="mt-3 space-y-2">
+                  <PhoneInputIN
+                    id="onboarding-wa-phone"
+                    label="Test recipient (guardian or your own number)"
+                    value={testPhone}
+                    onChange={setTestPhone}
+                    required
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleSendTest}
+                      disabled={sendingTest}
+                      className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-ink text-white rounded-md text-[11px] font-semibold disabled:opacity-50"
+                    >
+                      {sendingTest ? "Sending test..." : "Send test message"}
+                    </button>
+                    {testResult?.success && (
+                      <span className="text-[11px] font-semibold text-stamp-ink">
+                        Delivered to {testPhone}. Step complete.
+                      </span>
+                    )}
+                  </div>
+                  {testResult && !testResult.success && (
+                    <p className="text-[11px] text-terracotta-ink leading-snug">
+                      {testResult.error || "Test message failed."}
+                    </p>
+                  )}
+                </div>
+              )}
 
-                {!step.isDone && onNavigate && (
+              <div className="mt-3 pt-2 border-t border-rule flex items-center justify-between text-xs">
+                <span className="text-[11px] font-mono text-ink-subtle uppercase tracking-wider">
+                  {step.isDone ? "Complete" : "Pending"}
+                </span>
+
+                {!step.isDone && onNavigate && !step.isTest && (
                   <button
+                    type="button"
                     onClick={() => onNavigate(step.tab)}
                     className="inline-flex items-center gap-1 text-[11px] font-semibold text-stamp-ink hover:text-stamp-hover"
                   >

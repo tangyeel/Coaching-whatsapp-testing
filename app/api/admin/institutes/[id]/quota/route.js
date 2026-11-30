@@ -1,12 +1,15 @@
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { advanceBillingMonth, computeQuotaSnapshot } from "@/lib/quota.mjs";
+import { trialEndTimestamp } from "@/lib/trial.mjs";
+import { sendTrialAssignedEmail } from "@/lib/trialEmail.mjs";
 import { syncAlertsAfterQuotaChange } from "@/lib/alerts.mjs";
 import { logAudit } from "@/lib/audit";
+import { guardRoute } from "@/lib/monitor.mjs";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-export async function PATCH(request, { params }) {
+async function handlePATCH(request, { params }) {
   try {
     const auth = await getAuthContext(request);
     if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
@@ -38,6 +41,7 @@ export async function PATCH(request, { params }) {
       billing_anchor_day,
       auto_renew,
       billing_status,
+      trial_ends_at,
       action,
     } = body;
 
@@ -114,6 +118,21 @@ export async function PATCH(request, { params }) {
       updates.billing_status = billing_status;
     }
 
+    // Trials are granted manually: set a date here, clear it to remove the gate.
+    if (trial_ends_at !== undefined) {
+      if (trial_ends_at === null || trial_ends_at === "") {
+        updates.trial_ends_at = null;
+      } else if (!ISO_DATE_RE.test(String(trial_ends_at))) {
+        return Response.json({ error: "Invalid trial end date (expected YYYY-MM-DD)" }, { status: 400 });
+      } else {
+        updates.trial_ends_at = trialEndTimestamp(String(trial_ends_at));
+        const newDay = String(trial_ends_at).slice(0, 10);
+        const oldDay = String(currentInst.trial_ends_at || "").slice(0, 10);
+        // A fresh date deserves a fresh reminder, even if a prior one was sent.
+        if (newDay !== oldDay) updates.trial_reminder_sent_at = null;
+      }
+    }
+
     if (action === "renew_now") {
       const baseStart =
         updates.current_period_end ||
@@ -184,6 +203,26 @@ export async function PATCH(request, { params }) {
       usagePct: snapshot.usagePct,
     };
 
+    // Tell the director their trial is live instead of waiting for them to log in.
+    let trialEmail = null;
+    const trialAssigned =
+      trial_ends_at !== undefined &&
+      Boolean(updates.trial_ends_at) &&
+      String(updates.trial_ends_at).slice(0, 10) !==
+        String(currentInst.trial_ends_at || "").slice(0, 10);
+    if (trialAssigned) {
+      try {
+        trialEmail = await sendTrialAssignedEmail({
+          admin,
+          institute: data,
+          trialEndsAt: data.trial_ends_at,
+          supportEmail: process.env.SUPPORT_EMAIL || "support@coachingpulse.in",
+        });
+      } catch (emailErr) {
+        trialEmail = { success: false, error: emailErr.message };
+      }
+    }
+
     await logAudit({
       institute_id: id,
       actor_id: auth.profile?.id,
@@ -215,6 +254,7 @@ export async function PATCH(request, { params }) {
       success: true,
       data: enrichedData,
       metrics: snapshot,
+      trialEmail,
       message:
         msgMap[action] ||
         `Updated ${data.name}: ${snapshot.limit.toLocaleString("en-IN")} limit · ${snapshot.used.toLocaleString("en-IN")} used · ${snapshot.remaining.toLocaleString("en-IN")} leftover`,
@@ -223,3 +263,5 @@ export async function PATCH(request, { params }) {
     return Response.json({ error: err.message }, { status: 500 });
   }
 }
+
+export const PATCH = guardRoute("Admin institutes quota (PATCH) failed", handlePATCH);

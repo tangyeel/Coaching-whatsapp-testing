@@ -1,10 +1,23 @@
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { trialWriteBlock } from "@/lib/trial.mjs";
+import { guardRoute } from "@/lib/monitor.mjs";
+import { addStudentToBatches } from "@/lib/studentBatches.mjs";
 
-export async function POST(request) {
+async function handlePOST(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
   if (auth.isTeacher) return Response.json({ error: "Only institute admins can transfer students" }, { status: 403 });
+
+  if (!auth.isGlobalAdmin) {
+    const block = trialWriteBlock(auth.institute);
+    if (block) {
+      return Response.json(
+        { success: false, code: block.code, error: block.error, trial: block.trial },
+        { status: block.status }
+      );
+    }
+  }
 
   const body = await request.json();
   const { student_id, to_batch_id, reason } = body;
@@ -52,6 +65,21 @@ export async function POST(request) {
 
   if (updateErr) return Response.json({ error: updateErr.message }, { status: 500 });
 
+  // A transfer replaces the old subject batch, it does not add a second one.
+  await addStudentToBatches(admin, {
+    instituteId: auth.instituteId,
+    studentId: student.id,
+    batchIds: [to_batch_id],
+  });
+  if (fromBatchId) {
+    await admin
+      .from("student_batches")
+      .delete()
+      .eq("institute_id", auth.instituteId)
+      .eq("student_id", student.id)
+      .eq("batch_id", fromBatchId);
+  }
+
   // 4. Log the transfer in student_batch_transfers
   await admin.from("student_batch_transfers").insert([
     {
@@ -69,3 +97,5 @@ export async function POST(request) {
     message: `${student.full_name} transferred successfully to ${destBatch.name}`,
   });
 }
+
+export const POST = guardRoute("Students transfer (POST) failed", handlePOST);

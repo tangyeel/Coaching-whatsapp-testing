@@ -1,5 +1,7 @@
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { dispatchMarksAlerts } from "@/lib/whatsappSend";
+import { guardRoute } from "@/lib/monitor.mjs";
 
 function calculateGrade(obtained, max) {
   const pct = (obtained / max) * 100;
@@ -12,7 +14,7 @@ function calculateGrade(obtained, max) {
   return "F";
 }
 
-export async function GET(request, { params }) {
+async function handleGET(request, { params }) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
 
@@ -46,7 +48,7 @@ export async function GET(request, { params }) {
   });
 }
 
-export async function POST(request, { params }) {
+async function handleSaveResults(request, { params }) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
 
@@ -102,9 +104,33 @@ export async function POST(request, { params }) {
     if (upsertErr) return Response.json({ error: upsertErr.message }, { status: 500 });
   }
 
+  // Every test notifies parents once, here rather than behind a button, so a
+  // busy teacher cannot forget. Marks still save if WhatsApp is unavailable:
+  // the record matters more than the notification.
+  let alerts = null;
+  if (records.length > 0) {
+    const institute =
+      auth.institute ||
+      (await admin.from("institutes").select("*").eq("id", auth.instituteId).single()).data;
+
+    if (institute) {
+      alerts = await dispatchMarksAlerts({
+        admin,
+        institute,
+        assessmentId,
+        createdBy: auth.user.id,
+      });
+    }
+  }
+
   return Response.json({
     success: true,
     savedCount: records.length,
+    alerts,
     message: "Assessment scores saved successfully",
   });
 }
+
+export const POST = guardRoute("Assessment results save failed", handleSaveResults);
+
+export const GET = guardRoute("Assessments results (GET) failed", handleGET);

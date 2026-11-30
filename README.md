@@ -6,7 +6,7 @@
 [![React](https://img.shields.io/badge/React-18-blue?style=for-the-badge&logo=react)](https://react.dev/)
 [![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL%20%2B%20RLS-3ECF8E?style=for-the-badge&logo=supabase)](https://supabase.com/)
 [![TailwindCSS](https://img.shields.io/badge/TailwindCSS-3.4-38B2AC?style=for-the-badge&logo=tailwind-css)](https://tailwindcss.com/)
-[![Meta WhatsApp Cloud API](https://img.shields.io/badge/WhatsApp%20Cloud%20API-v21.0-25D366?style=for-the-badge&logo=whatsapp)](https://developers.facebook.com/docs/whatsapp/cloud-api)
+[![WhatsApp Business](https://img.shields.io/badge/WhatsApp%20Business-Gupshup%20%2B%20Meta%20fallback-25D366?style=for-the-badge&logo=whatsapp)](https://docs.gupshup.io/)
 
 ---
 
@@ -125,7 +125,8 @@ The database is built from [supabase/schema.sql](file:///e:/Whatsapp_Production/
 2. Navigate to **SQL Editor** in your Supabase dashboard.
 3. Paste the contents of `supabase/schema.sql` and click **Run**.
 4. Paste the contents of `supabase/schema_v2.sql` (v2.0 Addendum: Soft Deletes, Quota Governance, Branding & Autopilot) and click **Run**.
-5. Elevate your primary developer account to `global_admin` using `supabase/seed.sql`:
+5. Apply every file in `supabase/migrations/` in filename order. They are additive: onboarding, rollover, quota RPCs, alerts, manual trials, the ops round two columns, cron heartbeats, and the fee packages / GST / multi-batch membership tables.
+6. Elevate your primary developer account to `global_admin` using `supabase/seed.sql`:
    ```sql
    SELECT public.make_global_admin('your-email@example.com');
    ```
@@ -145,6 +146,10 @@ CRON_SECRET=your_super_secret_cron_token
 
 # Platform Support Email (shown on upgrade prompts)
 NEXT_PUBLIC_SUPPORT_EMAIL=support@yourportal.com
+
+# Transactional email (Resend). Without a key, sends are skipped silently.
+RESEND_API_KEY=
+RESEND_FROM_EMAIL=notifications@yourdomain.com
 ```
 
 ### 3. Local Development
@@ -167,10 +172,15 @@ npm run start
 1. Push this repository to GitHub.
 2. Import the project into [Vercel](https://vercel.com).
 3. Add the environment variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `CRON_SECRET`.
-4. Deploy! The included `vercel.json` automatically configures three serverless cron jobs:
-   * **Database Keep-Alive**: Daily at 06:00 UTC (`/api/ping`) to prevent Supabase inactivity pausing.
+4. Deploy! The included `vercel.json` configures four serverless cron jobs:
    * **Fee Reminder Autopilot**: Daily at 12:00 PM IST (06:30 UTC) (`/api/cron/fee-reminders`) to auto-dispatch 7-day, 2-day, and due-date alerts.
-   * **Monthly Quota Reset**: 1st of each month at 23:30 IST (18:00 UTC) (`/api/cron/reset-quota`) to reset rolling monthly message counters.
+   * **Quota Cycle Reset**: Daily at 23:30 IST (18:00 UTC) (`/api/cron/reset-quota`) to roll the monthly message counter forward.
+   * **Trial Reminders**: Daily at 12:15 PM IST (06:45 UTC) (`/api/cron/trial-reminders`) to email directors three days before a manual trial ends.
+   * **Retention and heartbeat**: Daily at 12:30 PM IST (07:00 UTC) (`/api/cron/prune`) to trim dispatch payloads older than 90 days, audit rows older than a year, and to page Telegram when any daily job has not run for 26 hours.
+   * `/api/ping` is available as a keep-alive endpoint, but it is not scheduled; add a cron entry if your Supabase plan pauses idle projects.
+
+### 5. Backups
+Supabase Free has no automatic backups. Run `npm run backup` on a machine with the Postgres client tools and `SUPABASE_DB_URL` set; it writes a compressed dump to `backups/` (gitignored). Directors can also download a full workbook of their own institute from Settings, Account & Security.
 
 ---
 

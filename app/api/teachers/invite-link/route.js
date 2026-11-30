@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail } from "@/lib/email";
+import { guardRoute } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(request) {
+async function handlePOST(request) {
   try {
     const auth = await getAuthContext(request);
     if (auth.error) return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
@@ -77,3 +78,5 @@ export async function POST(request) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }
+
+export const POST = guardRoute("Teachers invite link (POST) failed", handlePOST);

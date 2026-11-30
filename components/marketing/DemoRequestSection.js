@@ -145,7 +145,7 @@ export default function DemoRequestSection({ preselectedPlan = "" }) {
                     href="/signup"
                     className="btn-folio inline-flex items-center gap-2 px-5 min-h-[44px] rounded-lg btn-solid text-xs sm:text-sm font-semibold"
                   >
-                    <span>Start 14-Day Trial Now</span>
+                    <span>Get Started Free</span>
                     <ArrowRight className="w-4 h-4" />
                   </Link>
                   <button

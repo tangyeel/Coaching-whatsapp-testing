@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail } from "@/lib/email";
 import { checkRateLimit, getClientIp, tooManyRequests } from "@/lib/rateLimit.mjs";
+import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
-export async function POST(request) {
+async function handlePOST(request) {
   try {
     const body = await request.json().catch(() => ({}));
     const { institute_name, contact_name, contact_phone, contact_email, student_count_estimate, notes } = body;
@@ -65,7 +66,9 @@ export async function POST(request) {
       lead_id: data?.id || null,
     });
   } catch (err) {
-    console.error("[Demo Request API] Error:", err);
+    await reportFailure("Demo requests failed", err);
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });
   }
 }
+
+export const POST = guardRoute("Demo requests (POST) failed", handlePOST);

@@ -34,7 +34,7 @@ export default function StickyMobileCta() {
           href="/signup"
           className="btn-folio flex-1 min-h-[44px] flex items-center justify-center rounded-md bg-stamp text-white text-xs font-semibold"
         >
-          Start 14-Day Trial
+          Get Started
         </Link>
         <a
           href="#demo"
