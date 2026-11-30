@@ -68,20 +68,6 @@ function makeFakeAdmin({ failResetQuery = false } = {}) {
               reject
             );
           }
-          if (state.eq?.col === "is_active") {
-            return Promise.resolve({
-              data: [
-                {
-                  id: "inst-trial",
-                  name: "Trial Academy",
-                  contact_email: "dir@trial.test",
-                  trial_ends_at: "2026-12-01T12:00:00Z",
-                  trial_reminder_sent_at: null,
-                },
-              ],
-              error: null,
-            }).then(resolve, reject);
-          }
           return Promise.resolve({
             data: [
               {
@@ -105,7 +91,6 @@ function makeFakeAdmin({ failResetQuery = false } = {}) {
           return Promise.resolve({
             data: [
               { key: "fee-reminders", last_run_at: nowIso, alerted_at: null },
-              { key: "trial-reminders", last_run_at: nowIso, alerted_at: null },
               { key: "reset-quota", last_run_at: nowIso, alerted_at: null },
               { key: "prune", last_run_at: nowIso, alerted_at: null },
             ],
@@ -148,24 +133,16 @@ test("isCronAuthorized validates Bearer token and query key", () => {
   assert.equal(isCronAuthorized(makeReq("https://app.test/api/cron/daily"), ""), true);
 });
 
-test("runDailyMaintenanceJob executes all three jobs and records all heartbeats", async () => {
+test("runDailyMaintenanceJob executes quota reset and prune and records heartbeats", async () => {
   const admin = makeFakeAdmin();
-  const emails = [];
   const summary = await runDailyMaintenanceJob(admin, {
     now: new Date("2026-11-30T07:00:00Z"),
-    sendTrialEndingEmail: async ({ institute }) => {
-      emails.push(institute.name);
-      return { success: true };
-    },
   });
 
   assert.equal(summary.success, true);
   assert.equal(summary.quotaReset.resetCount, 1);
   assert.deepEqual(summary.quotaReset.institutes, ["Rollover Classes"]);
-  assert.equal(summary.trialReminders.sent, 1);
-  assert.deepEqual(emails, ["Trial Academy"]);
   assert.ok(admin.heartbeats.includes("reset-quota"));
-  assert.ok(admin.heartbeats.includes("trial-reminders"));
   assert.ok(admin.heartbeats.includes("prune"));
 });
 
@@ -173,13 +150,10 @@ test("runDailyMaintenanceJob isolates step failures so remaining jobs still run"
   const admin = makeFakeAdmin({ failResetQuery: true });
   const summary = await runDailyMaintenanceJob(admin, {
     now: new Date("2026-11-30T07:00:00Z"),
-    sendTrialEndingEmail: async () => ({ success: true }),
   });
 
   assert.equal(summary.success, false);
   assert.equal(summary.quotaReset, null);
-  assert.equal(summary.trialReminders.sent, 1);
   assert.ok(summary.prune);
-  assert.ok(admin.heartbeats.includes("trial-reminders"));
   assert.ok(admin.heartbeats.includes("prune"));
 });
