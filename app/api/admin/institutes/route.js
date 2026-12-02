@@ -4,6 +4,7 @@ import { advanceBillingMonth, computeQuotaSnapshot } from "@/lib/quota.mjs";
 import { estimateMessageCostPaise } from "@/lib/whatsapp";
 import { guardRoute } from "@/lib/monitor.mjs";
 import { normalizeGstin, isValidGstin } from "@/lib/feePackages.mjs";
+import { normalizeSenderMode } from "@/lib/senderMode.mjs";
 
 async function handleGET(request) {
   const auth = await getAuthContext(request);
@@ -202,6 +203,7 @@ async function handlePOST(request) {
     admin_name,
     email,
     password,
+    whatsapp_sender_mode,
     whatsapp_provider = "gupshup",
     gupshup_api_key,
     gupshup_app_name,
@@ -237,6 +239,12 @@ async function handlePOST(request) {
     "-" +
     Math.floor(100 + Math.random() * 900);
 
+  // The sender mode decides which name parents see. It defaults to the shared
+  // CoachingPulse number, and an explicit mode always wins over inference.
+  const senderMode =
+    normalizeSenderMode(whatsapp_sender_mode) ||
+    (gupshup_app_name?.trim() ? "custom" : "shared");
+
   const admin = createAdminClient();
   const todayStr = new Date().toISOString().split("T")[0];
   const cycleStart = current_period_start || todayStr;
@@ -255,7 +263,9 @@ async function handlePOST(request) {
         contact_email: contact_email?.trim() || email.trim(),
         contact_whatsapp: contact_whatsapp?.trim() || contact_phone?.trim() || null,
         operator_notes: operator_notes?.trim() || null,
-        whatsapp_provider: whatsapp_provider === "meta" ? "meta" : "gupshup",
+        whatsapp_sender_mode: senderMode,
+        whatsapp_provider:
+          senderMode === "shared" ? "meta" : whatsapp_provider === "meta" ? "meta" : "gupshup",
         gupshup_api_key: gupshup_api_key?.trim() || null,
         gupshup_app_name: gupshup_app_name?.trim() || null,
         gupshup_app_id: gupshup_app_id?.trim() || null,
@@ -348,6 +358,7 @@ async function handlePATCH(request) {
   const {
     id,
     is_active,
+    whatsapp_sender_mode,
     whatsapp_provider,
     gupshup_api_key,
     gupshup_app_name,
@@ -407,6 +418,14 @@ async function handlePATCH(request) {
     if (is_active !== undefined) updates.is_active = is_active;
     if (whatsapp_provider !== undefined) {
       updates.whatsapp_provider = whatsapp_provider === "meta" ? "meta" : "gupshup";
+    }
+    if (whatsapp_sender_mode !== undefined) {
+      const mode = normalizeSenderMode(whatsapp_sender_mode) || "shared";
+      updates.whatsapp_sender_mode = mode;
+      // Keep the legacy provider column truthful for older screens: the shared
+      // number is Meta direct, a custom number keeps whatever it uses.
+      updates.whatsapp_provider =
+        mode === "shared" ? "meta" : updates.whatsapp_provider || "gupshup";
     }
     if (gupshup_api_key !== undefined) updates.gupshup_api_key = gupshup_api_key?.trim() || null;
     if (gupshup_app_name !== undefined) updates.gupshup_app_name = gupshup_app_name?.trim() || null;

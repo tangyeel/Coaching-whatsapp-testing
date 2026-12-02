@@ -3,7 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { normalizePhone } from "@/lib/utils";
 import { logAudit } from "@/lib/audit";
 import { checkStudentCapacity, checkBatchCapacity } from "@/lib/planLimits.mjs";
-import { trialWriteBlock } from "@/lib/trial.mjs";
+import { trialWriteBlock, trialBlockResponse as trialResponse } from "@/lib/trial.mjs";
 import { guardRoute } from "@/lib/monitor.mjs";
 import { currentAcademicYear } from "@/lib/academicYear.mjs";
 import { liveBatchIds, addStudentToBatches, setStudentBatches, attachBatchMemberships } from "@/lib/studentBatches.mjs";
@@ -27,13 +27,6 @@ function feePaiseFromBody(body) {
     return body.monthly_fee_paise;
   }
   return parseRupeeAmount(body.monthly_fee);
-}
-
-function trialResponse(block) {
-  return Response.json(
-    { success: false, code: block.code, error: block.error, trial: block.trial },
-    { status: block.status }
-  );
 }
 
 async function countActiveStudents(admin, instituteId) {
@@ -163,7 +156,7 @@ async function handleListStudents(request) {
 
   let rows = data || [];
   try {
-    rows = await attachBatchMemberships(admin, rows);
+    rows = await attachBatchMemberships(admin, rows, auth.instituteId);
   } catch (membershipErr) {
     return Response.json({ error: membershipErr.message }, { status: 500 });
   }
@@ -641,15 +634,23 @@ async function handleUpdateStudent(request) {
     updates.is_active = true;
   }
 
-  const wantsBatches = Array.isArray(body.batch_ids) && body.batch_ids.length > 0;
+  // An explicit batch_ids array replaces the roster, so an empty array means
+  // "no batches right now" rather than "leave the roster alone". That is what
+  // the student batch editor sends when every box is unticked.
+  const wantsBatches = Array.isArray(body.batch_ids);
   if (wantsBatches) {
     const validBatchIds = await liveBatchIds(admin, auth.instituteId, body.batch_ids);
-    if (validBatchIds.length === 0) {
-      return Response.json({ error: "Choose at least one live batch" }, { status: 400 });
+    const requested = [...new Set(body.batch_ids.filter(Boolean).map(String))];
+    if (validBatchIds.length !== requested.length) {
+      return Response.json(
+        { error: "One of those batches is not available in your institute" },
+        { status: 400 }
+      );
     }
-    updates.batch_id = body.batch_id && validBatchIds.includes(body.batch_id)
-      ? body.batch_id
-      : validBatchIds[0];
+    updates.batch_id =
+      body.batch_id && validBatchIds.includes(body.batch_id)
+        ? body.batch_id
+        : validBatchIds[0] || null;
   }
 
   const { data, error } = await admin
@@ -719,6 +720,15 @@ async function handleDeleteStudent(request) {
     .single();
 
   if (error) return Response.json({ error: error.message }, { status: 500 });
+
+  // A roster entry is a membership, not history. An archived student must not
+  // keep a seat in a batch count. Attendance, marks and invoices keep their
+  // batch ids, so nothing is lost from the record.
+  await admin
+    .from("student_batches")
+    .delete()
+    .eq("institute_id", auth.instituteId)
+    .eq("student_id", data.id);
 
   await logAudit({
     institute_id: auth.instituteId,

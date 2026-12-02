@@ -114,7 +114,7 @@ export default function BatchMembersModal({
                 <button
                   type="button"
                   onClick={() => onRemove(student)}
-                  className="min-h-[36px] px-2.5 rounded-md border border-rule bg-paper text-[11px] font-semibold text-terracotta-ink shrink-0"
+                  className="min-h-[44px] px-3 rounded-md border border-rule bg-paper text-[11px] font-semibold text-terracotta-ink shrink-0"
                 >
                   Remove
                 </button>

@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS public.fee_packages (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- Dropped first so this file can be re-run on a database that already has it.
+DROP TRIGGER IF EXISTS set_fee_packages_updated_at ON public.fee_packages;
 CREATE TRIGGER set_fee_packages_updated_at
 BEFORE UPDATE ON public.fee_packages
 FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();

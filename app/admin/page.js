@@ -101,6 +101,7 @@ const EMPTY_ONBOARD_FORM = {
   contact_phone: "",
   address: "",
   operator_notes: "",
+  whatsapp_sender_mode: "shared",
   whatsapp_provider: "gupshup",
   gupshup_api_key: "",
   gupshup_app_name: "",
@@ -244,6 +245,7 @@ export default function GlobalAdminDashboard() {
   // Provider Credentials Modal (Gupshup + Meta)
   const [metaModalInst, setMetaModalInst] = useState(null);
   const [metaForm, setMetaForm] = useState({
+    whatsapp_sender_mode: "shared",
     whatsapp_provider: "gupshup",
     gupshup_api_key: "",
     gupshup_app_name: "",
@@ -683,6 +685,9 @@ export default function GlobalAdminDashboard() {
   function openProviderModal(inst) {
     setMetaModalInst(inst);
     setMetaForm({
+      whatsapp_sender_mode:
+        inst.whatsapp_sender_mode ||
+        (inst.gupshup_app_name || (inst.whatsapp_token && inst.phone_number_id) ? "custom" : "shared"),
       whatsapp_provider: inst.whatsapp_provider || (inst.phone_number_id && !inst.gupshup_app_name ? "meta" : "gupshup"),
       gupshup_api_key: "",
       gupshup_app_name: inst.gupshup_app_name || "",
@@ -701,6 +706,7 @@ export default function GlobalAdminDashboard() {
     try {
       const payload = {
         id: metaModalInst.id,
+        whatsapp_sender_mode: metaForm.whatsapp_sender_mode,
         whatsapp_provider: metaForm.whatsapp_provider,
         gupshup_app_name: metaForm.gupshup_app_name.trim() || null,
         gupshup_app_id: metaForm.gupshup_app_id.trim() || null,
@@ -1332,8 +1338,17 @@ export default function GlobalAdminDashboard() {
                           inst.gupshup_api_key && inst.gupshup_app_name && (inst.gupshup_source_number || inst.phone_number_id)
                         );
                         const hasMeta = Boolean(inst.whatsapp_token && inst.phone_number_id);
-                        const hasWhatsApp = hasGupshup || hasMeta;
-                        const activeProviderLabel = hasGupshup ? "Gupshup" : hasMeta ? "Meta" : "No Creds";
+                        const senderMode =
+                          inst.whatsapp_sender_mode || (hasGupshup || hasMeta ? "custom" : "shared");
+                        const hasWhatsApp = senderMode === "shared" || hasGupshup || hasMeta;
+                        const activeProviderLabel =
+                          senderMode === "shared"
+                            ? "CoachingPulse"
+                            : hasGupshup
+                            ? "Own: Gupshup"
+                            : hasMeta
+                            ? "Own: Meta"
+                            : "Needs setup";
                         const adminProfile = inst.profiles?.find((p) => p.role === "institute_admin");
                         const studentCount = inst.studentCount ?? (inst.students_count?.[0]?.count || 0);
                         const batchCount = inst.batchCount ?? (inst.batches_count?.[0]?.count || 0);
@@ -1518,11 +1533,11 @@ export default function GlobalAdminDashboard() {
                                 <KeyRound className="w-3 h-3" />
                                 <span>{activeProviderLabel}</span>
                               </button>
-                              {(inst.gupshup_app_name || inst.phone_number_id) && (
-                                <div className="text-[11px] font-mono text-ink-subtle mt-0.5 truncate max-w-[120px]">
-                                  {inst.gupshup_app_name || inst.phone_number_id}
-                                </div>
-                              )}
+                              <div className="text-[11px] font-mono text-ink-subtle mt-0.5 truncate max-w-[120px]">
+                                {senderMode === "shared"
+                                  ? "shared number"
+                                  : inst.gupshup_app_name || inst.phone_number_id || "not set"}
+                              </div>
                             </td>
 
                             <td className="py-2.5 px-4 text-center align-middle">
@@ -3259,7 +3274,7 @@ export default function GlobalAdminDashboard() {
             <div className="flex justify-between items-start border-b border-rule pb-3">
               <div>
                 <h3 id="meta-modal-title" className="font-serif font-medium text-lg text-ink">
-                  WhatsApp Gateway (Gupshup / Meta)
+                  WhatsApp Sender
                 </h3>
                 <p className="text-xs text-ink-muted mt-0.5">{metaModalInst.name}</p>
               </div>
@@ -3275,7 +3290,49 @@ export default function GlobalAdminDashboard() {
 
             <form onSubmit={handleSaveMetaCredentials} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-medium text-ink mb-1">Provider</label>
+                <label className="block text-xs font-medium text-ink mb-1">
+                  WhatsApp sending name
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={metaForm.whatsapp_sender_mode === "shared"}
+                    onClick={() => setMetaForm({ ...metaForm, whatsapp_sender_mode: "shared" })}
+                    className={`text-left px-3 py-2.5 min-h-[44px] rounded-lg border text-xs ${
+                      metaForm.whatsapp_sender_mode === "shared"
+                        ? "bg-stamp-soft text-stamp-ink border-stamp/40"
+                        : "bg-paper text-ink border-rule-strong hover:border-stamp/40"
+                    }`}
+                  >
+                    <span className="block font-medium">CoachingPulse (shared)</span>
+                    <span className="block text-[11px] mt-0.5 opacity-80">
+                      One verified number, nothing to set up per institute
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={metaForm.whatsapp_sender_mode === "custom"}
+                    onClick={() => setMetaForm({ ...metaForm, whatsapp_sender_mode: "custom" })}
+                    className={`text-left px-3 py-2.5 min-h-[44px] rounded-lg border text-xs ${
+                      metaForm.whatsapp_sender_mode === "custom"
+                        ? "bg-ochre-soft text-ochre-ink border-ochre/40"
+                        : "bg-paper text-ink border-rule-strong hover:border-ochre/40"
+                    }`}
+                  >
+                    <span className="block font-medium">Own name via Gupshup</span>
+                    <span className="block text-[11px] mt-0.5 opacity-80">
+                      Own number and display name
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {metaForm.whatsapp_sender_mode === "custom" ? (
+                <>
+                <div>
+                  <label className="block text-xs font-medium text-ink mb-1">
+                    Own number provider
+                  </label>
                 <select
                   value={metaForm.whatsapp_provider}
                   onChange={(e) =>
@@ -3391,6 +3448,14 @@ export default function GlobalAdminDashboard() {
                     />
                   </div>
                 </>
+              )}
+                </>
+              ) : (
+                <div className="p-3 rounded-lg bg-well border border-rule text-[11px] text-ink-muted">
+                  Sends from the shared CoachingPulse number. Credentials live in the server
+                  environment, so there is nothing to paste for this institute. Switch to
+                  the Own name via Gupshup option whenever the school wants its own number.
+                </div>
               )}
 
               <div className="p-3 rounded-lg bg-well border border-rule text-[11px] space-y-1">
@@ -3760,13 +3825,55 @@ export default function GlobalAdminDashboard() {
               <div className="space-y-3 border-t border-rule pt-3">
                 <div className="flex justify-between items-center">
                   <h4 className="text-[11px] font-mono uppercase tracking-wider text-ochre-ink">
-                    WhatsApp Gateway (Gupshup / Meta)
+                    WhatsApp Sender
                   </h4>
                   <span className="text-[11px] text-ink-subtle">Hidden from institute</span>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">Provider</label>
+                  <label className="block text-xs font-medium text-ink mb-1">
+                    WhatsApp sending name
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      aria-pressed={onboardForm.whatsapp_sender_mode === "shared"}
+                      onClick={() => setOnboardForm({ ...onboardForm, whatsapp_sender_mode: "shared" })}
+                      className={`text-left px-3 py-2.5 min-h-[44px] rounded-lg border text-xs ${
+                        onboardForm.whatsapp_sender_mode === "shared"
+                          ? "bg-stamp-soft text-stamp-ink border-stamp/40"
+                          : "bg-paper text-ink border-rule-strong hover:border-stamp/40"
+                      }`}
+                    >
+                      <span className="block font-medium">CoachingPulse (shared)</span>
+                      <span className="block text-[11px] mt-0.5 opacity-80">
+                        One verified number, nothing to set up per institute
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={onboardForm.whatsapp_sender_mode === "custom"}
+                      onClick={() => setOnboardForm({ ...onboardForm, whatsapp_sender_mode: "custom" })}
+                      className={`text-left px-3 py-2.5 min-h-[44px] rounded-lg border text-xs ${
+                        onboardForm.whatsapp_sender_mode === "custom"
+                          ? "bg-ochre-soft text-ochre-ink border-ochre/40"
+                          : "bg-paper text-ink border-rule-strong hover:border-ochre/40"
+                      }`}
+                    >
+                      <span className="block font-medium">Own name via Gupshup</span>
+                      <span className="block text-[11px] mt-0.5 opacity-80">
+                        Own number and display name
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {onboardForm.whatsapp_sender_mode === "custom" ? (
+                  <>
+                <div>
+                  <label className="block text-xs font-medium text-ink mb-1">
+                    Own number provider
+                  </label>
                   <select
                     value={onboardForm.whatsapp_provider}
                     onChange={(e) =>
@@ -3858,6 +3965,14 @@ export default function GlobalAdminDashboard() {
                       />
                     </div>
                   </>
+                )}
+                  </>
+                ) : (
+                  <div className="p-3 rounded-lg bg-well border border-rule text-[11px] text-ink-muted">
+                    Sends from the shared CoachingPulse number using the server credentials
+                    (META_WHATSAPP_TOKEN and META_PHONE_NUMBER_ID). Nothing to fill in here, and
+                    the institute can be switched to its own number later.
+                  </div>
                 )}
               </div>
 

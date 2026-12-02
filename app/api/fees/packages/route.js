@@ -1,16 +1,9 @@
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logAudit } from "@/lib/audit";
-import { trialWriteBlock } from "@/lib/trial.mjs";
+import { trialWriteBlock, trialBlockResponse as trialResponse } from "@/lib/trial.mjs";
 import { guardRoute } from "@/lib/monitor.mjs";
 import { isPackagePeriod, packageAmountPaise } from "@/lib/feePackages.mjs";
-
-function trialResponse(block) {
-  return Response.json(
-    { success: false, code: block.code, error: block.error, trial: block.trial },
-    { status: block.status }
-  );
-}
 
 async function handleGET(request) {
   const auth = await getAuthContext(request);

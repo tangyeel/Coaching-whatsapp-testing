@@ -91,17 +91,20 @@ async function handleGET(request) {
     }
 
     // Legacy Meta Cloud API path
-    let wabaId = inst.waba_id;
+    // A shared institute has no token of its own, so discovery uses the
+    // resolved config. The shared WABA belongs to the platform, so it is never
+    // cached onto a tenant row; a custom number owns its WABA and can cache it.
+    let wabaId = config.senderMode === "shared" ? null : inst.waba_id;
     if (!wabaId) {
       try {
         const phoneRes = await fetch(
-          `https://graph.facebook.com/v19.0/${inst.phone_number_id}?fields=whatsapp_business_account`,
-          { headers: { Authorization: `Bearer ${inst.whatsapp_token}` } }
+          `https://graph.facebook.com/v19.0/${config.phoneNumberId}?fields=whatsapp_business_account`,
+          { headers: { Authorization: `Bearer ${config.accessToken}` } }
         );
         if (phoneRes.ok) {
           const phoneData = await phoneRes.json();
           wabaId = phoneData?.whatsapp_business_account?.id;
-          if (wabaId) {
+          if (wabaId && config.senderMode !== "shared") {
             await admin.from("institutes").update({ waba_id: wabaId }).eq("id", inst.id);
           }
         }
@@ -121,7 +124,7 @@ async function handleGET(request) {
 
     const metaRes = await fetch(
       `https://graph.facebook.com/v19.0/${wabaId}/message_templates?fields=name,status,category,language,components&limit=50`,
-      { headers: { Authorization: `Bearer ${inst.whatsapp_token}` }, next: { revalidate: 60 } }
+      { headers: { Authorization: `Bearer ${config.accessToken}` }, next: { revalidate: 60 } }
     );
     const metaData = await metaRes.json();
 

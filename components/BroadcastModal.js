@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { MessageSquare, Send, X, AlertCircle, CheckCircle2, Users } from "lucide-react";
 import useDialogKeys from "@/components/ui/useDialogKeys";
+import useSendCooldown from "@/components/ui/useSendCooldown";
 import { SAFE_SEND_CHUNK_SIZE, splitIntoChunks } from "@/lib/chunkedSend.mjs";
 
 export default function BroadcastModal({
@@ -16,6 +17,9 @@ export default function BroadcastModal({
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const [sending, setSending] = useState(false);
+  // Announcements are the largest paid send on the site, so the button refuses
+  // a second tap for five seconds after the first one finishes.
+  const cooldown = useSendCooldown(5);
   const [progress, setProgress] = useState(null);
   const [result, setResult] = useState(null);
   const [errorMsg, setErrorMsg] = useState("");
@@ -130,6 +134,7 @@ export default function BroadcastModal({
     } finally {
       setSending(false);
       setProgress(null);
+      cooldown.start();
     }
   }
 
@@ -281,13 +286,20 @@ export default function BroadcastModal({
                 </button>
                 <button
                   type="submit"
-                  disabled={sending || targetCount === 0 || isOverQuota}
+                  disabled={sending || cooldown.locked || targetCount === 0 || isOverQuota}
                   className="px-5 min-h-[44px] bg-stamp hover:bg-stamp-hover disabled:opacity-50 text-white font-semibold text-xs rounded-md flex items-center gap-2 tnum"
+                  title={
+                    cooldown.locked
+                      ? `Wait ${cooldown.remaining}s before sending again`
+                      : `Send this announcement to ${targetCount} guardians`
+                  }
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>
                     {sending
                       ? `Dispatching (${progress?.processed || 0}/${targetCount})...`
+                      : cooldown.locked
+                      ? `Wait ${cooldown.remaining}s`
                       : `Send Announcement (${targetCount})`}
                   </span>
                 </button>

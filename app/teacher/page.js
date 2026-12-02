@@ -6,6 +6,7 @@ import Navbar from "@/components/Navbar";
 import ReportCardModal from "@/components/ReportCardModal";
 import { toast } from "@/components/Toast";
 import PortalSkeleton from "@/components/ui/PortalSkeleton";
+import useSendCooldown from "@/components/ui/useSendCooldown";
 import {
   Calendar,
   CalendarOff,
@@ -46,6 +47,9 @@ export default function TeacherPortal() {
   const [savingAtt, setSavingAtt] = useState(false);
   const [clearingAtt, setClearingAtt] = useState(false);
   const [sendingAlerts, setSendingAlerts] = useState(false);
+  // A second tap on Send straight after the first would bill the same parent
+  // twice, so both dispatch buttons stay locked for five seconds.
+  const absenceCooldown = useSendCooldown(5);
   const [alertsProgress, setAlertsProgress] = useState("");
   const [attMessage, setAttMessage] = useState("");
 
@@ -59,6 +63,7 @@ export default function TeacherPortal() {
   const [marksState, setMarksState] = useState({}); // { studentId: score }
   const [savingMarks, setSavingMarks] = useState(false);
   const [sendingMarks, setSendingMarks] = useState(false);
+  const marksCooldown = useSendCooldown(5);
   const [marksProgress, setMarksProgress] = useState("");
   const [marksMessage, setMarksMessage] = useState("");
   const [showNewAssessment, setShowNewAssessment] = useState(false);
@@ -386,6 +391,7 @@ export default function TeacherPortal() {
     } finally {
       setSendingAlerts(false);
       setAlertsProgress("");
+      absenceCooldown.start();
     }
   }
 
@@ -588,6 +594,7 @@ export default function TeacherPortal() {
     } finally {
       setSendingMarks(false);
       setMarksProgress("");
+      marksCooldown.start();
     }
   }
 
@@ -1036,13 +1043,20 @@ export default function TeacherPortal() {
                     <button
                       type="button"
                       onClick={() => handleSendAbsenceAlerts()}
-                      disabled={sendingAlerts || absentCount === 0}
+                      disabled={sendingAlerts || absenceCooldown.locked || absentCount === 0}
+                      title={
+                        absenceCooldown.locked
+                          ? `Wait ${absenceCooldown.remaining}s before sending again`
+                          : "Send absence alerts to the parents of absent students"
+                      }
                       className="flex-1 sm:flex-initial min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md bg-terracotta hover:opacity-90 disabled:bg-well disabled:text-ink-subtle disabled:border disabled:border-rule text-white text-xs font-semibold"
                     >
                       <Send className="w-3.5 h-3.5 shrink-0" />
                       <span className="truncate">
                         {sendingAlerts
                           ? `Sending (${alertsProgress || "..."})`
+                          : absenceCooldown.locked
+                          ? `Wait ${absenceCooldown.remaining}s`
                           : "Send Absent Alerts"}
                       </span>
                     </button>
@@ -1310,13 +1324,20 @@ export default function TeacherPortal() {
                           <button
                             type="button"
                             onClick={handleSendMarksAlerts}
-                            disabled={sendingMarks}
+                            disabled={sendingMarks || marksCooldown.locked}
+                            title={
+                              marksCooldown.locked
+                                ? `Wait ${marksCooldown.remaining}s before sending again`
+                                : "Send the marks update to every scored student"
+                            }
                             className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-ink hover:bg-ink/90 disabled:opacity-45 text-white text-xs font-semibold rounded-md"
                           >
                             <Send className="w-3.5 h-3.5" />
                             <span>
                               {sendingMarks
                                 ? `Dispatching (${marksProgress || "..."})`
+                                : marksCooldown.locked
+                                ? `Wait ${marksCooldown.remaining}s`
                                 : "Send WhatsApp Marks Updates"}
                             </span>
                           </button>

@@ -2,6 +2,7 @@ import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logAudit } from "@/lib/audit";
 import { guardRoute } from "@/lib/monitor.mjs";
+import { nextDocumentNumbers } from "@/lib/documentNumbers.mjs";
 
 async function handleGET(request) {
   const auth = await getAuthContext(request);
@@ -146,8 +147,13 @@ async function handlePOST(request) {
   // 2. Generate Receipt Number: REC-YYYY-XXXXX
   const prefix = auth.institute?.receipt_prefix || "REC";
   const year = new Date().getFullYear();
-  const randomSuffix = Math.floor(10000 + Math.random() * 90000);
-  const receiptNo = `${prefix}-${year}-${randomSuffix}`;
+  const [receiptNo] = await nextDocumentNumbers(admin, {
+    instituteId: auth.instituteId,
+    kind: "receipt",
+    prefix,
+    year,
+    count: 1,
+  });
 
   // 3. Insert payment (the database trigger sync_invoice_balance will auto-update the invoice!)
   const { data: payment, error: payErr } = await admin

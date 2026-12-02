@@ -40,6 +40,7 @@ export async function POST(request) {
 
     const overrides = authContext.isGlobalAdmin
       ? {
+          senderMode: body.whatsapp_sender_mode,
           phoneNumberId: body.phone_number_id,
           accessToken: body.whatsapp_token,
           gupshupApiKey: body.gupshup_api_key,

@@ -2,22 +2,16 @@ import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logAudit } from "@/lib/audit";
 import { dispatchFeeNotice } from "@/lib/whatsappSend";
-import { trialWriteBlock } from "@/lib/trial.mjs";
+import { trialWriteBlock, trialBlockResponse as trialResponse } from "@/lib/trial.mjs";
 import { guardRoute } from "@/lib/monitor.mjs";
 import {
   computeInvoiceTotals,
   gstDetailsFor,
   splitTotalWithGst,
 } from "@/lib/feePackages.mjs";
+import { nextDocumentNumbers } from "@/lib/documentNumbers.mjs";
 
 const ID_CHUNK = 100;
-
-function trialResponse(block) {
-  return Response.json(
-    { success: false, code: block.code, error: block.error, trial: block.trial },
-    { status: block.status }
-  );
-}
 
 async function fetchStudentsByIds(admin, instituteId, ids) {
   const rows = [];
@@ -248,7 +242,7 @@ async function handleCreateInvoice(request) {
 
     const rows = [];
     const missing = [];
-    batchStudents.forEach((student, idx) => {
+    batchStudents.forEach((student) => {
       const base = resolveBasePaise(student, {
         packageId: package_id || null,
         packageMap,
@@ -259,11 +253,10 @@ async function handleCreateInvoice(request) {
         return;
       }
       const totals = computeInvoiceTotals(base.paise, { gstin: gst.gstin, gst_rate_percent: gst.rate });
-      const randomSuffix = Math.floor(10000 + Math.random() * 89999);
       rows.push({
         institute_id: auth.instituteId,
         student_id: student.id,
-        invoice_no: `${prefix}-${year}-${randomSuffix}${idx}`,
+        invoice_no: "",
         title: cleanTitle,
         amount_due: totals.total,
         amount_paid: 0,
@@ -276,6 +269,19 @@ async function handleCreateInvoice(request) {
         gst_paise: totals.gst,
         gstin: totals.gstin,
       });
+    });
+
+    // One counter reservation covers the whole run, so a bulk issue can never
+    // collide with itself or with an invoice raised at the same moment.
+    const invoiceNumbers = await nextDocumentNumbers(admin, {
+      instituteId: auth.instituteId,
+      kind: "invoice",
+      prefix,
+      year,
+      count: rows.length,
+    });
+    rows.forEach((row, i) => {
+      row.invoice_no = invoiceNumbers[i];
     });
 
     if (missing.length > 0) {
@@ -353,8 +359,13 @@ async function handleCreateInvoice(request) {
   }
 
   const totals = computeInvoiceTotals(base.paise, { gstin: gst.gstin, gst_rate_percent: gst.rate });
-  const randomSuffix = Math.floor(10000 + Math.random() * 90000);
-  const invoiceNo = `${prefix}-${year}-${randomSuffix}`;
+  const [invoiceNo] = await nextDocumentNumbers(admin, {
+    instituteId: auth.instituteId,
+    kind: "invoice",
+    prefix,
+    year,
+    count: 1,
+  });
 
   const { data, error } = await admin
     .from("fee_invoices")

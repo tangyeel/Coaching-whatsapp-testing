@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { verifyRazorpaySignature } from "@/lib/razorpay";
+import { fetchRazorpayOrder, isRazorpayConfigured, verifyRazorpaySignature } from "@/lib/razorpay";
 import { PLANS } from "@/lib/plans";
 import { sendEmail } from "@/lib/email";
 import { logAudit } from "@/lib/audit";
@@ -28,21 +28,46 @@ async function handlePOST(request) {
       return NextResponse.json({ success: false, error: "Invalid plan tier" }, { status: 400 });
     }
 
-    // Verify cryptographic signature (or allow mock if testing)
-    const isMock = razorpay_order_id?.startsWith("order_mock_");
-    if (!isMock) {
-      const isValid = verifyRazorpaySignature({
-        orderId: razorpay_order_id,
-        paymentId: razorpay_payment_id,
-        signature: razorpay_signature,
-      });
-
-      if (!isValid) {
-        return NextResponse.json({ success: false, error: "Invalid payment signature verification" }, { status: 400 });
-      }
+    if (!isRazorpayConfigured()) {
+      return NextResponse.json(
+        { success: false, error: "Online plan payments are not enabled for this deployment yet." },
+        { status: 503 }
+      );
     }
 
     const instituteId = authContext.profile?.institute_id;
+    if (!instituteId) {
+      return NextResponse.json({ success: false, error: "Forbidden: no institute on this account" }, { status: 403 });
+    }
+    if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+      return NextResponse.json(
+        { success: false, error: "order id, payment id and signature are required" },
+        { status: 400 }
+      );
+    }
+
+    const isValid = verifyRazorpaySignature({
+      orderId: razorpay_order_id,
+      paymentId: razorpay_payment_id,
+      signature: razorpay_signature,
+    });
+    if (!isValid) {
+      return NextResponse.json({ success: false, error: "Invalid payment signature verification" }, { status: 400 });
+    }
+
+    // The browser only echoes ids back, so ask Razorpay what was actually paid:
+    // the order must belong to this institute and cover this plan exactly.
+    const order = await fetchRazorpayOrder(razorpay_order_id);
+    if (String(order?.notes?.institute_id || "") !== String(instituteId)) {
+      return NextResponse.json({ success: false, error: "That order belongs to another institute" }, { status: 403 });
+    }
+    if (Number(order?.amount) !== Number(plan.price_paise)) {
+      return NextResponse.json({ success: false, error: "The paid amount does not match this plan" }, { status: 400 });
+    }
+    if (order?.notes?.plan_tier && String(order.notes.plan_tier) !== String(plan_tier)) {
+      return NextResponse.json({ success: false, error: "The order was raised for a different plan" }, { status: 400 });
+    }
+
     const admin = createAdminClient();
 
     const validFrom = new Date();
@@ -55,8 +80,8 @@ async function handlePOST(request) {
       plan_tier,
       amount_paise: plan.price_paise,
       razorpay_order_id,
-      razorpay_payment_id: razorpay_payment_id || `pay_mock_${Date.now()}`,
-      razorpay_signature: razorpay_signature || "mock_signature",
+      razorpay_payment_id,
+      razorpay_signature,
       status: "paid",
       valid_from: validFrom.toISOString(),
       valid_until: validUntil.toISOString(),

@@ -1,18 +1,12 @@
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logAudit } from "@/lib/audit";
-import { trialWriteBlock } from "@/lib/trial.mjs";
+import { removeStudentFromBatches } from "@/lib/studentBatches.mjs";
+import { trialWriteBlock, trialBlockResponse as trialResponse } from "@/lib/trial.mjs";
 import { guardRoute } from "@/lib/monitor.mjs";
 
 const ID_CHUNK = 100;
 const MAX_PAGE = 500;
-
-function trialResponse(block) {
-  return Response.json(
-    { success: false, code: block.code, error: block.error, trial: block.trial },
-    { status: block.status }
-  );
-}
 
 async function canTouchBatch(auth, admin, batchId) {
   const { data: batch, error } = await admin
@@ -174,15 +168,18 @@ async function handleDELETE(request, { params }) {
   const { batch } = await canTouchBatch(auth, admin, batchId);
   if (!batch) return Response.json({ error: "Batch not found in your institute" }, { status: 404 });
 
-  const { error } = await admin
-    .from("student_batches")
-    .delete()
-    .eq("institute_id", auth.instituteId)
-    .eq("batch_id", batchId)
-    .eq("student_id", studentId);
-  if (error) return Response.json({ error: error.message }, { status: 500 });
+  const membershipError = await removeStudentFromBatches(admin, {
+    instituteId: auth.instituteId,
+    studentId,
+    batchIds: [batchId],
+  });
+  if (membershipError) {
+    return Response.json({ error: membershipError.message }, { status: 500 });
+  }
 
-  // Keep the primary pointer valid if this was the student's default batch.
+  // Keep the primary pointer honest: point at another live batch, or at nothing
+  // when this was the student's only one. A stale pointer would keep putting
+  // them in this batch for messages and exports.
   const { data: student } = await admin
     .from("students")
     .select("id, batch_id")
@@ -196,14 +193,11 @@ async function handleDELETE(request, { params }) {
       .eq("institute_id", auth.instituteId)
       .eq("student_id", studentId)
       .limit(1);
-    const nextBatchId = remaining?.[0]?.batch_id || null;
-    if (nextBatchId) {
-      await admin
-        .from("students")
-        .update({ batch_id: nextBatchId })
-        .eq("id", studentId)
-        .eq("institute_id", auth.instituteId);
-    }
+    await admin
+      .from("students")
+      .update({ batch_id: remaining?.[0]?.batch_id || null })
+      .eq("id", studentId)
+      .eq("institute_id", auth.instituteId);
   }
 
   await logAudit({
@@ -214,7 +208,7 @@ async function handleDELETE(request, { params }) {
     entity_type: "batch",
     entity_id: batchId,
     entity_name: batch.name,
-    metadata: { student_id: studentId },
+    metadata: { student_id: studentId, scope: "membership_only" },
   });
 
   return Response.json({ success: true });

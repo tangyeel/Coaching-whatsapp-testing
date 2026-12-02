@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseIntent, buildInboundReply } from "@/lib/replyHandler";
-import { resolveProviderConfig, sendWhatsAppTextReply } from "@/lib/whatsapp";
+import {
+  getSharedSenderConfig,
+  resolveProviderConfig,
+  sendWhatsAppTextReply,
+} from "@/lib/whatsapp";
+import { findInstituteForSharedInbound } from "@/lib/inboundRouting.mjs";
 import { safeCompare, verifyWebhookSignature } from "@/lib/whatsappSignature.mjs";
 import { recordProviderAlert } from "@/lib/alerts.mjs";
 import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
@@ -145,6 +150,19 @@ async function updateDeliveryStatus(admin, institute, { messageId, status, error
 }
 
 /**
+ * On the shared CoachingPulse number every institute presents the same
+ * phone_number_id, so the sender is what identifies the school. Returns null
+ * when the parent matches no institute, or more than one.
+ */
+async function resolveSharedInstitute(admin, senderPhone) {
+  const instituteId = await findInstituteForSharedInbound(admin, senderPhone);
+  if (!instituteId) return null;
+
+  const { data } = await admin.from("institutes").select("*").eq("id", instituteId).maybeSingle();
+  return data || null;
+}
+
+/**
  * Verification handshake for Meta Cloud API webhook subscription & Gupshup ping.
  */
 async function handleGET(request) {
@@ -177,6 +195,7 @@ async function handlePOST(request) {
     const rawBody = await request.text();
     const body = JSON.parse(rawBody || "{}");
     const admin = createAdminClient();
+    const sharedPhoneNumberId = getSharedSenderConfig().phoneNumberId;
 
     // ------------------------------------------------------------------
     // BRANCH 1: GUPSHUP WEBHOOK PAYLOAD (v2: { app, type, payload })
@@ -234,8 +253,13 @@ async function handlePOST(request) {
           if (!value) continue;
 
           const phoneNumberId = value.metadata?.phone_number_id;
+          // The shared number is not tied to one row, so its institute is
+          // resolved per sender below instead of by phone_number_id.
+          const onSharedNumber = Boolean(
+            phoneNumberId && sharedPhoneNumberId && phoneNumberId === sharedPhoneNumberId
+          );
           let institute = null;
-          if (phoneNumberId) {
+          if (phoneNumberId && !onSharedNumber) {
             const { data: inst } = await admin
               .from("institutes")
               .select("*")
@@ -259,8 +283,17 @@ async function handlePOST(request) {
             const inbound = readInboundMessage(msg);
             if (!inbound) continue; // media, reactions, location: nothing to answer
             if (rememberMessage(msg.id)) continue;
-            if (institute) {
-              await handleInboundText(admin, institute, msg.from, inbound.text);
+
+            const targetInstitute = onSharedNumber
+              ? await resolveSharedInstitute(admin, msg.from)
+              : institute;
+
+            if (targetInstitute) {
+              await handleInboundText(admin, targetInstitute, msg.from, inbound.text);
+            } else if (onSharedNumber) {
+              console.warn(
+                `[WhatsApp webhook] Shared number: no single institute owns ${msg.from}`
+              );
             }
           }
         }

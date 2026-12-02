@@ -21,6 +21,8 @@ export default function RolloverPlanModal({
   onMoveStudentsChange,
   archivePrevious,
   onArchivePreviousChange,
+  deactivateLeavers = false,
+  onDeactivateLeaversChange,
   error = "",
   submitting = false,
   onSubmit,
@@ -141,7 +143,8 @@ export default function RolloverPlanModal({
                   )}
                   {moveStudents && (
                     <p className="text-[11px] text-ink-muted leading-snug">
-                      Untick anyone who left. They stay in the old batch for records and are marked inactive.
+                      Untick anyone who left. They are removed from this batch only. Their other
+                      batches, attendance and fee records stay untouched.
                     </p>
                   )}
                 </div>
@@ -163,6 +166,23 @@ export default function RolloverPlanModal({
               </span>
             </span>
           </label>
+
+          {moveStudents && (
+            <label className="flex items-start gap-2 text-xs text-ink cursor-pointer min-h-[44px]">
+              <input
+                type="checkbox"
+                checked={deactivateLeavers}
+                onChange={(e) => onDeactivateLeaversChange(e.target.checked)}
+                className="mt-0.5 rounded border-rule-strong text-stamp-ink focus:ring-stamp"
+              />
+              <span>
+                Also mark the unticked students as left the institute
+                <span className="block text-[11px] text-ink-muted mt-0.5">
+                  Off by default. Leave this off when a child simply moves to another batch.
+                </span>
+              </span>
+            </label>
+          )}
 
           <label className="flex items-start gap-2 text-xs text-ink cursor-pointer min-h-[44px]">
             <input

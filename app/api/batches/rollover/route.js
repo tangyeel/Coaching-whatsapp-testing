@@ -2,19 +2,12 @@ import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checkBatchCapacity } from "@/lib/planLimits.mjs";
 import { currentAcademicYear, isValidAcademicYear } from "@/lib/academicYear.mjs";
-import { trialWriteBlock } from "@/lib/trial.mjs";
+import { trialWriteBlock, trialBlockResponse as trialResponse } from "@/lib/trial.mjs";
 import { logAudit } from "@/lib/audit";
 import { guardRoute } from "@/lib/monitor.mjs";
 
 const ID_CHUNK = 100;
 const INSERT_CHUNK = 200;
-
-function trialResponse(block) {
-  return Response.json(
-    { success: false, code: block.code, error: block.error, trial: block.trial },
-    { status: block.status }
-  );
-}
 
 async function rosterOf(admin, instituteId, batchId) {
   const { data: rows } = await admin
@@ -141,7 +134,12 @@ async function handleRollover(request) {
   const body = await request.json().catch(() => ({}));
   const nextAcademicYear = String(body.next_academic_year || "").trim();
   const moveStudents = body.move_students !== false;
-  const archivePrevious = body.archive_previous === true;
+  // Defaults match the preview route, so the capacity the director was shown is
+  // the capacity that actually runs.
+  const archivePrevious = body.archive_previous !== false;
+  // Removing a child from a batch is not the same as them leaving the school.
+  // Only an explicit opt-in deactivates them.
+  const deactivateLeft = body.deactivate_left === true;
   const planEntries = Array.isArray(body.batches) ? body.batches : null;
 
   if (!isValidAcademicYear(nextAcademicYear)) {
@@ -198,6 +196,7 @@ async function handleRollover(request) {
 
   const created = [];
   let movedStudents = 0;
+  let removedFromBatch = 0;
   let leftStudents = 0;
 
   for (const batch of toRoll) {
@@ -289,14 +288,37 @@ async function handleRollover(request) {
     }
 
     if (leftIds.length > 0) {
+      // Unticking a student is a roster change, not an exit. They leave this
+      // batch only: their other batches, attendance and invoices are untouched,
+      // and their account stays active.
       for (let i = 0; i < leftIds.length; i += INSERT_CHUNK) {
+        const chunk = leftIds.slice(i, i + INSERT_CHUNK);
+        await admin
+          .from("student_batches")
+          .delete()
+          .eq("institute_id", auth.instituteId)
+          .eq("batch_id", batch.id)
+          .in("student_id", chunk);
+
+        // The old batch is about to be archived, so it must stop being their
+        // primary pointer for messages and exports.
         await admin
           .from("students")
-          .update({ is_active: false })
+          .update({ batch_id: null })
           .eq("institute_id", auth.instituteId)
-          .in("id", leftIds.slice(i, i + INSERT_CHUNK));
+          .eq("batch_id", batch.id)
+          .in("id", chunk);
+
+        if (deactivateLeft) {
+          await admin
+            .from("students")
+            .update({ is_active: false })
+            .eq("institute_id", auth.instituteId)
+            .in("id", chunk);
+        }
       }
-      leftStudents += leftIds.length;
+      removedFromBatch += leftIds.length;
+      if (deactivateLeft) leftStudents += leftIds.length;
     }
   }
 
@@ -321,7 +343,9 @@ async function handleRollover(request) {
       academic_year: nextAcademicYear,
       batches_created: created.length,
       students_moved: movedStudents,
+      students_removed_from_batch: removedFromBatch,
       students_marked_left: leftStudents,
+      deactivated_left: deactivateLeft,
       archived_previous: archivePrevious,
       renamed: created
         .filter(({ from, to }) => from.name !== to.name)
@@ -334,7 +358,9 @@ async function handleRollover(request) {
     academic_year: nextAcademicYear,
     batches_created: created.length,
     students_moved: movedStudents,
+    students_removed_from_batch: removedFromBatch,
     students_marked_left: leftStudents,
+    deactivated_left: deactivateLeft,
     archived_previous: archivePrevious,
     batches: created.map(({ from, to }) => ({ from: from.name, to: to.id, name: to.name })),
   });

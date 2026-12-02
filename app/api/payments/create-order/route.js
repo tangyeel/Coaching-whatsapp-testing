@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth";
-import { createRazorpayOrder } from "@/lib/razorpay";
+import { createRazorpayOrder, isRazorpayConfigured } from "@/lib/razorpay";
 import { PLANS } from "@/lib/plans";
 import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
@@ -15,6 +15,15 @@ async function handlePOST(request) {
 
     if (!authContext.isInstituteAdmin && !authContext.isGlobalAdmin) {
       return NextResponse.json({ success: false, error: "Forbidden: Admin required" }, { status: 403 });
+    }
+
+    // No placeholder key and no mock order: an unconfigured deployment says so
+    // instead of handing the browser a fake checkout.
+    if (!isRazorpayConfigured()) {
+      return NextResponse.json(
+        { success: false, error: "Online plan payments are not enabled for this deployment yet." },
+        { status: 503 }
+      );
     }
 
     const body = await request.json().catch(() => ({}));
@@ -44,8 +53,7 @@ async function handlePOST(request) {
       amount: plan.price_paise,
       currency: "INR",
       plan_name: plan.name,
-      key_id: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID || "rzp_test_placeholder",
-      mock: Boolean(order.mock),
+      key_id: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID,
     });
   } catch (err) {
     await reportFailure("Payments create order failed", err);

@@ -14,6 +14,7 @@ const InvoiceReceiptModal = dynamic(() => import("@/components/InvoiceReceiptMod
 const TransferStudentModal = dynamic(() => import("@/components/TransferStudentModal"), { ssr: false });
 const ExcelStudentImportModal = dynamic(() => import("@/components/ExcelStudentImportModal"), { ssr: false });
 const StudentProfileModal = dynamic(() => import("@/components/StudentProfileModal"), { ssr: false });
+const StudentBatchesModal = dynamic(() => import("@/components/students/StudentBatchesModal"), { ssr: false });
 const BroadcastModal = dynamic(() => import("@/components/BroadcastModal"), { ssr: false });
 const TemplateEditorModal = dynamic(() => import("@/components/TemplateEditorModal"), { ssr: false });
 const PlanUpgradeModal = dynamic(() => import("@/components/PlanUpgradeModal"), { ssr: false });
@@ -186,6 +187,7 @@ export default function InstituteAdminDashboard() {
   const [rolloverYear, setRolloverYear] = useState("");
   const [rolloverMoveStudents, setRolloverMoveStudents] = useState(true);
   const [rolloverArchivePrevious, setRolloverArchivePrevious] = useState(true);
+  const [rolloverDeactivateLeavers, setRolloverDeactivateLeavers] = useState(false);
   const [rollingOver, setRollingOver] = useState(false);
   const [rolloverError, setRolloverError] = useState("");
 
@@ -194,6 +196,14 @@ export default function InstituteAdminDashboard() {
   const [newStudent, setNewStudent] = useState(EMPTY_NEW_STUDENT);
   const [guardianLookup, setGuardianLookup] = useState(null);
   const [studentDuplicate, setStudentDuplicate] = useState(null);
+  const [creatingStudent, setCreatingStudent] = useState(false);
+
+  // Batch membership editor for one student, so a batch can be removed from the
+  // student side as well as the roster side.
+  const [studentBatchesFor, setStudentBatchesFor] = useState(null);
+  const [studentBatchSelection, setStudentBatchSelection] = useState([]);
+  const [savingStudentBatches, setSavingStudentBatches] = useState(false);
+  const [studentBatchesError, setStudentBatchesError] = useState("");
 
   // New Teacher State
   const [showNewTeacherModal, setShowNewTeacherModal] = useState(false);
@@ -1138,6 +1148,9 @@ export default function InstituteAdminDashboard() {
   // --- Handlers: Students & Soft Delete ---
   async function handleCreateStudent(e) {
     e.preventDefault();
+    // A double tap used to post twice and surface a confusing duplicate error.
+    if (creatingStudent) return;
+    setCreatingStudent(true);
     try {
       const res = await fetch("/api/students", {
         method: "POST",
@@ -1171,6 +1184,8 @@ export default function InstituteAdminDashboard() {
       }
     } catch (err) {
       toast.error(err.message);
+    } finally {
+      setCreatingStudent(false);
     }
   }
 
@@ -1207,6 +1222,7 @@ export default function InstituteAdminDashboard() {
           next_academic_year: rolloverYear.trim(),
           move_students: rolloverMoveStudents,
           archive_previous: rolloverArchivePrevious,
+          deactivate_left: rolloverDeactivateLeavers,
           ...(rolloverPlan.length > 0
             ? {
                 batches: rolloverPlan.map((batch) => ({
@@ -1231,12 +1247,59 @@ export default function InstituteAdminDashboard() {
       toast.success(
         `${json.batches_created} batches created for ${json.academic_year}` +
           (rolloverMoveStudents ? `, ${json.students_moved} students carried forward` : "") +
+          (json.students_removed_from_batch > 0
+            ? `, ${json.students_removed_from_batch} removed from their old batch`
+            : "") +
           (json.students_marked_left > 0 ? `, ${json.students_marked_left} marked as left` : "")
       );
     } catch (err) {
       setRolloverError(err.message);
     } finally {
       setRollingOver(false);
+    }
+  }
+
+  function openStudentBatches(student) {
+    setStudentBatchesFor(student);
+    setStudentBatchSelection(student.batch_ids || (student.batch_id ? [student.batch_id] : []));
+    setStudentBatchesError("");
+  }
+
+  function toggleStudentBatch(batchId) {
+    setStudentBatchSelection((current) =>
+      current.includes(batchId) ? current.filter((id) => id !== batchId) : [...current, batchId]
+    );
+  }
+
+  async function handleSaveStudentBatches(e) {
+    e.preventDefault();
+    if (!studentBatchesFor) return;
+    const saving = studentBatchesFor;
+    setSavingStudentBatches(true);
+    setStudentBatchesError("");
+    try {
+      const res = await fetch("/api/students", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: saving.id, batch_ids: studentBatchSelection }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setStudentBatchesError(json.error || "Could not save the batches");
+        return;
+      }
+      setStudentBatchesFor(null);
+      fetchStudents();
+      fetchBatches(showArchivedBatches);
+      toast.success(
+        studentBatchSelection.length > 0
+          ? `Batches updated for ${saving.full_name}`
+          : `${saving.full_name} is no longer on any batch`
+      );
+    } catch (err) {
+      setStudentBatchesError(err.message);
+    } finally {
+      setSavingStudentBatches(false);
     }
   }
 
@@ -2604,6 +2667,15 @@ export default function InstituteAdminDashboard() {
                               </button>
                               <button
                                 type="button"
+                                onClick={() => openStudentBatches(s)}
+                                className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-paper text-ink border border-rule-strong text-xs font-semibold rounded-md"
+                                title="Add or remove this student from batches"
+                              >
+                                <Layers className="w-3.5 h-3.5" />
+                                <span>Batches</span>
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => setArchiveModalStudent(s)}
                                 className="ml-auto inline-flex items-center gap-1 px-3 min-h-[44px] text-ink-subtle hover:text-terracotta-ink hover:bg-terracotta-soft/50 rounded-md border border-rule"
                                 aria-label={`Remove ${s.full_name}`}
@@ -2746,6 +2818,15 @@ export default function InstituteAdminDashboard() {
                                     >
                                       <ArrowRightLeft className="w-3.5 h-3.5" />
                                       <span>Transfer</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => openStudentBatches(s)}
+                                      className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-semibold rounded-md"
+                                      title="Add or remove this student from batches"
+                                    >
+                                      <Layers className="w-3.5 h-3.5" />
+                                      <span>Batches</span>
                                     </button>
                                     <button
                                       type="button"
@@ -3078,6 +3159,15 @@ export default function InstituteAdminDashboard() {
                   >
                     <Download className="w-3.5 h-3.5 text-ink-muted" />
                     <span>Export payments</span>
+                  </a>
+                  <a
+                    href="/api/fees/gst-summary?format=csv"
+                    download
+                    className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
+                    title="GST collected in the last 12 months, by month and rate"
+                  >
+                    <Download className="w-3.5 h-3.5 text-ink-muted" />
+                    <span>GST summary</span>
                   </a>
                   <button
                     type="button"
@@ -4719,6 +4809,8 @@ export default function InstituteAdminDashboard() {
         onMoveStudentsChange={setRolloverMoveStudents}
         archivePrevious={rolloverArchivePrevious}
         onArchivePreviousChange={setRolloverArchivePrevious}
+        deactivateLeavers={rolloverDeactivateLeavers}
+        onDeactivateLeaversChange={setRolloverDeactivateLeavers}
         error={rolloverError}
         submitting={rollingOver}
         onSubmit={handleRolloverYear}
@@ -4934,10 +5026,14 @@ export default function InstituteAdminDashboard() {
                 </button>
                 <button
                   type="submit"
-                  disabled={(Boolean(studentDuplicate) && !newStudent.allow_duplicate) || newStudent.batch_ids.length === 0}
+                  disabled={
+                    creatingStudent ||
+                    (Boolean(studentDuplicate) && !newStudent.allow_duplicate) ||
+                    newStudent.batch_ids.length === 0
+                  }
                   className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-semibold disabled:opacity-50"
                 >
-                  Enroll Student
+                  {creatingStudent ? "Enrolling..." : "Enroll Student"}
                 </button>
               </div>
             </form>
@@ -5594,6 +5690,18 @@ export default function InstituteAdminDashboard() {
         isOpen={profileModalOpen}
         onClose={() => setProfileModalOpen(false)}
         student={selectedStudentForProfile}
+      />
+
+      {/* Per student batch membership editor */}
+      <StudentBatchesModal
+        student={studentBatchesFor}
+        batches={batches}
+        selected={studentBatchSelection}
+        saving={savingStudentBatches}
+        error={studentBatchesError}
+        onToggle={toggleStudentBatch}
+        onSave={handleSaveStudentBatches}
+        onClose={() => setStudentBatchesFor(null)}
       />
 
       {/* WhatsApp Announcement Broadcast Modal */}
