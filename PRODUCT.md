@@ -5,7 +5,7 @@
 - **Repository:** `E:\Whatsapp_Production\school-portal`
 - **Framework:** Next.js 14.2.3 (App Router) + React 18.3.1
 - **Styling:** Tailwind CSS 3.4.3, `lucide-react` 0.383.0, `clsx`, `tailwind-merge`, `next/font/google` (zero new npm dependencies)
-- **Backend & Integrations:** Supabase (PostgreSQL with Row Level Security + SSR Auth), WhatsApp delivery via Gupshup (primary) with Meta Cloud API fallback, Razorpay payment orders/verification, `xlsx` for roster and marks spreadsheets
+- **Backend & Integrations:** Supabase (PostgreSQL with Row Level Security + SSR Auth), WhatsApp delivery via Gupshup (primary) with Meta Cloud API fallback, manual subscription receipts and billing cycles, `xlsx` for roster and marks spreadsheets
 
 ## Users & Role Surfaces
 1. **Coaching Institute Owners & Administrators (`/`, `/pricing`, `/signup`, `/dashboard`):** Manage batches, student enrollments, `.xlsx` imports, teachers, bulk invoicing, fee autopilot reminders, WhatsApp broadcasts/templates, and 2-slot white-label branding (logo + accent ink).

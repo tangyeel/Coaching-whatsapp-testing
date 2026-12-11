@@ -141,7 +141,7 @@ export default function TermsOfServicePage() {
                     <strong className="text-ink font-semibold">Overage Protection:</strong> When an institute exhausts its monthly allowance, automated WhatsApp dispatches pause cleanly until the monthly reset on the 1st of the calendar month or until you upgrade your plan from institute settings.
                   </li>
                   <li>
-                    <strong className="text-ink font-semibold">Billing Cycle &amp; Taxes:</strong> Subscriptions activate on a 30-day INR cycle via Razorpay checkout (UPI, NetBanking, or Cards) at published plan rates. Applicable taxes (18% GST) apply per plan, and workspace access continues through the end of the active 30-day cycle.
+                    <strong className="text-ink font-semibold">Billing Cycle &amp; Taxes:</strong> Subscriptions activate on a 30-day INR cycle at published plan rates, invoiced to the institute and settled by UPI or bank transfer. Applicable taxes (18% GST) apply per plan, and workspace access continues through the end of the active 30-day cycle.
                   </li>
                 </ul>
               </section>

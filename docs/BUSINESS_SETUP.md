@@ -11,7 +11,7 @@ Two names, two jobs:
 | **Helion Labs** | Legal/back-office company | Udyam, GST, bank, Meta portfolio, invoices, `helionlabs.in` |
 | **CoachingPulse** | Product brand | App, marketing site, `coachingpulse.in`, support |
 
-Institutes only ever see CoachingPulse. Meta, Razorpay and the tax department only ever see Helion Labs.
+Institutes only ever see CoachingPulse. Meta, the bank and the tax department only ever see Helion Labs.
 
 ---
 
@@ -88,7 +88,7 @@ This certificate is the document you upload to Meta. Udyam is accepted for India
 
 ### Step 5. GST registration (₹0, about 7 working days)
 
-Not legally required under the ₹20 lakh services threshold, but worth doing: institutes want a GST invoice, Razorpay payouts and current-account onboarding are smoother, and the GST certificate is a second accepted document for Meta.
+Not legally required under the ₹20 lakh services threshold, but worth doing: institutes want a GST invoice, settlement of their payments and current-account onboarding are smoother, and the GST certificate is a second accepted document for Meta.
 
 Needs: PAN, Aadhaar, photo, rent agreement or electricity bill for the address, and a bank statement or cancelled cheque. Free on the portal; a CA charges ₹1,000 to ₹2,500 to file it.
 
@@ -179,7 +179,7 @@ Recommendation: **run the MCA name check first**. If `HELION LABS PRIVATE LIMITE
 
 **Company name rejected (likely variants):** Helion Labs Technologies, Helion Software Labs, Helion Pulse Technologies, Helion Reach Technologies. Keep `helionlabs.in` anyway; the site and the certificate only need to be close, and the Udyam/trade name can carry `Helion Labs`.
 
-**`CoachingPulse` blocked as a trademark:** file the logo mark instead, and shortlist BatchPulse, PulseBoard, ShikshaPulse. Do not fall back to **ClassReach**: `classreach.com` is a live US school MIS in the same category, and the repo still has 8 leftover references to it.
+**`CoachingPulse` blocked as a trademark:** file the logo mark instead, and shortlist BatchPulse, PulseBoard, ShikshaPulse. Do not fall back to **ClassReach**: `classreach.com` is a live US school MIS in the same category.
 
 **Domain taken later:** this is why step 2 comes before everything else. Three domains for the price of one month of a CA is the cheapest insurance in the plan.
 

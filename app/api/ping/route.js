@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/admin";
-import { guardRoute } from "@/lib/monitor.mjs";
+import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +22,9 @@ async function handleGET(request) {
     const { error } = await admin.from("institutes").select("id").limit(1);
 
     if (error) {
+      await reportFailure("Health ping: database unreachable", new Error(error.message), {
+        severity: "critical",
+      });
       return Response.json({ ok: false, error: error.message }, { status: 500 });
     }
 
@@ -32,6 +35,7 @@ async function handleGET(request) {
       message: "Supabase database pinged and active",
     });
   } catch (err) {
+    await reportFailure("Health ping failed", err, { severity: "critical" });
     return Response.json({ ok: false, error: err.message }, { status: 500 });
   }
 }

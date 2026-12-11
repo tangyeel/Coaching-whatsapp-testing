@@ -92,18 +92,18 @@ const LEDGER_ROWS = [
   },
   {
     feature: "Supported Indian Payment Rails",
-    starter: "UPI, NetBanking, Cards (Razorpay)",
-    growth: "UPI, NetBanking, Cards (Razorpay)",
-    pro: "UPI, NetBanking, Cards (Razorpay)",
-    enterprise: "Razorpay checkout · Guided onboarding",
+    starter: "UPI or bank transfer against invoice",
+    growth: "UPI or bank transfer against invoice",
+    pro: "UPI or bank transfer against invoice",
+    enterprise: "Invoice-led billing · Guided onboarding",
   },
 ];
 
 const PAYMENT_RAILS = [
   {
-    title: "Razorpay Checkout (UPI & Cards)",
+    title: "Invoice, UPI & Bank Transfer",
     detail:
-      "Instant 30-day institute subscription activation via UPI apps, RuPay/Visa/Mastercard, and Indian NetBanking.",
+      "Every 30-day cycle is invoiced to the institute and settled by UPI or bank transfer. The operator records it in the platform ledger.",
   },
   {
     title: "30-Day INR Plan Activation",
@@ -284,7 +284,7 @@ export default function PricingPage() {
               <div className="panel p-5 space-y-2">
                 <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-stamp-ink">
                   <Landmark className="w-4 h-4" />
-                  <span>Razorpay UPI &amp; Cards</span>
+                  <span>UPI &amp; Bank Transfer</span>
                 </div>
                 <h3 className="font-serif text-lg font-medium text-ink">{PAYMENT_RAILS[0].title}</h3>
                 <p className="text-xs text-ink-muted leading-relaxed">{PAYMENT_RAILS[0].detail}</p>

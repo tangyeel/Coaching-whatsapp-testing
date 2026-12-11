@@ -1815,7 +1815,7 @@ export default function GlobalAdminDashboard() {
                   Subscription Payments &amp; Receipts
                 </h2>
                 <p className="text-xs text-ink-muted">
-                  Record UPI, bank transfer, cash, or Razorpay payments and renew monthly billing cycles
+                  Record UPI, bank transfer, cash, or cheque payments and renew monthly billing cycles
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -1926,7 +1926,7 @@ export default function GlobalAdminDashboard() {
                           </td>
                           <td className="py-2.5 px-4">
                             <div className="uppercase font-mono text-[11px] text-ink">
-                              {pay.payment_method || "razorpay"}
+                              {pay.payment_method || "upi"}
                             </div>
                             <div className="font-mono text-[11px] text-ink-subtle truncate max-w-[160px]">
                               {pay.reference_no || pay.razorpay_payment_id || "-"}
@@ -3023,7 +3023,7 @@ export default function GlobalAdminDashboard() {
                   Record Subscription Payment
                 </h3>
                 <p className="text-xs text-ink-muted mt-0.5">
-                  Log UPI / Bank / Cash / Razorpay payment and optionally extend the institute cycle
+                  Log UPI / Bank / Cash / Cheque payment and optionally extend the institute cycle
                 </p>
               </div>
               <button
@@ -3130,7 +3130,6 @@ export default function GlobalAdminDashboard() {
                     <option value="bank_transfer">Bank Transfer / NEFT / IMPS</option>
                     <option value="cash">Cash</option>
                     <option value="cheque">Cheque</option>
-                    <option value="razorpay">Razorpay</option>
                     <option value="other">Other</option>
                   </select>
                 </div>
@@ -3354,7 +3353,7 @@ export default function GlobalAdminDashboard() {
                       </label>
                       <input
                         type="text"
-                        placeholder="classreach_apex"
+                        placeholder="coachingpulse_apex"
                         value={metaForm.gupshup_app_name}
                         onChange={(e) =>
                           setMetaForm({ ...metaForm, gupshup_app_name: e.target.value })
@@ -3895,7 +3894,7 @@ export default function GlobalAdminDashboard() {
                         </label>
                         <input
                           type="text"
-                          placeholder="classreach_apex"
+                          placeholder="coachingpulse_apex"
                           value={onboardForm.gupshup_app_name}
                           onChange={(e) =>
                             setOnboardForm({ ...onboardForm, gupshup_app_name: e.target.value })

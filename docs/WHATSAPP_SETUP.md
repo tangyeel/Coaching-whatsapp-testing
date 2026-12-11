@@ -73,7 +73,7 @@ What registration actually unlocks:
   rolling 7 days.
 - Nothing raises messaging limits because a product has a name. They rise with
   volume and quality, per portfolio, on Meta's schedule.
-- ClassReach is the app name shown during sign-in and onboarding. HelionLabs is
+- CoachingPulse is the app name shown during sign-in and onboarding. HelionLabs is
   the entity that gets verified. They do not need to match.
 
 For the portal this changes nothing in code: `phone_number_id` per institute
@@ -88,13 +88,13 @@ per-institute numbers when a school pays for its own identity.**
 
 | Stage | Numbers | What changes |
 | --- | --- | --- |
-| Pilot, up to about 10 institutes | One ClassReach number | Same three Gupshup fields on every institute row |
+| Pilot, up to about 10 institutes | One CoachingPulse number | Same three Gupshup fields on every institute row |
 | Growth | One number per paying school | New Gupshup app per number, paste three fields into that institute |
 | Scale | Institutes self-onboard | Gupshup partner account with embedded signup |
 
 Why not one number for everyone, permanently:
 
-- Parents see **ClassReach**, not their school. The message body names the
+- Parents see **CoachingPulse**, not their school. The message body names the
   school, but the chat header does not, and parents report or block unknown
   senders.
 - Quality rating is per number. One school blasting announcements drags the
@@ -194,14 +194,14 @@ Budget a couple of hours per provider, most of it reading their error codes.
    phone.
 2. Recharge the wallet. $10 is enough for a pilot. Ask support to switch the
    wallet to INR with your GSTIN or PAN so invoices carry GST credit.
-3. WhatsApp, then **Create app**. Name it `classreach`. This name becomes
+3. WhatsApp, then **Create app**. Name it `coachingpulse`. This name becomes
    `src.name` in every API call.
 4. On the app, click **Go Live** and finish the embedded signup: log in with the
    Facebook account that owns your Business Manager, confirm business details,
    create or pick the WABA, then verify the phone number by SMS or call. The
    number cannot be on WhatsApp or WhatsApp Business already, or it must be
    migrated and 2FA disabled at the old provider.
-5. Set the display name to `ClassReach`. Meta reviews it; it must read like a
+5. Set the display name to `CoachingPulse`. Meta reviews it; it must read like a
    business, not a generic word.
 6. Complete **Meta Business Verification** in Business Manager. Without it the
    number stays on the low messaging tier.
@@ -276,7 +276,7 @@ section:
 | --- | --- | --- |
 | Provider | `gupshup` | `meta` |
 | API key | Gupshup API key | leave blank |
-| App name | `classreach` | leave blank |
+| App name | `coachingpulse` | leave blank |
 | Source number | `91XXXXXXXXXX` | leave blank |
 | Phone number ID | leave blank | from Meta, API setup |
 | Access token | leave blank | the permanent token |

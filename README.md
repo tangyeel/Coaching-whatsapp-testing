@@ -175,7 +175,7 @@ npm run start
 4. Deploy! The included `vercel.json` configures two serverless cron jobs (within Vercel Hobby's 2-cron limit):
    * **Fee Reminder Autopilot**: Daily at 12:00 PM IST (06:30 UTC) (`/api/cron/fee-reminders`) to auto-dispatch due-date fee notices and 7-day overdue nudges.
    * **Daily Maintenance**: Daily at 12:30 PM IST (07:00 UTC) (`/api/cron/daily`) to run monthly/custom quota cycle rollover (`reset-quota`) and 90/365-day retention pruning + stale-cron Telegram heartbeat checks (`prune`). Those endpoints (`/api/cron/reset-quota`, `/api/cron/prune`) remain individually callable too.
-   * `/api/ping` is available as a keep-alive endpoint, but it is not scheduled; add a cron entry if your Supabase plan pauses idle projects.
+   * `/api/ping` is available as a keep-alive endpoint, but it is not scheduled; add a cron entry if your Supabase plan pauses idle projects. It also pages the operator over Telegram when the database is unreachable, so an external uptime monitor can watch it.
 
 ### 5. Backups
 Supabase Free has no automatic backups. Run `npm run backup` on a machine with the Postgres client tools and `SUPABASE_DB_URL` set; it writes a compressed dump to `backups/` (gitignored). Directors can also download a full workbook of their own institute from Settings, Account & Security.

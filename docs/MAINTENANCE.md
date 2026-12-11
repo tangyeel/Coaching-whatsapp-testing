@@ -51,6 +51,7 @@ happened.
 | WhatsApp dispatch and alerts | `lib/whatsappSend.js`, `lib/whatsappAlerts.mjs` |
 | Quota and billing month | `lib/quota.mjs` |
 | Cron jobs | `lib/cronJobs.mjs` |
+| Failure alerts (Telegram) | `lib/telegram.mjs`, `lib/monitor.mjs` |
 
 A screen never owns a money calculation. If a total looks wrong, read
 `lib/feePackages.mjs` first; the invoice route, the receipt modal and the settings
@@ -82,6 +83,26 @@ Numbers come from `next_document_number(institute_id, kind, year, step)`, a
 If the RPC is missing the helper falls back to a timestamp suffix. That keeps an
 install usable but produces long numbers, so treat the fallback appearing as a
 signal that the migration has not run.
+
+## Monitoring and alerting
+
+Three layers, all optional: without `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID`
+every call is a quiet no-op, and a failed alert never breaks the request.
+
+| Layer | Covers | Where |
+| --- | --- | --- |
+| API route failures | Handlers wrapped by `guardRoute`, plus the crons and the WhatsApp test route, which call `reportFailure` themselves | `lib/monitor.mjs` |
+| Render errors | The per-route error boundary and the root `global-error` boundary, both posting to `/api/monitor/client-error` | `app/error.js`, `app/global-error.js` |
+| Background failures | Unhandled promise rejections, failed dispatches, quota exhaustion, missed crons, database unreachable on `/api/ping` | `instrumentation.js`, `lib/alerts.mjs`, `lib/cronHeartbeat.mjs` |
+
+Alerts with the same title and first line are folded for one minute, so a retry
+loop cannot flood the chat.
+
+**When the deployment itself is down, nothing inside it can report.** Point a
+free external monitor (UptimeRobot, BetterStack, any provider) at
+`https://<your-domain>/api/ping?key=<CRON_SECRET>` on a one minute interval and
+give that monitor its own Telegram or email alert. That is the only check that
+survives a dead host, a bad deploy or an expired domain.
 
 ## Checks
 

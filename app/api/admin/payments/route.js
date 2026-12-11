@@ -8,7 +8,7 @@ import { guardRoute } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
 
-const VALID_METHODS = ["upi", "bank_transfer", "cash", "cheque", "razorpay", "other"];
+const VALID_METHODS = ["upi", "bank_transfer", "cash", "cheque", "other"];
 const VALID_STATUSES = ["paid", "pending", "failed"];
 
 async function handleGET(request) {
@@ -135,7 +135,6 @@ async function handlePOST(request) {
         currency: "INR",
         payment_method: safeMethod,
         reference_no: reference_no?.trim() || null,
-        razorpay_payment_id: reference_no?.trim() || `manual_${Date.now()}`,
         status: safeStatus,
         valid_from: new Date(`${startDate}T00:00:00Z`).toISOString(),
         valid_until: new Date(`${endDate}T23:59:59Z`).toISOString(),
