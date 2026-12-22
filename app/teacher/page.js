@@ -1,14 +1,24 @@
 "use client";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import Navbar from "@/components/Navbar";
 import ReportCardModal from "@/components/ReportCardModal";
 import { toast } from "@/components/Toast";
 import PortalSkeleton from "@/components/ui/PortalSkeleton";
+import PageHeader from "@/components/ui/PageHeader";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 import useSendCooldown from "@/components/ui/useSendCooldown";
+import useDialogKeys from "@/components/ui/useDialogKeys";
+import PillGlide from "@/components/ui/PillGlide";
+import ToggleSquash from "@/components/ui/ToggleSquash";
+import IconSwap from "@/components/ui/IconSwap";
+import ProgressButton from "@/components/ui/ProgressButton";
+import SearchExpand from "@/components/ui/SearchExpand";
+import Reveal from "@/components/ui/Reveal";
+import LedgerStrip from "@/components/portal/LedgerStrip";
+import { formatDate } from "@/lib/utils";
 import {
-  Calendar,
   CalendarOff,
   Check,
   X,
@@ -16,40 +26,48 @@ import {
   Award,
   FileText,
   Users,
-  AlertCircle,
-  CheckCircle2,
   Plus,
   UploadCloud,
   Download,
-  Search,
-  Filter,
 } from "lucide-react";
+
+function todayIstIso() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+}
 
 export default function TeacherPortal() {
   const router = useRouter();
   const [profile, setProfile] = useState(null);
   const [institute, setInstitute] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [batchesLoading, setBatchesLoading] = useState(true);
 
   // Batches
   const [batches, setBatches] = useState([]);
   const [selectedBatchId, setSelectedBatchId] = useState("");
   const [students, setStudents] = useState([]);
+  const batchSeqRef = useRef(0);
+  const attSeqRef = useRef(0);
+  const marksSeqRef = useRef(0);
 
   // Active Tab: "attendance" | "marks" | "students"
   const [activeTab, setActiveTab] = useState("attendance");
 
   // Attendance State
-  const [attDate, setAttDate] = useState(new Date().toISOString().split("T")[0]);
+  const [attDate, setAttDate] = useState(() => todayIstIso());
   const [isHoliday, setIsHoliday] = useState(false);
   const [holidayTitle, setHolidayTitle] = useState("");
   const [attendance, setAttendance] = useState({}); // { studentId: "present" | "absent" }
+  const [attendanceDirty, setAttendanceDirty] = useState(false);
   const [savingAtt, setSavingAtt] = useState(false);
   const [clearingAtt, setClearingAtt] = useState(false);
   const [sendingAlerts, setSendingAlerts] = useState(false);
-  // A second tap on Send straight after the first would bill the same parent
-  // twice, so both dispatch buttons stay locked for five seconds.
-  const absenceCooldown = useSendCooldown(5);
+  const [confirmDialog, setConfirmDialog] = useState(null);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  // Lock repeat sends per batch/date or assessment for 10 seconds so a teacher
+  // cannot spam-send duplicate WhatsApp messages (even after switching tabs).
+  const absenceScopeKey = selectedBatchId && attDate ? `attendance:${selectedBatchId}:${attDate}` : null;
+  const absenceCooldown = useSendCooldown(10, absenceScopeKey);
   const [alertsProgress, setAlertsProgress] = useState("");
   const [attMessage, setAttMessage] = useState("");
 
@@ -63,109 +81,84 @@ export default function TeacherPortal() {
   const [marksState, setMarksState] = useState({}); // { studentId: score }
   const [savingMarks, setSavingMarks] = useState(false);
   const [sendingMarks, setSendingMarks] = useState(false);
-  const marksCooldown = useSendCooldown(5);
+  const [creatingAssessment, setCreatingAssessment] = useState(false);
+  const marksScopeKey = selectedAssessmentId ? `marks:${selectedAssessmentId}` : null;
+  const marksCooldown = useSendCooldown(10, marksScopeKey);
   const [marksProgress, setMarksProgress] = useState("");
   const [marksMessage, setMarksMessage] = useState("");
   const [showNewAssessment, setShowNewAssessment] = useState(false);
   const excelMarksInputRef = useRef(null);
-  const [newAssessment, setNewAssessment] = useState({
+  const [newAssessment, setNewAssessment] = useState(() => ({
     title: "",
     subject: "Maths",
     max_marks: "100",
-    date: new Date().toISOString().split("T")[0],
-  });
-
-  // Tab refs for Left/Right arrow-key navigation
-  const tabRefs = useRef({});
+    date: todayIstIso(),
+  }));
 
   // Report Card Modal State
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [selectedStudentForReport, setSelectedStudentForReport] = useState(null);
   const [studentReportData, setStudentReportData] = useState({ stats: null, results: [] });
 
-  // Close open modals on Escape
-  useEffect(() => {
-    if (!showNewAssessment && !reportModalOpen) return;
-    function handleKeyDown(e) {
-      if (e.key === "Escape") {
-        if (showNewAssessment) setShowNewAssessment(false);
-        if (reportModalOpen) setReportModalOpen(false);
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [showNewAssessment, reportModalOpen]);
+  useDialogKeys(showNewAssessment, () => setShowNewAssessment(false));
 
-  useEffect(() => {
-    async function init() {
-      const supabase = createClient();
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      if (!session) {
-        router.replace("/login");
-        return;
-      }
-
-      const res = await fetch("/api/auth/profile", {
-        headers: { Authorization: `Bearer ${session.access_token}` },
-      });
-      if (!res.ok) {
-        router.replace("/login");
-        return;
-      }
-
-      const data = await res.json();
-      setProfile(data.profile);
-      setInstitute(data.institute);
-      setLoading(false);
-
-      fetchTeacherBatches();
-    }
-    init();
-  }, []);
-
-  async function fetchTeacherBatches() {
+  const fetchTeacherBatches = useCallback(async () => {
+    setBatchesLoading(true);
     try {
       const res = await fetch("/api/batches");
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || "Failed to load batches");
+        return;
+      }
       if (json.data && json.data.length > 0) {
         setBatches(json.data);
         setSelectedBatchId(json.data[0].id);
+      } else {
+        setBatches([]);
       }
     } catch (err) {
-      console.error("Batches error:", err);
+      toast.error(err.message || "Failed to load batches");
+    } finally {
+      setBatchesLoading(false);
     }
-  }
+  }, []);
 
-  // When selected batch changes, fetch its students, assessments, and date attendance
-  useEffect(() => {
-    if (!selectedBatchId) return;
-    setAttendance({});
-    setAttMessage("");
-    setMarksMessage("");
-    setSearchQuery("");
-    setAbsentOnly(false);
-    fetchStudents(selectedBatchId);
-    fetchAssessments(selectedBatchId);
-    fetchAttendanceForDate(selectedBatchId, attDate);
-  }, [selectedBatchId]);
-
-  // When date changes, refresh attendance session for that date
-  useEffect(() => {
-    if (selectedBatchId && attDate) {
-      setAttMessage("");
-      fetchAttendanceForDate(selectedBatchId, attDate);
+  const fetchAssessmentResults = useCallback(async (assessmentId) => {
+    if (!assessmentId) {
+      setMarksState({});
+      return;
     }
-  }, [attDate]);
+    const seq = ++marksSeqRef.current;
+    try {
+      const res = await fetch(`/api/assessments/${assessmentId}/results`);
+      const json = await res.json().catch(() => ({}));
+      if (seq !== marksSeqRef.current) return;
+      if (!res.ok) {
+        toast.error(json.error || "Failed to load saved marks");
+        return;
+      }
+      const scores = {};
+      (json.results || []).forEach((r) => {
+        scores[r.student_id] = r.marks_obtained;
+      });
+      setMarksState(scores);
+    } catch (err) {
+      if (seq === marksSeqRef.current) toast.error(err.message || "Failed to load saved marks");
+    }
+  }, []);
 
-  async function fetchStudents(batchId) {
+  const fetchStudents = useCallback(async (batchId, seq) => {
     try {
       const res = await fetch(`/api/students?batch_id=${batchId}`);
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
+      if (seq !== batchSeqRef.current) return;
+      if (!res.ok) {
+        toast.error(json.error || "Failed to load students");
+        return;
+      }
       if (json.data) {
         setStudents(json.data);
-        // Default attendance state to all present while preserving any already-loaded session records
         setAttendance((prev) => {
           const initial = {};
           json.data.forEach((s) => {
@@ -175,14 +168,20 @@ export default function TeacherPortal() {
         });
       }
     } catch (err) {
-      console.error("Students error:", err);
+      if (seq === batchSeqRef.current) toast.error(err.message || "Failed to load students");
     }
-  }
+  }, []);
 
-  async function fetchAttendanceForDate(batchId, date) {
+  const fetchAttendanceForDate = useCallback(async (batchId, date) => {
+    const seq = ++attSeqRef.current;
     try {
       const res = await fetch(`/api/attendance/sessions?batch_id=${batchId}&date=${date}`);
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
+      if (seq !== attSeqRef.current) return;
+      if (!res.ok) {
+        toast.error(json.error || "Failed to load attendance");
+        return;
+      }
       if (json.data) {
         setIsHoliday(Boolean(json.data.is_holiday));
         setHolidayTitle(json.data.holiday_title || "");
@@ -210,65 +209,121 @@ export default function TeacherPortal() {
           return reset;
         });
       }
+      setAttendanceDirty(false);
     } catch (err) {
-      console.error("Attendance fetch error:", err);
+      if (seq === attSeqRef.current) toast.error(err.message || "Failed to load attendance");
     }
-  }
+  }, []);
 
-  async function fetchAssessments(batchId) {
-    try {
-      const res = await fetch(`/api/assessments?batch_id=${batchId}`);
-      const json = await res.json();
-      if (json.data) {
-        setAssessments(json.data);
-        if (json.data.length > 0) {
-          setSelectedAssessmentId(json.data[0].id);
-          fetchAssessmentResults(json.data[0].id);
+  const fetchAssessments = useCallback(
+    async (batchId, preferredId = null) => {
+      const seq = batchSeqRef.current;
+      try {
+        const res = await fetch(`/api/assessments?batch_id=${batchId}`);
+        const json = await res.json().catch(() => ({}));
+        if (seq !== batchSeqRef.current) return;
+        if (!res.ok) {
+          toast.error(json.error || "Failed to load assessments");
+          return;
+        }
+        const list = json.data || [];
+        setAssessments(list);
+        if (list.length > 0) {
+          const targetId =
+            preferredId && list.some((a) => a.id === preferredId) ? preferredId : list[0].id;
+          setSelectedAssessmentId(targetId);
+          setMarksState({});
+          fetchAssessmentResults(targetId);
         } else {
           setSelectedAssessmentId("");
           setMarksState({});
         }
+      } catch (err) {
+        if (seq === batchSeqRef.current) toast.error(err.message || "Failed to load assessments");
       }
-    } catch (err) {
-      console.error("Assessments error:", err);
-    }
-  }
+    },
+    [fetchAssessmentResults]
+  );
 
-  async function fetchAssessmentResults(assessmentId) {
-    if (!assessmentId) return;
-    try {
-      const res = await fetch(`/api/assessments/${assessmentId}/results`);
-      const json = await res.json();
-      if (json.results) {
-        const scores = {};
-        json.results.forEach((r) => {
-          scores[r.student_id] = r.marks_obtained;
+  useEffect(() => {
+    async function init() {
+      try {
+        const supabase = createClient();
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        if (!session) {
+          router.replace("/login");
+          return;
+        }
+
+        const res = await fetch("/api/auth/profile", {
+          headers: { Authorization: `Bearer ${session.access_token}` },
         });
-        setMarksState(scores);
+        if (!res.ok) {
+          router.replace("/login");
+          return;
+        }
+
+        const data = await res.json().catch(() => ({}));
+        if (data.role === "student") {
+          router.replace("/student");
+          return;
+        }
+        setProfile(data.profile);
+        setInstitute(data.institute);
+        await fetchTeacherBatches();
+      } catch (err) {
+        toast.error(err.message || "Failed to load teacher portal");
+      } finally {
+        setLoading(false);
       }
-    } catch (err) {
-      console.error("Results fetch error:", err);
     }
-  }
+    init();
+  }, [router, fetchTeacherBatches]);
 
-  async function handleClearAttendance() {
+  // When selected batch changes, reset stale batch state and reload
+  useEffect(() => {
+    if (!selectedBatchId) return;
+    const seq = ++batchSeqRef.current;
+    marksSeqRef.current += 1;
+    setStudents([]);
+    setAttendance({});
+    setAttendanceDirty(false);
+    setIsHoliday(false);
+    setHolidayTitle("");
+    setAssessments([]);
+    setSelectedAssessmentId("");
+    setMarksState({});
+    setAttMessage("");
+    setMarksMessage("");
+    setSearchQuery("");
+    setAbsentOnly(false);
+    fetchStudents(selectedBatchId, seq);
+    fetchAssessments(selectedBatchId);
+  }, [selectedBatchId, fetchStudents, fetchAssessments]);
+
+  // When batch or date changes, refresh attendance session for that date
+  useEffect(() => {
+    if (selectedBatchId && attDate) {
+      setAttMessage("");
+      fetchAttendanceForDate(selectedBatchId, attDate);
+    }
+  }, [selectedBatchId, attDate, fetchAttendanceForDate]);
+
+  async function executeClearAttendance() {
     if (!selectedBatchId || !attDate) return;
-    if (
-      !confirm(
-        `Clear the saved attendance for ${attDate}? Every present and absent mark for that day is removed so you can take it again.`
-      )
-    ) {
-      return;
-    }
-
     setClearingAtt(true);
     try {
       const res = await fetch(
         `/api/attendance/sessions?batch_id=${encodeURIComponent(selectedBatchId)}&date=${encodeURIComponent(attDate)}`,
         { method: "DELETE" }
       );
-      const json = await res.json();
-      if (json.success) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success) {
+        setIsHoliday(false);
+        setHolidayTitle("");
+        setAttendanceDirty(false);
         setAttMessage("Attendance cleared for this date");
         toast.success("Saved attendance cleared for this date.");
         markAllPresent();
@@ -282,6 +337,18 @@ export default function TeacherPortal() {
     }
   }
 
+  function handleClearAttendance() {
+    if (!selectedBatchId || !attDate) return;
+    setConfirmDialog({
+      title: `Clear attendance for ${formatDate(attDate)}?`,
+      description: "Every saved present and absent mark for this date is removed so you can take roll-call again.",
+      confirmLabel: "Hold to clear day",
+      danger: true,
+      holdToConfirm: true,
+      onConfirm: executeClearAttendance,
+    });
+  }
+
   // --- Attendance Actions ---
   function markAllPresent() {
     const updated = {};
@@ -289,6 +356,7 @@ export default function TeacherPortal() {
       updated[s.id] = "present";
     });
     setAttendance(updated);
+    setAttendanceDirty(true);
     setAbsentOnly(false);
   }
 
@@ -297,6 +365,7 @@ export default function TeacherPortal() {
       ...prev,
       [studentId]: prev[studentId] === "absent" ? "present" : "absent",
     }));
+    setAttendanceDirty(true);
   }
 
   async function handleSaveAttendance() {
@@ -320,42 +389,44 @@ export default function TeacherPortal() {
         }),
       });
 
-      const json = await res.json();
-      if (json.success) {
-        const savedAbsent = records.filter((r) => r.status === "absent").length;
-        setAttMessage(isHoliday ? "Marked as holiday" : "Attendance saved");
-        toast.success(isHoliday ? "Date marked as holiday." : "Attendance saved successfully.");
-        if (!isHoliday && savedAbsent > 0) {
-          const notifyNow = confirm(
-            `${savedAbsent} student${savedAbsent === 1 ? " was" : "s were"} marked absent. Send WhatsApp absence alerts to their parents now?`
-          );
-          if (notifyNow) await handleSendAbsenceAlerts(true);
-        }
-      } else {
-        setAttMessage(`Failed: ${json.error}`);
-        toast.error(`Failed: ${json.error}`);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        const msg = json.error || "Failed to save attendance";
+        setAttMessage(`Failed: ${msg}`);
+        throw new Error(msg);
       }
+
+      setAttendanceDirty(false);
+      const savedAbsent = records.filter((r) => r.status === "absent").length;
+      setAttMessage(isHoliday ? "Marked as holiday" : "Attendance saved");
+      toast.success(isHoliday ? "Date marked as holiday." : "Attendance saved successfully.");
+      if (!isHoliday && savedAbsent > 0 && !absenceCooldown.locked) {
+        setConfirmDialog({
+          title: "Send WhatsApp absence alerts?",
+          description: `${savedAbsent} student${savedAbsent === 1 ? " was" : "s were"} marked absent. Notify their parents on WhatsApp now?`,
+          confirmLabel: "Send alerts",
+          danger: false,
+          holdToConfirm: false,
+          onConfirm: executeSendAbsenceAlerts,
+        });
+      }
+      return true;
     } catch (err) {
       setAttMessage(`Error: ${err.message}`);
-      toast.error(`Error: ${err.message}`);
+      throw err;
     } finally {
       setSavingAtt(false);
     }
   }
 
-  async function handleSendAbsenceAlerts(skipConfirm = false) {
-    const absents = students.filter((s) => attendance[s.id] === "absent");
-    if (absents.length === 0) {
-      toast.info("No students marked absent.");
-      return;
+  async function executeSendAbsenceAlerts() {
+    if (absenceCooldown.locked) {
+      toast.info(`Please wait ${absenceCooldown.remaining}s before sending absence alerts for this batch again.`);
+      return false;
     }
-
-    if (!skipConfirm && !confirm(`Send WhatsApp alerts to parents of ${absents.length} absent students?`)) {
-      return;
-    }
-
     setSendingAlerts(true);
-    setAlertsProgress(`0/${absents.length}`);
+    setAlertsProgress("...");
+    let sentOk = false;
     try {
       // The server reads this session's absent records itself, so a present
       // student can never be alerted even if the list on screen were wrong.
@@ -371,7 +442,15 @@ export default function TeacherPortal() {
 
       const json = await res.json().catch(() => ({}));
 
-      if (json.success) {
+      if (res.status === 429) {
+        const waitSeconds = json.retry_after_seconds || 10;
+        absenceCooldown.start(waitSeconds);
+        toast.info(json.error || `Please wait ${waitSeconds}s before sending again.`);
+        return false;
+      }
+
+      if (res.ok && json.success) {
+        sentOk = true;
         toast.success(
           `Dispatched absence alerts: ${json.successCount} sent, ${json.failedCount} failed.`
         );
@@ -380,25 +459,60 @@ export default function TeacherPortal() {
             "Alerts were sent, but the one-time send stamps did not save. Sending again would message those parents twice."
           );
         }
-      } else {
-        const prefix = json.partial
-          ? `Sent ${json.successCount} before stopping: `
-          : "Failed to dispatch: ";
-        toast.error(`${prefix}${json.error}`);
+        return true;
       }
+
+      const prefix = json.partial
+        ? `Sent ${json.successCount} before stopping: `
+        : "Failed to dispatch: ";
+      toast.error(`${prefix}${json.error || "Unable to send alerts"}`);
+      return false;
     } catch (err) {
-      toast.error(`Error: ${err.message}`);
+      toast.error(err.message || "Unable to send alerts");
+      return false;
     } finally {
       setSendingAlerts(false);
       setAlertsProgress("");
-      absenceCooldown.start();
+      if (sentOk) absenceCooldown.start();
     }
+  }
+
+  function handleSendAbsenceAlerts() {
+    if (absenceCooldown.locked) {
+      toast.info(`Please wait ${absenceCooldown.remaining}s before sending absence alerts for this batch again.`);
+      return false;
+    }
+
+    const absents = students.filter((s) => attendance[s.id] === "absent");
+    if (absents.length === 0) {
+      toast.info("No students marked absent.");
+      return false;
+    }
+
+    if (attendanceDirty) {
+      toast.info("Save your latest attendance changes before sending alerts.");
+      return false;
+    }
+
+    setConfirmDialog({
+      title: "Send WhatsApp absence alerts?",
+      description: `Send alerts to parents of ${absents.length} absent student${absents.length === 1 ? "" : "s"}.`,
+      confirmLabel: "Send alerts",
+      danger: false,
+      holdToConfirm: false,
+      onConfirm: executeSendAbsenceAlerts,
+    });
+    return false;
   }
 
   // --- Marks Actions ---
   function handleExcelMarksUpload(e) {
-    const file = e.target.files?.[0];
+    const input = e.target;
+    const file = input.files?.[0];
     if (!file) return;
+
+    const curAssessment = assessments.find((a) => a.id === selectedAssessmentId);
+    const maxMarks = Number(curAssessment?.max_marks || 100);
 
     const reader = new FileReader();
     reader.onload = async (evt) => {
@@ -415,6 +529,7 @@ export default function TeacherPortal() {
 
         const newScores = { ...marksState };
         let matchedCount = 0;
+        let skippedCount = 0;
 
         rawJson.forEach((row) => {
           const lower = {};
@@ -424,9 +539,17 @@ export default function TeacherPortal() {
 
           const rollVal = String(lower.roll || lower.rollno || "").trim();
           const nameVal = String(lower.name || lower.studentname || "").toLowerCase().trim();
-          const scoreVal = lower.marks !== undefined ? lower.marks : lower.score;
+          const rawScore = lower.marks !== undefined ? lower.marks : lower.score;
 
-          if (scoreVal === undefined) return;
+          if (rawScore === undefined || rawScore === null || String(rawScore).trim() === "") {
+            return;
+          }
+
+          const numericScore = Number(rawScore);
+          if (!Number.isFinite(numericScore) || numericScore < 0 || numericScore > maxMarks) {
+            skippedCount += 1;
+            return;
+          }
 
           const matchedStudent = students.find((s) => {
             if (rollVal && s.roll_no && String(s.roll_no).trim() === rollVal) return true;
@@ -435,15 +558,23 @@ export default function TeacherPortal() {
           });
 
           if (matchedStudent) {
-            newScores[matchedStudent.id] = Number(scoreVal);
+            newScores[matchedStudent.id] = numericScore;
             matchedCount++;
           }
         });
 
         setMarksState(newScores);
-        toast.success(`Auto-filled scores for ${matchedCount} students from Excel`);
+        if (skippedCount > 0) {
+          toast.info(
+            `Filled ${matchedCount} scores. Skipped ${skippedCount} blank, non-numeric, or out-of-range rows.`
+          );
+        } else {
+          toast.success(`Auto-filled scores for ${matchedCount} students from Excel`);
+        }
       } catch (err) {
         toast.error("Failed to parse marks Excel: " + err.message);
+      } finally {
+        input.value = "";
       }
     };
     reader.readAsArrayBuffer(file);
@@ -490,79 +621,129 @@ export default function TeacherPortal() {
 
   async function handleCreateAssessment(e) {
     e.preventDefault();
+    if (creatingAssessment) return;
+    setCreatingAssessment(true);
     try {
+      const maxVal = Number(newAssessment.max_marks);
+      if (!Number.isFinite(maxVal) || maxVal <= 0) {
+        toast.error("Max marks must be greater than zero.");
+        return;
+      }
       const res = await fetch("/api/assessments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           batch_id: selectedBatchId,
           ...newAssessment,
+          max_marks: maxVal,
         }),
       });
-      const json = await res.json();
-      if (json.success) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.success) {
         setShowNewAssessment(false);
-        fetchAssessments(selectedBatchId);
+        setNewAssessment({
+          title: "",
+          subject: "Maths",
+          max_marks: "100",
+          date: todayIstIso(),
+        });
+        await fetchAssessments(selectedBatchId, json.data?.id || null);
         toast.success("Assessment created successfully!");
       } else {
         toast.error(json.error || "Failed to create assessment");
       }
     } catch (err) {
       toast.error(err.message);
+    } finally {
+      setCreatingAssessment(false);
     }
   }
 
   async function handleSaveMarks() {
-    if (!selectedAssessmentId) return;
+    if (!selectedAssessmentId) return false;
+    const curAssessment = assessments.find((a) => a.id === selectedAssessmentId);
+    const maxMarks = Number(curAssessment?.max_marks || 100);
+
+    const entries = Object.entries(marksState).filter(
+      ([, score]) => score !== "" && score !== null && score !== undefined
+    );
+    if (entries.length === 0) {
+      toast.info("Enter at least one student score before saving.");
+      return false;
+    }
+
+    const results = [];
+    for (const [studentId, score] of entries) {
+      const num = Number(score);
+      if (!Number.isFinite(num) || num < 0 || num > maxMarks) {
+        const msg = `Every score must be between 0 and ${maxMarks}.`;
+        setMarksMessage(msg);
+        toast.error(msg);
+        return false;
+      }
+      results.push({ student_id: studentId, marks_obtained: num });
+    }
+
     setSavingMarks(true);
     setMarksMessage("");
 
     try {
-      const results = Object.entries(marksState).map(([studentId, score]) => ({
-        student_id: studentId,
-        marks_obtained: Number(score),
-      }));
-
       const res = await fetch(`/api/assessments/${selectedAssessmentId}/results`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ results }),
       });
 
-      const json = await res.json();
-      if (json.success) {
-        const notified = json.alerts?.successCount || 0;
-        setMarksMessage(notified > 0 ? `Marks saved. ${notified} parents notified.` : "Marks saved successfully");
-        toast.success(notified > 0 ? `Marks saved. ${notified} parents notified on WhatsApp.` : "Marks saved successfully!");
-        if (json.alerts?.stampError) {
-          toast.error(
-            "Marks were sent, but the send stamps did not save. Resending would message those parents twice."
-          );
-        }
-      } else {
-        setMarksMessage(`Failed: ${json.error}`);
-        toast.error(`Failed to save marks: ${json.error}`);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        const msg = json.error || "Failed to save marks";
+        setMarksMessage(`Failed: ${msg}`);
+        throw new Error(msg);
       }
+
+      const notified = json.alerts?.successCount || 0;
+      if (json.alerts?.code === "COOLDOWN") {
+        const waitSeconds = json.alerts.retry_after_seconds || 10;
+        marksCooldown.start(waitSeconds);
+        setMarksMessage("Marks saved. WhatsApp alerts on cooldown.");
+        toast.info(json.alerts.error || `Marks saved. Wait ${waitSeconds}s before resending alerts.`);
+      } else if (json.alerts && json.alerts.ok === false) {
+        setMarksMessage("Marks saved, WhatsApp alert failed");
+        toast.error(`Marks saved, but WhatsApp alerts failed: ${json.alerts.error || "check provider"}`);
+      } else {
+        if (notified > 0) marksCooldown.start();
+        setMarksMessage(
+          notified > 0 ? `Marks saved. ${notified} parents notified.` : "Marks saved successfully"
+        );
+        toast.success(
+          notified > 0
+            ? `Marks saved. ${notified} parents notified on WhatsApp.`
+            : "Marks saved successfully!"
+        );
+      }
+      if (json.alerts?.stampError) {
+        toast.error(
+          "Marks were sent, but the send stamps did not save. Resending would message those parents twice."
+        );
+      }
+      return true;
     } catch (err) {
       setMarksMessage(`Error: ${err.message}`);
-      toast.error(`Error: ${err.message}`);
+      throw err;
     } finally {
       setSavingMarks(false);
     }
   }
 
-  async function handleSendMarksAlerts() {
-    if (!selectedAssessmentId) {
-      toast.info("Select an assessment first.");
-      return;
+  async function executeSendMarksAlerts() {
+    if (!selectedAssessmentId) return false;
+    if (marksCooldown.locked) {
+      toast.info(`Please wait ${marksCooldown.remaining}s before resending marks for this assessment.`);
+      return false;
     }
-
-    if (!confirm("Resend WhatsApp marks updates to every scored student?")) {
-      return;
-    }
-
     setSendingMarks(true);
     setMarksProgress("...");
+    let sentOk = false;
     try {
       // Marks already go out when they are saved. This button is the explicit
       // resend after a correction, so it asks the server to allow one.
@@ -578,42 +759,78 @@ export default function TeacherPortal() {
 
       const json = await res.json().catch(() => ({}));
 
-      if (json.success) {
+      if (res.status === 429) {
+        const waitSeconds = json.retry_after_seconds || 10;
+        marksCooldown.start(waitSeconds);
+        toast.info(json.error || `Please wait ${waitSeconds}s before sending again.`);
+        return false;
+      }
+
+      if (res.ok && json.success) {
+        sentOk = true;
         toast.success(`Dispatched marks: ${json.successCount} sent, ${json.failedCount} failed.`);
         if (json.stampError) {
           toast.error(
             "Marks were sent, but the send stamps did not save. Resending would message those parents twice."
           );
         }
-      } else {
-        const prefix = json.partial ? `Sent ${json.successCount} before stopping: ` : "Failed: ";
-        toast.error(`${prefix}${json.error}`);
+        return true;
       }
+
+      const prefix = json.partial ? `Sent ${json.successCount} before stopping: ` : "Failed: ";
+      toast.error(`${prefix}${json.error || "Unable to send marks"}`);
+      return false;
     } catch (err) {
-      toast.error(`Error: ${err.message}`);
+      toast.error(err.message || "Unable to send marks");
+      return false;
     } finally {
       setSendingMarks(false);
       setMarksProgress("");
-      marksCooldown.start();
+      if (sentOk) marksCooldown.start();
     }
+  }
+
+  function handleSendMarksAlerts() {
+    if (!selectedAssessmentId) {
+      toast.info("Select an assessment first.");
+      return false;
+    }
+    if (marksCooldown.locked) {
+      toast.info(`Please wait ${marksCooldown.remaining}s before resending marks for this assessment.`);
+      return false;
+    }
+
+    setConfirmDialog({
+      title: "Resend WhatsApp marks updates?",
+      description: "Send the latest marks for this assessment to every scored student's parent on WhatsApp.",
+      confirmLabel: "Resend marks",
+      danger: false,
+      holdToConfirm: false,
+      onConfirm: executeSendMarksAlerts,
+    });
+    return false;
   }
 
   // --- Report Card View ---
   async function openReportCard(student) {
     setSelectedStudentForReport(student);
     try {
+      const res = await fetch(`/api/student/profile?student_id=${encodeURIComponent(student.id)}`);
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Failed to load student report card");
+      }
       setStudentReportData({
-        stats: { total: 45, holidays: 5, present: 38 },
-        results: assessments.map((a) => ({
-          id: a.id,
-          marks_obtained: marksState[student.id] || 78,
-          grade: "A",
-          assessment: a,
-        })),
+        stats: {
+          total: json.attendance?.total ?? 0,
+          holidays: json.attendance?.holidays ?? 0,
+          present: json.attendance?.present ?? 0,
+        },
+        results: json.assessments || [],
       });
       setReportModalOpen(true);
     } catch (err) {
-      console.error(err);
+      toast.error(err.message || "Failed to load student report card");
     }
   }
 
@@ -639,51 +856,61 @@ export default function TeacherPortal() {
     );
   });
 
-  if (loading) {
-    return <PortalSkeleton label="Loading faculty clipboard" tiles={3} />;
+  if (loading || batchesLoading) {
+    return <PortalSkeleton label="Loading faculty clipboard" tiles={3} rows={6} sidebar={false} />;
   }
 
+  const currentBatch = batches.find((b) => b.id === selectedBatchId);
+  const tabItems = [
+    { value: "attendance", label: "Roll-Call" },
+    { value: "marks", label: "Marks" },
+    { value: "students", label: "Roster" },
+  ];
+
   return (
-    <div className="min-h-screen bg-paper text-ink flex flex-col">
-      <Navbar profile={profile} institute={institute} />
+    <div className="flex min-h-screen flex-col bg-deep text-light">
+      <Navbar profile={profile} institute={institute} fullWidth />
 
       <main
         id="main-content"
         tabIndex={-1}
-        className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6"
+        className="mx-auto w-full max-w-[1100px] flex-1 px-5 pb-24 pt-6 sm:px-8 lg:px-12 lg:pb-12"
       >
-        {/* Top Context Bar: Batch Selector + Date Picker + Explicit Holiday / No-Class Toggle */}
-        <section
-          aria-label="Classroom session context"
-          className="panel p-4 sm:p-5 space-y-4"
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-rule pb-3">
-            <div>
-              <span className="font-mono text-[11px] uppercase tracking-wider text-stamp-ink font-medium block">
-                Faculty Clipboard
-              </span>
-              <h1 className="font-serif text-2xl sm:text-3xl font-medium text-ink tracking-tight">
-                {profile?.full_name ? `${profile.full_name}'s Classroom` : "Classroom Register"}
-              </h1>
-            </div>
-            <div className="inline-flex items-center gap-2 self-start sm:self-auto px-2.5 py-1 rounded bg-well border border-rule text-xs font-medium text-ink-muted tnum">
-              <Users className="w-3.5 h-3.5 text-stamp-ink" />
-              <span>{students.length} students enrolled</span>
-            </div>
-          </div>
+        <PageHeader
+          eyebrow="Faculty"
+          title={
+            profile?.full_name
+              ? `${String(profile.full_name).split(" ")[0]}'s classroom`
+              : "Classroom register"
+          }
+          sentence={
+            currentBatch
+              ? `${currentBatch.name} · ${formatDate(attDate)}`
+              : "No batch selected"
+          }
+        />
 
-          {batches.length === 0 ? (
-            <div className="py-4 px-4 rounded-md bg-well border border-rule text-xs text-ink-muted">
-              No batches are assigned to your faculty profile yet. Ask your institute director to
-              assign your batch schedule.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-              {/* Batch Selector */}
-              <div className="md:col-span-5">
+        {batches.length === 0 ? (
+          <section className="mt-10 border-y border-light/10 py-12 sm:py-16">
+            <h2 className="text-[32px] font-extrabold leading-[1.05] tracking-[-0.03em] text-light sm:text-[48px]">
+              No batches assigned.
+            </h2>
+            <p className="mt-3 max-w-lg text-sm leading-relaxed text-light-muted sm:text-base">
+              Ask your institute director to assign your batch schedule. Roll-call,
+              marks, and the roster appear here after that.
+            </p>
+          </section>
+        ) : (
+          <>
+            {/* Session context bar */}
+            <section
+              aria-label="Classroom session context"
+              className="mt-7 grid grid-cols-1 gap-x-4 gap-y-4 border-y border-light/10 py-5 sm:grid-cols-12 sm:items-start"
+            >
+              <div className="sm:col-span-5">
                 <label
                   htmlFor="teacher-batch-select"
-                  className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted mb-1.5"
+                  className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted"
                 >
                   Batch
                 </label>
@@ -691,7 +918,7 @@ export default function TeacherPortal() {
                   id="teacher-batch-select"
                   value={selectedBatchId}
                   onChange={(e) => setSelectedBatchId(e.target.value)}
-                  className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm font-medium text-ink focus:outline-none focus:border-stamp"
+                  className="field"
                 >
                   {batches.map((b) => (
                     <option key={b.id} value={b.id}>
@@ -701,922 +928,820 @@ export default function TeacherPortal() {
                 </select>
               </div>
 
-              {/* Date Picker */}
-              <div className="md:col-span-4">
+              <div className="sm:col-span-4">
                 <label
                   htmlFor="teacher-session-date"
-                  className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted mb-1.5"
+                  className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted"
                 >
-                  Roll-Call Date
+                  Date
                 </label>
                 <input
                   id="teacher-session-date"
                   type="date"
                   value={attDate}
                   onChange={(e) => setAttDate(e.target.value)}
-                  className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm font-medium text-ink tnum focus:outline-none focus:border-stamp"
+                  className="field tnum"
                 />
-                <button
-                  type="button"
-                  onClick={handleClearAttendance}
-                  disabled={clearingAtt || !selectedBatchId}
-                  className="w-full mt-2 min-h-[40px] px-3 rounded-md bg-paper hover:bg-well text-ink-muted border border-rule text-[11px] font-medium disabled:opacity-50"
-                  title="Delete the saved session for this date and take it again"
-                >
-                  {clearingAtt ? "Clearing..." : "Clear saved day"}
-                </button>
               </div>
 
-              {/* Explicit Holiday / No-Class Toggle */}
-              <div className="md:col-span-3">
-                <span className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted mb-1.5">
-                  Session Status
+              <div className="sm:col-span-3">
+                <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
+                  Session
                 </span>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={isHoliday}
-                  onClick={() => setIsHoliday((prev) => !prev)}
-                  className={`w-full min-h-[44px] px-3 py-2 rounded-md border text-sm font-medium flex items-center justify-between gap-2 ${
-                    isHoliday
-                      ? "bg-ochre-soft border-ochre/40 text-ochre-ink"
-                      : "bg-paper border-rule-strong text-ink hover:bg-well"
-                  }`}
-                >
-                  <span className="inline-flex items-center gap-1.5 truncate">
-                    <CalendarOff className="w-4 h-4 shrink-0" />
-                    <span className="truncate">Holiday / No Class</span>
-                  </span>
-                  <span
-                    className={`w-9 h-5 rounded-full p-0.5  shrink-0 flex items-center ${
-                      isHoliday ? "bg-ochre justify-end" : "bg-rule-strong justify-start"
-                    }`}
-                  >
-                    <span className="w-4 h-4 rounded-full bg-sheet shadow-sm" />
-                  </span>
-                </button>
+                <ToggleSquash
+                  checked={isHoliday}
+                  onChange={() => setIsHoliday((prev) => !prev)}
+                  label="Holiday / No class"
+                  className="min-h-[48px]"
+                />
               </div>
-            </div>
-          )}
+            </section>
 
-          {/* Holiday Note Input (Visible when Holiday / No Class is enabled) */}
-          {isHoliday && batches.length > 0 && (
-            <div className="pt-1">
-              <label
-                htmlFor="holiday-title-input"
-                className="block text-[11px] font-semibold uppercase tracking-wider text-ochre-ink mb-1.5"
-              >
-                Holiday / Cancellation Note
-              </label>
-              <input
-                id="holiday-title-input"
-                type="text"
-                value={holidayTitle}
-                onChange={(e) => setHolidayTitle(e.target.value)}
-                placeholder="e.g. Festival Holiday or Scheduled Break"
-                className="w-full min-h-[44px] bg-ochre-soft/40 border border-ochre/40 rounded-md px-3 py-2 text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-ochre"
+            {isHoliday && (
+              <Reveal className="mt-4">
+                <label
+                  htmlFor="holiday-title-input"
+                  className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted"
+                >
+                  Holiday note
+                </label>
+                <input
+                  id="holiday-title-input"
+                  type="text"
+                  value={holidayTitle}
+                  onChange={(e) => setHolidayTitle(e.target.value)}
+                  placeholder="e.g. Festival holiday or scheduled break"
+                  className="field sm:max-w-md"
+                />
+              </Reveal>
+            )}
+
+            <div className="mt-6">
+              <PillGlide
+                items={tabItems}
+                value={activeTab}
+                onChange={setActiveTab}
+                ariaLabel="Faculty clipboard modes"
+                equal={false}
               />
             </div>
-          )}
-        </section>
 
-        {/* 3 Crisp Mode Tabs */}
-        <div
-          role="tablist"
-          aria-label="Faculty clipboard modes"
-          className="grid grid-cols-3 gap-1 bg-well p-1 rounded-xl border border-rule"
-        >
-          {(() => {
-            const tabs = [
-              { id: "attendance", label: "Roll-Call Attendance", icon: Calendar },
-              { id: "marks", label: "Marks & Upload", icon: Award },
-              { id: "students", label: "Batch Roster", icon: FileText },
-            ];
-            return tabs.map((tab, index) => {
-              const TabIcon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  ref={(el) => {
-                    tabRefs.current[tab.id] = el;
-                  }}
-                  id={`teacher-tab-${tab.id}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  aria-controls={`teacher-panel-${tab.id}`}
-                  tabIndex={isActive ? 0 : -1}
-                  onClick={() => setActiveTab(tab.id)}
-                  onKeyDown={(e) => {
-                    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
-                    e.preventDefault();
-                    const nextIdx =
-                      e.key === "ArrowRight"
-                        ? (index + 1) % tabs.length
-                        : (index - 1 + tabs.length) % tabs.length;
-                    const nextTab = tabs[nextIdx];
-                    setActiveTab(nextTab.id);
-                    tabRefs.current[nextTab.id]?.focus();
-                  }}
-                  className={`min-h-[44px] flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 px-2 py-1.5 rounded-md text-[11px] sm:text-xs font-medium leading-tight text-center ${
-                    isActive
-                      ? "bg-stamp text-white border border-stamp font-semibold shadow-glow"
-                      : "text-ink-muted hover:text-ink hover:bg-sheet/70 border border-transparent"
-                  }`}
-                >
-                  <TabIcon className="w-3.5 h-3.5 shrink-0" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            });
-          })()}
-        </div>
+            {/* TAB 1: ROLL-CALL */}
+            {activeTab === "attendance" && (
+              <section
+                role="tabpanel"
+                aria-label="Roll-call attendance"
+                className="mt-5 space-y-4 fade-in"
+              >
+                {isHoliday ? (
+                  <div className="border-y border-light/10 py-10 sm:py-14">
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
+                      No class
+                    </p>
+                    <h2 className="mt-2 text-[44px] font-extrabold leading-none tracking-[-0.03em] text-light sm:text-[56px]">
+                      Holiday
+                    </h2>
+                    <p className="mt-4 max-w-lg text-sm leading-relaxed text-light-muted sm:text-base">
+                      {holidayTitle || "This date is marked as a holiday."}{" "}
+                      It is left out of the attendance percentage. Save below to record it.
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex flex-col gap-3 border-b border-light/10 pb-4 lg:flex-row lg:items-center lg:justify-between">
+                      <p className="tnum text-sm text-light-muted">
+                        <span
+                          className={
+                            absentCount > 0
+                              ? "font-semibold text-danger"
+                              : "font-semibold text-light"
+                          }
+                        >
+                          {absentCount} absent
+                        </span>
+                        <span aria-hidden="true"> · </span>
+                        <span className="font-semibold text-light">
+                          {presentCount} present
+                        </span>
+                      </p>
 
-        {/* ============================================================ */}
-        {/* TAB 1: ROLL-CALL ATTENDANCE (PRESENT-BY-DEFAULT CLIPBOARD)    */}
-        {/* ============================================================ */}
-        {activeTab === "attendance" && (
-          <div
-            role="tabpanel"
-            id="teacher-panel-attendance"
-            aria-labelledby="teacher-tab-attendance"
-            className="space-y-4 fade-in"
-          >
-            {isHoliday ? (
-              <div className="panel p-6 sm:p-10 text-center space-y-3">
-                <div className="w-11 h-11 rounded-full bg-ochre-soft text-ochre-ink flex items-center justify-center mx-auto border border-ochre/20">
-                  <CalendarOff className="w-5 h-5" />
-                </div>
-                <h2 className="font-serif text-lg font-medium text-ink">
-                  {holidayTitle || "Holiday / No Class Marked"}
-                </h2>
-                <p className="text-xs sm:text-sm text-ink-muted max-w-md mx-auto leading-relaxed">
-                  This session date will be excluded from active class counts in student attendance
-                  percentage calculations. Save below to record this holiday.
-                </p>
-              </div>
-            ) : (
-              <div className="panel overflow-hidden">
-                {/* Roll-Call Filter & Quick Reset Toolbar */}
-                <div className="p-3 sm:p-4 border-b border-rule bg-paper/60 space-y-3">
-                  <div className="flex flex-col sm:flex-row gap-2.5 sm:items-center justify-between">
-                    {/* Quick Name Filter */}
-                    <div className="relative flex-1">
-                      <Search className="w-4 h-4 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="search"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Filter by student name or roll no..."
-                        aria-label="Filter students by name or roll number"
-                        className="w-full min-h-[44px] bg-sheet border border-rule-strong rounded-lg pl-9 pr-11 py-2 text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
-                      />
-                      {searchQuery && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <SearchExpand
+                          label="Search roster"
+                          placeholder="Student name or roll number"
+                          query={searchQuery}
+                          onQueryChange={setSearchQuery}
+                          hotkey={false}
+                        />
+                        <ToggleSquash
+                          checked={absentOnly}
+                          onChange={() => setAbsentOnly((prev) => !prev)}
+                          label="Absent only"
+                        />
                         <button
                           type="button"
-                          onClick={() => setSearchQuery("")}
-                          aria-label="Clear search filter"
-                          className="absolute right-0 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-ink-subtle hover:text-ink rounded"
+                          onClick={markAllPresent}
+                          disabled={students.length === 0 || absentCount === 0}
+                          className="inline-flex min-h-[44px] items-center justify-center rounded-md border border-light/15 bg-surface-1 px-4 text-[13px] font-semibold text-light hover:bg-surface-2 disabled:opacity-40"
                         >
-                          <X className="w-4 h-4" />
+                          Mark all present
                         </button>
+                        <button
+                          type="button"
+                          onClick={handleClearAttendance}
+                          disabled={clearingAtt || !selectedBatchId}
+                          className="inline-flex min-h-[44px] items-center justify-center rounded-md border border-light/15 px-3.5 text-[13px] font-semibold text-light-muted hover:bg-surface-2 hover:text-light disabled:opacity-45"
+                          title="Delete the saved session for this date and take it again"
+                        >
+                          {clearingAtt ? "Clearing..." : "Clear saved day"}
+                        </button>
+                      </div>
+                    </div>
+
+                    {students.length === 0 ? (
+                      <div className="border-b border-light/10 py-12 text-center">
+                        <h2 className="text-[28px] font-extrabold tracking-[-0.02em] text-light">
+                          No students yet.
+                        </h2>
+                        <p className="mt-2 text-sm text-light-muted">
+                          Ask the director to add students to this batch.
+                        </p>
+                      </div>
+                    ) : filteredRollCallStudents.length === 0 ? (
+                      <div className="border-b border-light/10 py-10 text-center">
+                        <p className="text-sm text-light-muted">
+                          No students match the current filter.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSearchQuery("");
+                            setAbsentOnly(false);
+                          }}
+                          className="mt-3 inline-flex min-h-[44px] items-center justify-center rounded-md border border-light/15 px-4 text-xs font-semibold text-light hover:bg-surface-2"
+                        >
+                          Clear filters
+                        </button>
+                      </div>
+                    ) : (
+                      <ul
+                        className="divide-y divide-light/10 border-y border-light/10"
+                        role="list"
+                        aria-label="Student roll-call list"
+                      >
+                        {filteredRollCallStudents.map((s) => {
+                          const isAbsent = attendance[s.id] === "absent";
+                          return (
+                            <li key={s.id}>
+                              <button
+                                type="button"
+                                onClick={() => toggleAttendance(s.id)}
+                                aria-pressed={isAbsent}
+                                aria-label={`${s.full_name}, currently ${
+                                  isAbsent ? "Absent" : "Present"
+                                }. Tap to toggle.`}
+                                className={`flex min-h-[56px] w-full items-center justify-between gap-3 border-l-2 px-3 text-left sm:px-4 ${
+                                  isAbsent
+                                    ? "border-l-danger/70 bg-danger/[0.07] hover:bg-danger/10"
+                                    : "border-l-transparent hover:bg-surface-2"
+                                }`}
+                              >
+                                <span className="flex min-w-0 items-center gap-3">
+                                  <span className="tnum w-12 shrink-0 text-[13px] text-light-muted">
+                                    {s.roll_no ? `#${s.roll_no}` : "-"}
+                                  </span>
+                                  <span className="min-w-0">
+                                    <span className="block truncate text-[15px] font-semibold text-light">
+                                      {s.full_name}
+                                    </span>
+                                    <span className="tnum block truncate text-xs text-light-muted">
+                                      {s.guardian_phone}
+                                    </span>
+                                  </span>
+                                </span>
+
+                                <span
+                                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] ${
+                                    isAbsent
+                                      ? "border-danger/40 text-danger"
+                                      : "border-light/15 text-light"
+                                  }`}
+                                >
+                                  <IconSwap
+                                    first={Check}
+                                    second={X}
+                                    active={isAbsent}
+                                    size={14}
+                                  />
+                                  <span>{isAbsent ? "Absent" : "Present"}</span>
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </>
+                )}
+
+                {/* Sticky bottom action bar */}
+                <div
+                  className="sticky bottom-0 z-20 -mx-5 border-t border-light/10 bg-deep px-5 pt-3 sm:mx-0 sm:rounded-[12px] sm:border"
+                  style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}
+                >
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex flex-wrap items-center gap-3">
+                      {isHoliday ? (
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-light-muted">
+                          <CalendarOff className="h-4 w-4" aria-hidden="true" />
+                          <span>Holiday session</span>
+                        </span>
+                      ) : (
+                        <span className="tnum text-[13px] font-semibold text-light-muted">
+                          {presentCount} present · {absentCount} absent
+                        </span>
+                      )}
+                      {attMessage && (
+                        <span
+                          role="status"
+                          className={`text-xs font-semibold ${
+                            attMessage.startsWith("Failed") || attMessage.startsWith("Error")
+                              ? "text-danger"
+                              : "text-accent"
+                          }`}
+                        >
+                          {attMessage}
+                        </span>
                       )}
                     </div>
 
-                    {/* Absent Only Filter Pill + Mark All Present */}
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        aria-pressed={absentOnly}
-                        onClick={() => setAbsentOnly((prev) => !prev)}
-                        className={`flex-1 sm:flex-initial min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md border text-xs font-semibold tnum ${
-                          absentOnly
-                            ? "bg-terracotta text-white border-terracotta"
-                            : "bg-sheet text-ink border-rule-strong hover:bg-well"
-                        }`}
-                      >
-                        <Filter className="w-3.5 h-3.5" />
-                        <span>Absent Only ({absentCount})</span>
-                      </button>
+                    <div className="flex w-full items-center gap-2 sm:w-auto">
+                      {!isHoliday && (
+                        <ProgressButton
+                          type="button"
+                          variant="secondary"
+                          icon={Send}
+                          className="flex-1 sm:flex-initial"
+                          onClick={() => handleSendAbsenceAlerts()}
+                          onError={(err) => toast.error(err.message)}
+                          loading={sendingAlerts}
+                          loadingLabel={alertsProgress ? `Sending ${alertsProgress}` : "Sending"}
+                          successLabel="Sent"
+                          disabled={
+                            sendingAlerts || absenceCooldown.locked || absentCount === 0
+                          }
+                          title={
+                            absenceCooldown.locked
+                              ? `Wait ${absenceCooldown.remaining}s before sending again`
+                              : "Send absence alerts to the parents of absent students"
+                          }
+                        >
+                          <span className="truncate">
+                            {absenceCooldown.locked
+                              ? `Wait ${absenceCooldown.remaining}s`
+                              : "Send alerts"}
+                          </span>
+                        </ProgressButton>
+                      )}
 
-                      <button
+                      <ProgressButton
                         type="button"
-                        onClick={markAllPresent}
-                        disabled={students.length === 0 || absentCount === 0}
-                        className="flex-1 sm:flex-initial min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md border border-rule-strong bg-sheet hover:bg-well disabled:opacity-45 text-ink text-xs font-medium"
+                        icon={Check}
+                        className="flex-1 sm:flex-initial"
+                        onClick={handleSaveAttendance}
+                        onError={(err) => toast.error(err.message)}
+                        loading={savingAtt}
+                        loadingLabel="Saving"
+                        successLabel="Saved"
+                        disabled={savingAtt || batches.length === 0}
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5 text-stamp-ink" />
-                        <span>All Present</span>
-                      </button>
+                        <span>{isHoliday ? "Save holiday" : "Save attendance"}</span>
+                      </ProgressButton>
                     </div>
                   </div>
-
-                  <p className="text-[11px] text-ink-muted">
-                    Present-by-default roster: tap any student row to toggle Present / Absent.
-                  </p>
                 </div>
+              </section>
+            )}
 
-                {/* Student Rows (>=48px touch targets) */}
-                {students.length === 0 ? (
-                  <div className="py-12 px-4 text-center text-xs sm:text-sm text-ink-muted">
-                    No students enrolled in this batch yet.
+            {/* TAB 2: MARKS */}
+            {activeTab === "marks" && (
+              <section
+                role="tabpanel"
+                aria-label="Marks and assessment scoring"
+                className="mt-5 space-y-5 fade-in"
+              >
+                <div className="flex flex-col gap-3 border-b border-light/10 pb-5 lg:flex-row lg:items-end lg:justify-between">
+                  <div className="min-w-0 flex-1 lg:max-w-md">
+                    <label
+                      htmlFor="assessment-select"
+                      className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted"
+                    >
+                      Assessment
+                    </label>
+                    <select
+                      id="assessment-select"
+                      value={selectedAssessmentId}
+                      onChange={(e) => {
+                        setSelectedAssessmentId(e.target.value);
+                        setMarksState({});
+                        setMarksMessage("");
+                        fetchAssessmentResults(e.target.value);
+                      }}
+                      className="field font-medium"
+                    >
+                      {assessments.length === 0 ? (
+                        <option value="">No assessments yet</option>
+                      ) : (
+                        assessments.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.title} ({a.subject} | Max: {a.max_marks})
+                          </option>
+                        ))
+                      )}
+                    </select>
                   </div>
-                ) : filteredRollCallStudents.length === 0 ? (
-                  <div className="py-10 px-4 text-center space-y-2.5">
-                    <p className="text-xs sm:text-sm text-ink-muted">
-                      No students match the current filter.
-                    </p>
+
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => {
-                        setSearchQuery("");
-                        setAbsentOnly(false);
-                      }}
-                      className="min-h-[44px] px-4 py-2 rounded-md bg-well border border-rule-strong text-xs font-medium text-ink hover:bg-paper"
+                      onClick={() => excelMarksInputRef.current?.click()}
+                      disabled={!selectedAssessmentId}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-light/15 px-3.5 text-xs font-semibold text-light hover:bg-surface-2 disabled:opacity-45"
                     >
-                      Reset Filters
+                      <UploadCloud className="h-4 w-4" aria-hidden="true" />
+                      <span>Import Excel</span>
+                    </button>
+                    <input
+                      ref={excelMarksInputRef}
+                      type="file"
+                      accept=".xlsx,.xls"
+                      onChange={handleExcelMarksUpload}
+                      className="hidden"
+                    />
+
+                    <button
+                      type="button"
+                      onClick={handleExportMarksExcel}
+                      disabled={!selectedAssessmentId}
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-light/15 px-3.5 text-xs font-semibold text-light hover:bg-surface-2 disabled:opacity-45"
+                    >
+                      <Download className="h-4 w-4" aria-hidden="true" />
+                      <span>Export Excel</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowNewAssessment(true)}
+                      disabled={batches.length === 0}
+                      className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-md bg-light px-4 text-sm font-semibold text-deep hover:bg-light/90 disabled:opacity-45"
+                    >
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      <span>New assessment</span>
                     </button>
                   </div>
-                ) : (
-                  <ul className="divide-y divide-rule" role="list" aria-label="Student roll-call list">
-                    {filteredRollCallStudents.map((s) => {
-                      const isAbsent = attendance[s.id] === "absent";
-                      return (
-                        <li key={s.id}>
-                          <button
-                            type="button"
-                            onClick={() => toggleAttendance(s.id)}
-                            aria-pressed={isAbsent}
-                            aria-label={`${s.full_name}, currently ${
-                              isAbsent ? "Absent" : "Present"
-                            }. Tap to toggle.`}
-                            className={`w-full min-h-[56px] px-3.5 sm:px-5 py-2.5 flex items-center justify-between gap-3 text-left border-l-[3px] ${
-                              isAbsent
-                                ? "border-l-terracotta bg-terracotta-soft/35 hover:bg-terracotta-soft/50"
-                                : "border-l-stamp bg-sheet hover:bg-paper"
+                </div>
+
+                {selectedAssessmentId ? (
+                  (() => {
+                    const curAssessment = assessments.find((a) => a.id === selectedAssessmentId);
+                    const enteredScores = Object.values(marksState)
+                      .filter((v) => v !== "" && v !== undefined)
+                      .map(Number);
+                    const avgScore =
+                      enteredScores.length > 0
+                        ? (
+                            enteredScores.reduce((a, b) => a + b, 0) / enteredScores.length
+                          ).toFixed(1)
+                        : 0;
+                    const maxScore = enteredScores.length > 0 ? Math.max(...enteredScores) : 0;
+                    const minScore = enteredScores.length > 0 ? Math.min(...enteredScores) : 0;
+                    const passCount = enteredScores.filter(
+                      (s) => s >= (curAssessment?.max_marks || 100) * 0.35
+                    ).length;
+                    const passRate =
+                      enteredScores.length > 0
+                        ? Math.round((passCount / enteredScores.length) * 100)
+                        : 0;
+
+                    return (
+                      <>
+                        <LedgerStrip
+                          items={[
+                            {
+                              label: "Class average",
+                              value: (
+                                <>
+                                  {avgScore}{" "}
+                                  <span className="text-base font-semibold text-light-muted">
+                                    / {curAssessment?.max_marks}
+                                  </span>
+                                </>
+                              ),
+                            },
+                            { label: "Highest score", value: maxScore },
+                            { label: "Lowest score", value: minScore, tone: "muted" },
+                            { label: "Pass rate (35%+)", value: `${passRate}%` },
+                          ]}
+                        />
+
+                        <div className="border-y border-light/10 md:hidden">
+                          {students.map((s) => {
+                            const maxMarks = curAssessment?.max_marks || 100;
+                            return (
+                              <div
+                                key={s.id}
+                                className="flex min-h-[60px] items-center justify-between gap-3 border-b border-light/10 py-2 last:border-b-0"
+                              >
+                                <div className="min-w-0">
+                                  <div className="truncate text-sm font-semibold text-light">
+                                    {s.full_name}
+                                  </div>
+                                  <div className="tnum mt-0.5 text-[11px] text-light-muted">
+                                    Roll {s.roll_no ? `#${s.roll_no}` : "-"} · out of {maxMarks}
+                                  </div>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-1.5">
+                                  <input
+                                    type="number"
+                                    inputMode="decimal"
+                                    min="0"
+                                    max={maxMarks}
+                                    aria-label={`Marks for ${s.full_name} out of ${maxMarks}`}
+                                    value={marksState[s.id] ?? ""}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setMarksState((prev) => ({ ...prev, [s.id]: val }));
+                                    }}
+                                    placeholder="0"
+                                    className="field tnum w-20 px-2 text-center font-semibold"
+                                  />
+                                  <span className="tnum text-xs text-light-muted">/ {maxMarks}</span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        <div className="hidden border-y border-light/10 md:block">
+                          <table className="w-full text-left text-sm">
+                            <thead className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
+                              <tr className="border-b border-light/10">
+                                <th className="py-2.5 pr-4 font-semibold">Roll</th>
+                                <th className="py-2.5 pr-4 font-semibold">Student</th>
+                                <th className="py-2.5 pl-4 text-right font-semibold">
+                                  Marks obtained
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-light/10">
+                              {students.map((s) => {
+                                const maxMarks = curAssessment?.max_marks || 100;
+                                return (
+                                  <tr key={s.id} className="h-[52px] hover:bg-surface-2">
+                                    <td className="tnum py-1 pr-4 text-xs text-light-muted">
+                                      {s.roll_no || "-"}
+                                    </td>
+                                    <td className="py-1 pr-4 font-semibold text-light">
+                                      {s.full_name}
+                                    </td>
+                                    <td className="py-1 pl-4 text-right">
+                                      <span className="inline-flex items-center justify-end gap-2">
+                                        <input
+                                          type="number"
+                                          min="0"
+                                          max={maxMarks}
+                                          aria-label={`Marks for ${s.full_name} out of ${maxMarks}`}
+                                          value={marksState[s.id] ?? ""}
+                                          onChange={(e) => {
+                                            const val = e.target.value;
+                                            setMarksState((prev) => ({
+                                              ...prev,
+                                              [s.id]: val,
+                                            }));
+                                          }}
+                                          placeholder="0"
+                                          className="field tnum w-20 px-2 text-right font-semibold"
+                                        />
+                                        <span className="tnum w-12 text-xs text-light-muted">
+                                          / {maxMarks}
+                                        </span>
+                                      </span>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+
+                        <div className="sticky bottom-0 z-20 -mx-5 flex flex-col gap-3 border-t border-light/10 bg-deep px-5 py-3 sm:mx-0 sm:flex-row sm:items-center sm:justify-between sm:rounded-[10px] sm:border">
+                          <span
+                            role="status"
+                            className={`text-xs font-semibold ${
+                              marksMessage.startsWith("Failed") ||
+                              marksMessage.startsWith("Error")
+                                ? "text-danger"
+                                : "text-accent"
                             }`}
                           >
-                            <div className="min-w-0 flex items-center gap-3">
-                              <span className="font-mono text-xs text-ink-muted tnum w-10 shrink-0">
-                                {s.roll_no ? `#${s.roll_no}` : "-"}
+                            {marksMessage}
+                          </span>
+                          <div className="flex w-full flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:items-center">
+                            <ProgressButton
+                              type="button"
+                              variant="secondary"
+                              icon={Send}
+                              onClick={() => handleSendMarksAlerts()}
+                              onError={(err) => toast.error(err.message)}
+                              loading={sendingMarks}
+                              loadingLabel={marksProgress ? `Sending ${marksProgress}` : "Sending"}
+                              successLabel="Sent"
+                              disabled={sendingMarks || marksCooldown.locked}
+                              title={
+                                marksCooldown.locked
+                                  ? `Wait ${marksCooldown.remaining}s before sending again`
+                                  : "Resend marks updates to scored students (saving scores already notifies newly scored students)"
+                              }
+                            >
+                              <span>
+                                {marksCooldown.locked
+                                  ? `Wait ${marksCooldown.remaining}s`
+                                  : "Resend WhatsApp marks"}
                               </span>
-                              <div className="min-w-0">
-                                <div className="text-sm sm:text-[15px] font-medium text-ink truncate">
-                                  {s.full_name}
-                                </div>
-                                <div className="font-mono text-[11px] text-ink-muted tnum truncate">
-                                  {s.guardian_phone}
-                                </div>
-                              </div>
-                            </div>
-
-                            <span
-                              className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold uppercase tracking-wide border transition-colors ${
-                                isAbsent
-                                  ? "bg-terracotta text-white border-terracotta"
-                                  : "bg-stamp-soft text-stamp-ink border-stamp/25"
-                              }`}
+                            </ProgressButton>
+                            <ProgressButton
+                              type="button"
+                              icon={Check}
+                              onClick={handleSaveMarks}
+                              onError={(err) => toast.error(err.message)}
+                              loading={savingMarks}
+                              loadingLabel="Saving"
+                              successLabel="Saved"
+                              disabled={savingMarks}
                             >
-                              {isAbsent ? (
-                                <X className="w-3.5 h-3.5" />
-                              ) : (
-                                <Check className="w-3.5 h-3.5" />
-                              )}
-                              <span>{isAbsent ? "Absent" : "Present"}</span>
-                            </span>
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </div>
-            )}
-
-            {/* Sticky Bottom Thumb-Zone Submit Bar */}
-            <div
-              className="sticky bottom-0 z-20 -mx-4 sm:mx-0 bg-sheet border-t sm:border border-rule-strong sm:rounded-lg px-4 pt-3 shadow-[0_-4px_16px_rgba(24,23,21,0.06)] sm:shadow-sm"
-              style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)" }}
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                {/* Live Counts & Status */}
-                <div className="flex items-center justify-between sm:justify-start gap-3">
-                  {isHoliday ? (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-ochre-ink">
-                      <CalendarOff className="w-3.5 h-3.5" />
-                      <span>Holiday session selected</span>
-                    </span>
-                  ) : (
-                    <div className="flex items-center gap-2 text-xs font-medium tnum">
-                      <span className="px-2 py-0.5 rounded-md bg-stamp-soft text-stamp-ink font-semibold">
-                        {presentCount} Present
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-md font-semibold ${
-                          absentCount > 0
-                            ? "bg-terracotta-soft text-terracotta-ink"
-                            : "bg-well text-ink-muted"
-                        }`}
-                      >
-                        {absentCount} Absent
-                      </span>
-                    </div>
-                  )}
-
-                  {attMessage && (
-                    <span
-                      className={`text-xs font-medium ${
-                        attMessage.startsWith("Failed") || attMessage.startsWith("Error")
-                          ? "text-terracotta-ink"
-                          : "text-stamp-ink"
-                      }`}
-                    >
-                      {attMessage}
-                    </span>
-                  )}
-                </div>
-
-                {/* Primary Thumb-Zone Actions */}
-                <div className="flex items-center gap-2 w-full sm:w-auto">
-                  {!isHoliday && (
-                    <button
-                      type="button"
-                      onClick={() => handleSendAbsenceAlerts()}
-                      disabled={sendingAlerts || absenceCooldown.locked || absentCount === 0}
-                      title={
-                        absenceCooldown.locked
-                          ? `Wait ${absenceCooldown.remaining}s before sending again`
-                          : "Send absence alerts to the parents of absent students"
-                      }
-                      className="flex-1 sm:flex-initial min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-md bg-terracotta hover:opacity-90 disabled:bg-well disabled:text-ink-subtle disabled:border disabled:border-rule text-white text-xs font-semibold"
-                    >
-                      <Send className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">
-                        {sendingAlerts
-                          ? `Sending (${alertsProgress || "..."})`
-                          : absenceCooldown.locked
-                          ? `Wait ${absenceCooldown.remaining}s`
-                          : "Send Absent Alerts"}
-                      </span>
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={handleSaveAttendance}
-                    disabled={savingAtt || batches.length === 0}
-                    className="flex-1 sm:flex-initial min-h-[44px] inline-flex items-center justify-center gap-1.5 px-5 py-2 rounded-md bg-stamp hover:bg-stamp-hover disabled:opacity-50 text-white text-xs font-semibold"
-                  >
-                    <Check className="w-3.5 h-3.5 shrink-0" />
-                    <span>
-                      {savingAtt
-                        ? "Saving..."
-                        : isHoliday
-                        ? "Save Holiday"
-                        : "Save Attendance"}
-                    </span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ============================================================ */}
-        {/* TAB 2: MARKS & ASSESSMENT SCORING (.XLSX UPLOAD & ENTRY)      */}
-        {/* ============================================================ */}
-        {activeTab === "marks" && (
-          <div
-            role="tabpanel"
-            id="teacher-panel-marks"
-            aria-labelledby="teacher-tab-marks"
-            className="space-y-4 fade-in"
-          >
-            <div className="panel p-4 sm:p-6 space-y-5">
-              {/* Assessment Selector & Toolbar */}
-              <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-rule pb-5">
-                <div className="flex-1 min-w-0">
-                  <label
-                    htmlFor="assessment-select"
-                    className="block text-[11px] font-semibold uppercase tracking-wider text-ink-muted mb-1.5"
-                  >
-                    Assessment / Test
-                  </label>
-                  <select
-                    id="assessment-select"
-                    value={selectedAssessmentId}
-                    onChange={(e) => {
-                      setSelectedAssessmentId(e.target.value);
-                      fetchAssessmentResults(e.target.value);
-                    }}
-                    className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm text-ink font-medium focus:outline-none focus:border-stamp"
-                  >
-                    {assessments.length === 0 ? (
-                      <option value="">No assessments created yet</option>
-                    ) : (
-                      assessments.map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.title} ({a.subject} | Max: {a.max_marks})
-                        </option>
-                      ))
-                    )}
-                  </select>
-                </div>
-
-                <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => excelMarksInputRef.current?.click()}
-                    disabled={!selectedAssessmentId}
-                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-paper hover:bg-well disabled:opacity-45 text-ink text-xs font-semibold rounded-md border border-rule-strong"
-                  >
-                    <UploadCloud className="w-3.5 h-3.5 text-stamp-ink" />
-                    <span>Import .xlsx</span>
-                  </button>
-                  <input
-                    ref={excelMarksInputRef}
-                    type="file"
-                    accept=".xlsx,.xls"
-                    onChange={handleExcelMarksUpload}
-                    className="hidden"
-                  />
-
-                  <button
-                    type="button"
-                    onClick={handleExportMarksExcel}
-                    disabled={!selectedAssessmentId}
-                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-paper hover:bg-well disabled:opacity-45 text-ink text-xs font-semibold rounded-md border border-rule-strong"
-                  >
-                    <Download className="w-3.5 h-3.5 text-ink-muted" />
-                    <span>Export .xlsx</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowNewAssessment(true)}
-                    disabled={batches.length === 0}
-                    className="col-span-2 sm:col-span-1 min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-stamp hover:bg-stamp-hover disabled:opacity-45 text-white text-xs font-semibold rounded-md"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>New Assessment</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Assessment Summary Cards & Scoring Ledger */}
-              {selectedAssessmentId ? (
-                (() => {
-                  const curAssessment = assessments.find((a) => a.id === selectedAssessmentId);
-                  const enteredScores = Object.values(marksState)
-                    .filter((v) => v !== "" && v !== undefined)
-                    .map(Number);
-                  const avgScore =
-                    enteredScores.length > 0
-                      ? (
-                          enteredScores.reduce((a, b) => a + b, 0) / enteredScores.length
-                        ).toFixed(1)
-                      : 0;
-                  const maxScore = enteredScores.length > 0 ? Math.max(...enteredScores) : 0;
-                  const minScore = enteredScores.length > 0 ? Math.min(...enteredScores) : 0;
-                  const passCount = enteredScores.filter(
-                    (s) => s >= (curAssessment?.max_marks || 100) * 0.35
-                  ).length;
-                  const passRate =
-                    enteredScores.length > 0
-                      ? Math.round((passCount / enteredScores.length) * 100)
-                      : 0;
-
-                  return (
-                    <>
-                      {/* Performance Ledger Cards */}
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        <div className="p-3.5 bg-paper border border-rule rounded-md">
-                          <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
-                            Class Average
-                          </span>
-                          <div className="text-xl font-bold font-mono text-ink tnum mt-1">
-                            {avgScore}{" "}
-                            <span className="text-xs text-ink-muted font-normal">
-                              / {curAssessment?.max_marks}
-                            </span>
+                              <span>Save scores</span>
+                            </ProgressButton>
                           </div>
                         </div>
-                        <div className="p-3.5 bg-paper border border-rule rounded-md">
-                          <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
-                            Highest Score
-                          </span>
-                          <div className="text-xl font-bold font-mono text-stamp-ink tnum mt-1">
-                            {maxScore}
-                          </div>
-                        </div>
-                        <div className="p-3.5 bg-paper border border-rule rounded-md">
-                          <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
-                            Lowest Score
-                          </span>
-                          <div className="text-xl font-bold font-mono text-ochre-ink tnum mt-1">
-                            {minScore}
-                          </div>
-                        </div>
-                        <div className="p-3.5 bg-paper border border-rule rounded-md">
-                          <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
-                            Pass Rate (&gt;=35%)
-                          </span>
-                          <div className="text-xl font-bold font-mono text-ink tnum mt-1">
-                            {passRate}%
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Mobile Stacked Score Cards (390px Ergonomics) */}
-                      <div className="md:hidden border border-rule rounded-md divide-y divide-rule overflow-hidden">
-                        {students.map((s) => {
-                          const maxMarks = curAssessment?.max_marks || 100;
-                          return (
-                            <div
-                              key={s.id}
-                              className="p-3.5 bg-sheet flex items-center justify-between gap-3 min-h-[60px]"
-                            >
-                              <div className="min-w-0">
-                                <div className="text-sm font-medium text-ink truncate">
-                                  {s.full_name}
-                                </div>
-                                <div className="font-mono text-[11px] text-ink-muted tnum mt-0.5">
-                                  Roll {s.roll_no ? `#${s.roll_no}` : "-"} | Max {maxMarks}
-                                </div>
-                              </div>
-                              <input
-                                type="number"
-                                inputMode="decimal"
-                                min="0"
-                                max={maxMarks}
-                                aria-label={`Marks for ${s.full_name} out of ${maxMarks}`}
-                                value={marksState[s.id] ?? ""}
-                                onChange={(e) => {
-                                  const val = e.target.value;
-                                  setMarksState((prev) => ({ ...prev, [s.id]: val }));
-                                }}
-                                placeholder="0"
-                                className="w-24 min-h-[44px] bg-paper border border-rule-strong rounded-lg px-2.5 py-2 text-center font-mono font-semibold text-base text-ink tnum focus:outline-none focus:border-stamp shrink-0"
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      {/* Desktop Hairline Marks Ledger Table */}
-                      <div className="hidden md:block border border-rule rounded-md overflow-hidden">
-                        <table className="w-full text-left text-sm">
-                          <thead className="bg-well text-ink-muted text-[11px] uppercase tracking-wider font-semibold border-b border-rule">
-                            <tr>
-                              <th className="py-2.5 px-4">Roll</th>
-                              <th className="py-2.5 px-4">Student Name</th>
-                              <th className="py-2.5 px-4 text-right">Max Marks</th>
-                              <th className="py-2.5 px-4 text-right">Marks Obtained</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-rule">
-                            {students.map((s) => {
-                              const maxMarks = curAssessment?.max_marks || 100;
-                              return (
-                                <tr key={s.id} className="hover:bg-paper/70 transition-colors">
-                                  <td className="py-2.5 px-4 font-mono text-xs text-ink-muted tnum">
-                                    {s.roll_no || "-"}
-                                  </td>
-                                  <td className="py-2.5 px-4 font-medium text-ink">{s.full_name}</td>
-                                  <td className="py-2.5 px-4 text-right font-mono text-xs text-ink-muted tnum">
-                                    {maxMarks}
-                                  </td>
-                                  <td className="py-2.5 px-4 text-right">
-                                    <input
-                                      type="number"
-                                      min="0"
-                                      max={maxMarks}
-                                      aria-label={`Marks for ${s.full_name} out of ${maxMarks}`}
-                                      value={marksState[s.id] ?? ""}
-                                      onChange={(e) => {
-                                        const val = e.target.value;
-                                        setMarksState((prev) => ({ ...prev, [s.id]: val }));
-                                      }}
-                                      placeholder="0"
-                                      className="w-24 min-h-[40px] bg-paper border border-rule-strong rounded-lg px-2.5 py-1 text-right font-mono font-semibold text-sm text-ink tnum focus:outline-none focus:border-stamp"
-                                    />
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-
-                      {/* Marks Save & Dispatch Footer */}
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-2">
-                        <span
-                          className={`text-xs font-medium ${
-                            marksMessage.startsWith("Failed") || marksMessage.startsWith("Error")
-                              ? "text-terracotta-ink"
-                              : "text-stamp-ink"
-                          }`}
-                        >
-                          {marksMessage}
-                        </span>
-                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full sm:w-auto">
-                          <button
-                            type="button"
-                            onClick={handleSendMarksAlerts}
-                            disabled={sendingMarks || marksCooldown.locked}
-                            title={
-                              marksCooldown.locked
-                                ? `Wait ${marksCooldown.remaining}s before sending again`
-                                : "Send the marks update to every scored student"
-                            }
-                            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-ink hover:bg-ink/90 disabled:opacity-45 text-white text-xs font-semibold rounded-md"
-                          >
-                            <Send className="w-3.5 h-3.5" />
-                            <span>
-                              {sendingMarks
-                                ? `Dispatching (${marksProgress || "..."})`
-                                : marksCooldown.locked
-                                ? `Wait ${marksCooldown.remaining}s`
-                                : "Send WhatsApp Marks Updates"}
-                            </span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={handleSaveMarks}
-                            disabled={savingMarks}
-                            className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-5 py-2 bg-stamp hover:bg-stamp-hover disabled:opacity-45 text-white text-xs font-semibold rounded-md"
-                          >
-                            <Check className="w-3.5 h-3.5" />
-                            <span>{savingMarks ? "Saving..." : "Save Scores"}</span>
-                          </button>
-                        </div>
-                      </div>
-                    </>
-                  );
-                })()
-              ) : (
-                <div className="py-12 text-center space-y-2">
-                  <Award className="w-7 h-7 text-ink-subtle mx-auto" />
-                  <p className="text-xs sm:text-sm text-ink-muted">
-                    No assessments created yet for this batch. Click &quot;New Assessment&quot; to
-                    begin.
-                  </p>
-                </div>
-              )}
-            </div>
-
-            {/* Modal: New Assessment */}
-            {showNewAssessment && (
-              <div
-                className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 modal-fade"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="new-assessment-modal-title"
-                onClick={(e) => {
-                  if (e.target === e.currentTarget) setShowNewAssessment(false);
-                }}
-              >
-                <div className="panel-strong w-full max-w-md p-5 sm:p-6 space-y-4 shadow-sheet-lg">
-                  <div className="flex justify-between items-center border-b border-rule pb-3">
-                    <h2
-                      id="new-assessment-modal-title"
-                      className="font-serif text-lg font-medium text-ink"
-                    >
-                      Create Assessment
+                      </>
+                    );
+                  })()
+                ) : (
+                  <div className="border-y border-light/10 py-12 text-center">
+                    <Award className="mx-auto h-6 w-6 text-light-subtle" aria-hidden="true" />
+                    <h2 className="mt-3 text-[28px] font-extrabold tracking-[-0.02em] text-light">
+                      No assessments yet.
                     </h2>
-                    <button
-                      type="button"
-                      onClick={() => setShowNewAssessment(false)}
-                      aria-label="Close modal"
-                      className="min-w-[44px] min-h-[44px] -mr-2 flex items-center justify-center text-ink-muted hover:text-ink rounded-md hover:bg-well"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
+                    <p className="mt-2 text-sm text-light-muted">
+                      Use New assessment to add the first test for this batch.
+                    </p>
                   </div>
-                  <form onSubmit={handleCreateAssessment} className="space-y-3.5">
-                    <div>
-                      <label
-                        htmlFor="new-assessment-title"
-                        className="block text-xs font-medium text-ink-muted mb-1"
-                      >
-                        Test Title
-                      </label>
-                      <input
-                        id="new-assessment-title"
-                        type="text"
-                        required
-                        value={newAssessment.title}
-                        onChange={(e) =>
-                          setNewAssessment({ ...newAssessment, title: e.target.value })
-                        }
-                        placeholder="e.g. Unit Test 03 - Mechanics"
-                        className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-stamp"
-                      />
-                    </div>
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label
-                          htmlFor="new-assessment-subject"
-                          className="block text-xs font-medium text-ink-muted mb-1"
-                        >
-                          Subject
-                        </label>
-                        <input
-                          id="new-assessment-subject"
-                          type="text"
-                          required
-                          value={newAssessment.subject}
-                          onChange={(e) =>
-                            setNewAssessment({ ...newAssessment, subject: e.target.value })
-                          }
-                          placeholder="Physics"
-                          className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-stamp"
-                        />
-                      </div>
-                      <div>
-                        <label
-                          htmlFor="new-assessment-max"
-                          className="block text-xs font-medium text-ink-muted mb-1"
-                        >
-                          Maximum Marks
-                        </label>
-                        <input
-                          id="new-assessment-max"
-                          type="number"
-                          required
-                          value={newAssessment.max_marks}
-                          onChange={(e) =>
-                            setNewAssessment({ ...newAssessment, max_marks: e.target.value })
-                          }
-                          className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm text-ink tnum focus:outline-none focus:border-stamp"
-                        />
-                      </div>
-                    </div>
-                    <div>
-                      <label
-                        htmlFor="new-assessment-date"
-                        className="block text-xs font-medium text-ink-muted mb-1"
-                      >
-                        Test Date
-                      </label>
-                      <input
-                        id="new-assessment-date"
-                        type="date"
-                        required
-                        value={newAssessment.date}
-                        onChange={(e) =>
-                          setNewAssessment({ ...newAssessment, date: e.target.value })
-                        }
-                        className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm text-ink tnum focus:outline-none focus:border-stamp"
-                      />
-                    </div>
-                    <div className="flex gap-2.5 pt-2">
-                      <button
-                        type="button"
-                        onClick={() => setShowNewAssessment(false)}
-                        className="flex-1 min-h-[44px] py-2 bg-paper hover:bg-well border border-rule-strong text-ink rounded-md text-xs font-medium"
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="submit"
-                        className="flex-1 min-h-[44px] py-2 btn-solid rounded-lg text-xs font-semibold"
-                      >
-                        Create
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* ============================================================ */}
-        {/* TAB 3: BATCH ROSTER & PRINTABLE REPORT CARDS                  */}
-        {/* ============================================================ */}
-        {activeTab === "students" && (
-          <div
-            role="tabpanel"
-            id="teacher-panel-students"
-            aria-labelledby="teacher-tab-students"
-            className="space-y-4 fade-in"
-          >
-            <div className="panel p-4 sm:p-6 space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-rule pb-4">
-                <div>
-                  <h2 className="font-serif text-lg sm:text-xl font-medium text-ink">
-                    Batch Roster &amp; Report Cards
-                  </h2>
-                  <p className="text-xs text-ink-muted mt-0.5">
-                    Inspect academic progress and print official student report cards
-                  </p>
-                </div>
-                <span className="self-start sm:self-auto px-2.5 py-1 rounded bg-well border border-rule text-xs text-ink-muted font-mono tnum">
-                  {students.length} Total Students
-                </span>
-              </div>
-
-              {/* Roster Search */}
-              <div className="relative">
-                <Search className="w-4 h-4 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search student by name or roll no..."
-                  aria-label="Search batch roster"
-                  className="w-full min-h-[44px] bg-paper border border-rule-strong rounded-lg pl-9 pr-11 py-2 text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery("")}
-                    aria-label="Clear roster search"
-                    className="absolute right-0 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center text-ink-subtle hover:text-ink rounded"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
                 )}
-              </div>
+              </section>
+            )}
 
-              {filteredRosterStudents.length === 0 ? (
-                <div className="py-10 text-center text-xs sm:text-sm text-ink-muted">
-                  No students found in this batch.
+            {/* TAB 3: ROSTER */}
+            {activeTab === "students" && (
+              <section
+                role="tabpanel"
+                aria-label="Batch roster"
+                className="mt-5 space-y-4 fade-in"
+              >
+                <div className="flex flex-col gap-3 border-b border-light/10 pb-4 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="tnum inline-flex items-center gap-2 text-sm text-light-muted">
+                    <Users className="h-4 w-4" aria-hidden="true" />
+                    <span className="font-semibold text-light">{students.length}</span> students
+                    in this batch
+                  </p>
+                  <SearchExpand
+                    label="Search roster"
+                    placeholder="Student name or roll number"
+                    query={searchQuery}
+                    onQueryChange={setSearchQuery}
+                    hotkey={false}
+                  />
                 </div>
-              ) : (
-                <>
-                  {/* Mobile Stacked Roster Cards */}
-                  <div className="md:hidden border border-rule rounded-md divide-y divide-rule overflow-hidden">
-                    {filteredRosterStudents.map((s) => (
-                      <div
-                        key={s.id}
-                        className="p-3.5 bg-sheet border-l-[3px] border-l-stamp flex items-center justify-between gap-3"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-serif text-base font-medium text-ink truncate">
-                            {s.full_name}
-                          </div>
-                          <div className="font-mono text-[11px] text-ink-muted tnum mt-0.5 truncate">
-                            {s.roll_no ? `#${s.roll_no} | ` : ""}
-                            {s.guardian_phone}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => openReportCard(s)}
-                          className="shrink-0 min-h-[44px] inline-flex items-center gap-1.5 px-3 py-2 bg-stamp-soft hover:bg-stamp text-stamp-ink hover:text-white border border-stamp/25 text-xs font-semibold rounded-md"
-                        >
-                          <FileText className="w-3.5 h-3.5" />
-                          <span>Report Card</span>
-                        </button>
-                      </div>
-                    ))}
-                  </div>
 
-                  {/* Desktop Hairline Roster Table */}
-                  <div className="hidden md:block border border-rule rounded-md overflow-hidden">
-                    <table className="w-full text-left text-sm">
-                      <thead className="bg-well text-ink-muted text-[11px] uppercase tracking-wider font-semibold border-b border-rule">
-                        <tr>
-                          <th className="py-2.5 px-4">Roll</th>
-                          <th className="py-2.5 px-4">Student Name</th>
-                          <th className="py-2.5 px-4">Guardian Phone</th>
-                          <th className="py-2.5 px-4 text-right">Report Card</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-rule">
-                        {filteredRosterStudents.map((s) => (
-                          <tr key={s.id} className="hover:bg-paper/70 transition-colors">
-                            <td className="py-3 px-4 font-mono text-xs text-ink-muted tnum">
-                              {s.roll_no || "-"}
-                            </td>
-                            <td className="py-3 px-4 font-medium text-ink">{s.full_name}</td>
-                            <td className="py-3 px-4 font-mono text-xs text-ink-muted tnum">
-                              {s.guardian_phone}
-                            </td>
-                            <td className="py-3 px-4 text-right">
-                              <button
-                                type="button"
-                                onClick={() => openReportCard(s)}
-                                className="min-h-[44px] inline-flex items-center gap-1.5 px-3 py-1.5 bg-stamp-soft hover:bg-stamp text-stamp-ink hover:text-white border border-stamp/25 text-xs font-semibold rounded-md"
-                              >
-                                <FileText className="w-3.5 h-3.5" />
-                                <span>View Report Card</span>
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                {filteredRosterStudents.length === 0 ? (
+                  <div className="border-b border-light/10 py-12 text-center">
+                    <h2 className="text-[28px] font-extrabold tracking-[-0.02em] text-light">
+                      No students found.
+                    </h2>
+                    <p className="mt-2 text-sm text-light-muted">
+                      Clear the search or ask the director to add students to this batch.
+                    </p>
                   </div>
-                </>
-              )}
-            </div>
-          </div>
+                ) : (
+                  <>
+                    <div className="divide-y divide-light/10 border-y border-light/10 md:hidden">
+                      {filteredRosterStudents.map((s) => (
+                        <div
+                          key={s.id}
+                          className="flex items-center justify-between gap-3 py-3"
+                        >
+                          <div className="min-w-0">
+                            <div className="truncate text-[15px] font-semibold text-light">
+                              {s.full_name}
+                            </div>
+                            <div className="tnum mt-0.5 truncate text-[11px] text-light-muted">
+                              {s.roll_no ? `#${s.roll_no} · ` : ""}
+                              {s.guardian_name ? `${s.guardian_name} · ` : ""}
+                              {s.guardian_phone}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => openReportCard(s)}
+                            className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-md border border-light/15 px-3 text-xs font-semibold text-light hover:bg-surface-2"
+                          >
+                            <FileText className="h-4 w-4" aria-hidden="true" />
+                            <span>Report card</span>
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="hidden border-y border-light/10 md:block">
+                      <table className="w-full text-left text-sm">
+                        <thead className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
+                          <tr className="border-b border-light/10">
+                            <th className="py-2.5 pr-4 font-semibold">Roll</th>
+                            <th className="py-2.5 pr-4 font-semibold">Student</th>
+                            <th className="py-2.5 pr-4 font-semibold">Parent</th>
+                            <th className="py-2.5 pl-4 text-right font-semibold">Report card</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-light/10">
+                          {filteredRosterStudents.map((s) => (
+                            <tr key={s.id} className="h-[56px] hover:bg-surface-2">
+                              <td className="tnum py-1 pr-4 text-xs text-light-muted">
+                                {s.roll_no || "-"}
+                              </td>
+                              <td className="py-1 pr-4 font-semibold text-light">
+                                {s.full_name}
+                              </td>
+                              <td className="py-1 pr-4">
+                                <div className="text-xs font-medium text-light">
+                                  {s.guardian_name || "-"}
+                                </div>
+                                <div className="tnum text-[11px] text-light-muted">
+                                  {s.guardian_phone || "-"}
+                                </div>
+                              </td>
+                              <td className="py-1 pl-4 text-right">
+                                <button
+                                  type="button"
+                                  onClick={() => openReportCard(s)}
+                                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-light/15 px-3 text-xs font-semibold text-light hover:bg-surface-2"
+                                >
+                                  <FileText className="h-4 w-4" aria-hidden="true" />
+                                  <span>Preview report card</span>
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                )}
+              </section>
+            )}
+          </>
         )}
       </main>
+
+      {/* Modal: New Assessment */}
+      {showNewAssessment && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-deep/80 p-4 modal-fade"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="new-assessment-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowNewAssessment(false);
+          }}
+        >
+          <div className="w-full max-w-md rounded-[10px] border border-light/15 bg-surface-1 p-5 shadow-modal sm:p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2
+                  id="new-assessment-modal-title"
+                  className="text-[28px] font-extrabold leading-tight tracking-[-0.02em] text-light"
+                >
+                  New assessment
+                </h2>
+                <p className="mt-1 text-sm text-light-muted">
+                  Scores stay private until you save them.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowNewAssessment(false)}
+                aria-label="Close modal"
+                className="-mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-light-muted hover:bg-surface-2 hover:text-light"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateAssessment} className="mt-5 space-y-4">
+              <div>
+                <label
+                  htmlFor="new-assessment-title"
+                  className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted"
+                >
+                  Test title
+                </label>
+                <input
+                  id="new-assessment-title"
+                  type="text"
+                  required
+                  value={newAssessment.title}
+                  onChange={(e) =>
+                    setNewAssessment({ ...newAssessment, title: e.target.value })
+                  }
+                  placeholder="e.g. Unit Test 03 - Mechanics"
+                  className="field"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="new-assessment-subject"
+                    className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted"
+                  >
+                    Subject
+                  </label>
+                  <input
+                    id="new-assessment-subject"
+                    type="text"
+                    required
+                    value={newAssessment.subject}
+                    onChange={(e) =>
+                      setNewAssessment({ ...newAssessment, subject: e.target.value })
+                    }
+                    placeholder="Physics"
+                    className="field"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="new-assessment-max"
+                    className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted"
+                  >
+                    Max marks
+                  </label>
+                  <input
+                    id="new-assessment-max"
+                    type="number"
+                    min="1"
+                    required
+                    value={newAssessment.max_marks}
+                    onChange={(e) =>
+                      setNewAssessment({ ...newAssessment, max_marks: e.target.value })
+                    }
+                    className="field tnum"
+                  />
+                </div>
+              </div>
+              <div>
+                <label
+                  htmlFor="new-assessment-date"
+                  className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted"
+                >
+                  Test date
+                </label>
+                <input
+                  id="new-assessment-date"
+                  type="date"
+                  required
+                  value={newAssessment.date}
+                  onChange={(e) =>
+                    setNewAssessment({ ...newAssessment, date: e.target.value })
+                  }
+                  className="field tnum"
+                />
+              </div>
+              <div className="flex gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowNewAssessment(false)}
+                  className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-md border border-light/15 px-4 text-sm font-semibold text-light hover:bg-surface-2"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingAssessment}
+                  className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-md bg-light px-4 text-sm font-semibold text-deep hover:bg-light/90 disabled:opacity-50"
+                >
+                  {creatingAssessment ? "Creating..." : "Create"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Report Card Modal */}
       <ReportCardModal
@@ -1626,6 +1751,30 @@ export default function TeacherPortal() {
         institute={institute}
         attendanceStats={studentReportData.stats}
         assessmentResults={studentReportData.results}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDialog)}
+        title={confirmDialog?.title || ""}
+        description={confirmDialog?.description || ""}
+        confirmLabel={confirmDialog?.confirmLabel || "Confirm"}
+        danger={Boolean(confirmDialog?.danger)}
+        holdToConfirm={Boolean(confirmDialog?.holdToConfirm)}
+        busy={confirmBusy}
+        onCancel={() => {
+          if (!confirmBusy) setConfirmDialog(null);
+        }}
+        onConfirm={async () => {
+          if (!confirmDialog?.onConfirm || confirmBusy) return;
+          const action = confirmDialog.onConfirm;
+          setConfirmBusy(true);
+          try {
+            await action();
+            setConfirmDialog(null);
+          } finally {
+            setConfirmBusy(false);
+          }
+        }}
       />
     </div>
   );

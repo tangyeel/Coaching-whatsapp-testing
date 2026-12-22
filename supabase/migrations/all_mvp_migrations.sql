@@ -25,16 +25,13 @@ FOR ALL USING (public.get_auth_role() = 'global_admin');
 ALTER TABLE public.students 
   ADD COLUMN IF NOT EXISTS email TEXT DEFAULT NULL;
 
--- 3. SUBSCRIPTIONS TABLE (for Razorpay payments & plan billing)
+-- 3. SUBSCRIPTIONS TABLE (for manual plan billing)
 CREATE TABLE IF NOT EXISTS public.subscriptions (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     institute_id UUID NOT NULL REFERENCES public.institutes(id) ON DELETE CASCADE,
     plan_tier VARCHAR(20) NOT NULL,
     amount_paise INTEGER NOT NULL,
     currency VARCHAR(10) NOT NULL DEFAULT 'INR',
-    razorpay_order_id TEXT,
-    razorpay_payment_id TEXT,
-    razorpay_signature TEXT,
     status VARCHAR(20) NOT NULL DEFAULT 'pending', -- 'pending', 'paid', 'failed'
     valid_from TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     valid_until TIMESTAMPTZ NOT NULL,

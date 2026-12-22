@@ -1,28 +1,40 @@
-import { createServerSupabase } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import AdmitFormClient from "@/components/AdmitFormClient";
 
 export const dynamic = "force-dynamic";
 
+async function loadPublicAdmissionData(slug) {
+  if (!slug) return { institute: null, batches: [] };
+  try {
+    const admin = createAdminClient();
+    const { data: inst } = await admin
+      .from("institutes")
+      .select("id, name, slug, logo_url, banner_color, contact_phone, address, is_active")
+      .eq("slug", slug)
+      .eq("is_active", true)
+      .maybeSingle();
+
+    if (!inst) return { institute: null, batches: [] };
+
+    const { data: batchList } = await admin
+      .from("batches")
+      .select("id, name, academic_year")
+      .eq("institute_id", inst.id)
+      .is("deleted_at", null)
+      .eq("is_active", true)
+      .order("name", { ascending: true });
+
+    const { is_active, ...publicInst } = inst;
+    return { institute: publicInst, batches: batchList || [] };
+  } catch {
+    return { institute: null, batches: [] };
+  }
+}
+
 export async function generateMetadata({ params }) {
   const slug = params?.instituteSlug;
-  let instituteName = "";
-
-  if (slug) {
-    try {
-      const supabase = createServerSupabase();
-      const { data: inst } = await supabase
-        .from("institutes")
-        .select("name, slug")
-        .eq("slug", slug)
-        .maybeSingle();
-
-      if (inst?.name) {
-        instituteName = inst.name;
-      }
-    } catch {
-      // Safe metadata fallback when database/env is unavailable
-    }
-  }
+  const { institute } = await loadPublicAdmissionData(slug);
+  const instituteName = institute?.name || "";
 
   return {
     title: instituteName
@@ -38,6 +50,14 @@ export async function generateMetadata({ params }) {
   };
 }
 
-export default function PublicAdmissionPage({ params }) {
-  return <AdmitFormClient slug={params?.instituteSlug} />;
+export default async function PublicAdmissionPage({ params }) {
+  const slug = params?.instituteSlug;
+  const { institute, batches } = await loadPublicAdmissionData(slug);
+  return (
+    <AdmitFormClient
+      slug={slug}
+      initialInstitute={institute}
+      initialBatches={batches}
+    />
+  );
 }

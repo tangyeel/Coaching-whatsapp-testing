@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { checkRateLimit, getClientIp, tooManyRequests } from "../lib/rateLimit.mjs";
+import { checkRateLimit, checkSendCooldown, getClientIp, tooManyRequests } from "../lib/rateLimit.mjs";
 
 function uniqueKey(label) {
   return `${label}:${Math.random().toString(36).slice(2)}`;
@@ -49,4 +49,28 @@ test("429 carries a usable Retry-After", () => {
   const response = tooManyRequests(90000);
   assert.equal(response.status, 429);
   assert.equal(response.headers.get("Retry-After"), "90");
+});
+
+test("blocks repeat attendance sends for the same batch and date within cooldown", () => {
+  const instituteId = uniqueKey("inst");
+  const first = checkSendCooldown({ instituteId, kind: "attendance", target: "batch-1:2026-12-21" });
+  const second = checkSendCooldown({ instituteId, kind: "attendance", target: "batch-1:2026-12-21" });
+  assert.equal(first.allowed, true);
+  assert.equal(second.allowed, false);
+  assert.ok(second.resetInMs > 0);
+});
+
+test("allows sending immediately for a different batch or date", () => {
+  const instituteId = uniqueKey("inst");
+  assert.equal(checkSendCooldown({ instituteId, kind: "attendance", target: "batch-a:2026-12-21" }).allowed, true);
+  assert.equal(checkSendCooldown({ instituteId, kind: "attendance", target: "batch-b:2026-12-21" }).allowed, true);
+  assert.equal(checkSendCooldown({ instituteId, kind: "attendance", target: "batch-a:2026-12-22" }).allowed, true);
+});
+
+test("allows sending again once the cooldown window elapses", async () => {
+  const instituteId = uniqueKey("inst");
+  assert.equal(checkSendCooldown({ instituteId, kind: "marks", target: "assess-1" }, 15).allowed, true);
+  assert.equal(checkSendCooldown({ instituteId, kind: "marks", target: "assess-1" }, 15).allowed, false);
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  assert.equal(checkSendCooldown({ instituteId, kind: "marks", target: "assess-1" }, 15).allowed, true);
 });

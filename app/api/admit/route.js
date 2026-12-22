@@ -1,15 +1,8 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import {
-  dispatchWithRetry,
-  formatTemplateParameters,
-  resolveProviderConfig,
-} from "@/lib/whatsapp";
 import { logAudit } from "@/lib/audit";
 import { normalizePhone } from "@/lib/utils";
 import { checkRateLimit, getClientIp, tooManyRequests } from "@/lib/rateLimit.mjs";
-import { reserveMessageQuota, releaseMessageQuota } from "@/lib/quota.mjs";
-import { recordProviderAlert, evaluateAndTriggerQuotaAlerts } from "@/lib/alerts.mjs";
 import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
 const FIELD_LIMITS = { short: 120, long: 500 };
@@ -95,50 +88,8 @@ async function handlePOST(request) {
       console.warn("[Admissions API] Table insert error:", insertErr.message);
     }
 
-    const providerConfig = resolveProviderConfig(institute);
-    if (institute.is_active !== false && providerConfig.configured) {
-      const reservation = await reserveMessageQuota(admin, institute.id, 1, {
-        totalRequired: 1,
-      });
-
-      if (reservation.allowed) {
-        try {
-          const params = formatTemplateParameters(
-            "test_message",
-            {
-              institute_name: institute.name,
-              message_body: `Thank you for your admission request for ${student_name.trim()}! Our desk will contact you within 24 hours.`,
-              student_name: student_name.trim(),
-            },
-            institute.name
-          );
-
-          await dispatchWithRetry({
-            ...providerConfig,
-            recipientPhone: parent_phone.trim(),
-            templateName: "test_message",
-            parameters: params,
-          });
-
-          await evaluateAndTriggerQuotaAlerts(admin, institute.id, {
-            usedAfter: reservation.usedAfter,
-            limit: reservation.limit,
-          });
-        } catch (waErr) {
-          await releaseMessageQuota(admin, institute.id, 1);
-          await recordProviderAlert(admin, {
-            instituteId: institute.id,
-            provider: providerConfig.provider,
-            alertType: "api_error",
-            severity: "warning",
-            recipientPhone: parent_phone.trim(),
-            templateName: "test_message",
-            errorCode: waErr.metaCode || waErr.status,
-            message: `${institute.name}: Admission ack failed — ${waErr.message}`,
-          });
-        }
-      }
-    }
+    // Admission acknowledgement uses a marketing template, which is paused.
+    // The lead is saved and the desk follows up directly.
 
     await logAudit({
       institute_id: institute.id,

@@ -1,6 +1,6 @@
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { advanceBillingMonth, computeQuotaSnapshot } from "@/lib/quota.mjs";
+import { advanceBillingYear, computeQuotaSnapshot } from "@/lib/quota.mjs";
 import { trialEndTimestamp } from "@/lib/trial.mjs";
 import { sendTrialAssignedEmail } from "@/lib/trialEmail.mjs";
 import { syncAlertsAfterQuotaChange } from "@/lib/alerts.mjs";
@@ -143,7 +143,7 @@ async function handlePATCH(request, { params }) {
         updates.billing_anchor_day ||
         currentInst.billing_anchor_day ||
         Number(baseStart.split("-")[2]);
-      const nextEnd = advanceBillingMonth(baseStart, anchor);
+      const nextEnd = advanceBillingYear(baseStart, anchor);
 
       updates.current_period_start = baseStart;
       updates.current_period_end = nextEnd;
@@ -164,7 +164,7 @@ async function handlePATCH(request, { params }) {
       const end =
         currentInst.current_period_end && currentInst.current_period_end > todayStr
           ? currentInst.current_period_end
-          : advanceBillingMonth(todayStr, anchor);
+          : advanceBillingYear(todayStr, anchor);
 
       updates.current_period_start = start;
       updates.current_period_end = end;
@@ -246,8 +246,8 @@ async function handlePATCH(request, { params }) {
     const msgMap = {
       renew_now: `Renewed ${data.name} until ${data.current_period_end} and reset usage to 0 (${snapshot.remaining.toLocaleString("en-IN")} leftover).`,
       stop_subscription: `Subscription manually stopped for ${data.name}. Outbound sends paused.`,
-      resume_subscription: `Subscription resumed with monthly auto-renewal for ${data.name}.`,
-      reset_usage: `Monthly usage counter reset to 0 for ${data.name} (${snapshot.remaining.toLocaleString("en-IN")} leftover).`,
+      resume_subscription: `Subscription resumed with yearly auto-renewal for ${data.name}.`,
+      reset_usage: `Yearly credit usage reset to 0 for ${data.name} (${snapshot.remaining.toLocaleString("en-IN")} credits left).`,
     };
 
     return Response.json({

@@ -1,54 +1,85 @@
 /**
- * Route-level placeholder for the four portals. It mirrors the real shell
- * (bar, header, KPI tiles, ledger panel) so the page does not jump when the
- * client data arrives, and the bar keeps the layout from flashing white.
+ * Route-level placeholder for the portals. It mirrors the new shell:
+ * 64px bar, rail block, huge title strip, ledger row, and table rows.
+ * Opacity pulse only, no spinners and no white blocks.
  */
-export default function PortalSkeleton({ label = "Loading", tiles = 4, rows = 5 }) {
+export default function PortalSkeleton({
+  label = "Loading",
+  tiles = 4,
+  rows = 5,
+  sidebar = true,
+}) {
   return (
-    <div className="min-h-screen bg-paper text-ink flex flex-col" role="status" aria-busy="true">
+    <div
+      className="flex min-h-screen flex-col bg-deep text-light"
+      role="status"
+      aria-busy="true"
+    >
       <span className="sr-only">{label}</span>
 
-      {/* Bar placeholder keeps the same height as the portal navbar */}
-      <div className="h-16 shrink-0 border-b border-rule bg-sheet">
-        <div className="max-w-6xl mx-auto h-full px-4 sm:px-6 lg:px-8 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <div className="h-8 w-8 rounded-lg bg-well animate-pulse" />
-            <div className="h-3 w-28 rounded-full bg-well animate-pulse" />
+      <div className="h-16 shrink-0 border-b border-light/10 bg-deep">
+        <div className="mx-auto flex h-full max-w-[1440px] items-center justify-between px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            <div className="skeleton h-8 w-8" />
+            <div className="skeleton h-3 w-32" />
           </div>
-          <div className="h-8 w-8 rounded-full bg-well animate-pulse" />
+          <div className="skeleton h-8 w-24" />
         </div>
       </div>
 
-      <main id="main-content" tabIndex={-1} className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
-        <div className="space-y-3">
-          <div className="h-2.5 w-40 rounded-full bg-well animate-pulse" />
-          <div className="h-7 w-72 max-w-full rounded-lg bg-well animate-pulse" />
-          <div className="h-3 w-96 max-w-full rounded-full bg-well/70 animate-pulse" />
-        </div>
-
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {Array.from({ length: tiles }).map((_, index) => (
-            <div key={index} className="panel p-4 space-y-3">
-              <div className="h-2.5 w-20 rounded-full bg-well animate-pulse" />
-              <div className="h-6 w-24 rounded-md bg-well animate-pulse" />
-              <div className="h-2.5 w-16 rounded-full bg-well/70 animate-pulse" />
-            </div>
-          ))}
-        </div>
-
-        <div className="panel overflow-hidden">
-          <div className="h-11 border-b border-rule bg-well/60" />
-          <div className="divide-y divide-rule">
-            {Array.from({ length: rows }).map((_, index) => (
-              <div key={index} className="px-4 py-3.5 flex items-center gap-4">
-                <div className="h-3 flex-1 rounded-full bg-well animate-pulse" />
-                <div className="h-3 w-16 rounded-full bg-well/70 animate-pulse" />
-                <div className="h-3 w-20 rounded-full bg-well/70 animate-pulse" />
-              </div>
+      <div className="flex flex-1">
+        {sidebar ? (
+          <div className="hidden w-60 shrink-0 space-y-2 border-r border-light/10 p-4 lg:block">
+            {Array.from({ length: 5 }).map((_, index) => (
+              <div key={index} className="skeleton h-11 w-full" />
             ))}
           </div>
-        </div>
-      </main>
+        ) : null}
+
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="flex-1 px-4 py-6 sm:px-6 lg:px-8"
+        >
+          <div className="mx-auto max-w-[1440px] space-y-6">
+            <div className="space-y-3">
+              <div className="skeleton h-2.5 w-24" />
+              <div className="skeleton h-10 w-72 max-w-full sm:h-14" />
+              <div className="skeleton h-3 w-96 max-w-full" />
+            </div>
+
+            <div
+              className={`grid gap-4 border-y border-light/10 py-5 ${
+                tiles === 3
+                  ? "grid-cols-1 sm:grid-cols-3"
+                  : tiles === 2
+                  ? "grid-cols-2"
+                  : "grid-cols-2 lg:grid-cols-4"
+              }`}
+            >
+              {Array.from({ length: tiles }).map((_, index) => (
+                <div key={index} className="space-y-2.5">
+                  <div className="skeleton h-2.5 w-20" />
+                  <div className="skeleton h-8 w-24" />
+                </div>
+              ))}
+            </div>
+
+            <div className="border-t border-light/10">
+              {Array.from({ length: rows }).map((_, index) => (
+                <div
+                  key={index}
+                  className="flex items-center gap-4 border-b border-light/10 px-1 py-4"
+                >
+                  <div className="skeleton h-3 flex-1" />
+                  <div className="skeleton h-3 w-16" />
+                  <div className="skeleton h-3 w-20" />
+                </div>
+              ))}
+            </div>
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

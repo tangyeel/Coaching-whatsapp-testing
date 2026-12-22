@@ -4,7 +4,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import AuthShell from "@/components/auth/AuthShell";
-import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail } from "lucide-react";
+import ProgressButton from "@/components/ui/ProgressButton";
+import IconSwap from "@/components/ui/IconSwap";
+import { AlertCircle, Eye, EyeOff, Mail } from "lucide-react";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -16,7 +18,6 @@ function LoginForm() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   function validateField(name, value) {
@@ -29,20 +30,17 @@ function LoginForm() {
     return "";
   }
 
-  async function handleLogin(e) {
-    e.preventDefault();
+  async function handleLogin() {
     const nextErrors = {
       email: validateField("email", email),
       password: validateField("password", password),
     };
     setFieldErrors(nextErrors);
     if (Object.values(nextErrors).some(Boolean)) {
-      return;
+      throw new Error("Check the highlighted fields and try again.");
     }
 
-    setLoading(true);
     setError("");
-
     const supabase = createClient();
     const { data: authData, error: authErr } = await supabase.auth.signInWithPassword({
       email: email.trim(),
@@ -50,46 +48,53 @@ function LoginForm() {
     });
 
     if (authErr) {
-      setError(authErr.message || "Invalid email or password");
-      setLoading(false);
-      return;
+      throw new Error(authErr.message || "Invalid email or password");
     }
 
-    try {
-      const res = await fetch("/api/auth/profile", {
-        headers: { Authorization: `Bearer ${authData.session.access_token}` },
-      });
+    const accessToken = authData?.session?.access_token;
+    if (!accessToken) {
+      throw new Error("Could not start a sign-in session. Please try again.");
+    }
 
-      if (!res.ok) {
-        const errJson = await res.json();
-        setError(errJson.error || "Profile check failed. Contact administrator.");
-        await supabase.auth.signOut();
-        setLoading(false);
+    const res = await fetch("/api/auth/profile", {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+
+    if (!res.ok) {
+      const studentRes = await fetch("/api/student/profile", {
+        headers: { Authorization: `Bearer ${accessToken}` },
+      });
+      if (studentRes.ok) {
+        router.replace("/student");
         return;
       }
+      const errJson = await res.json().catch(() => ({}));
+      await supabase.auth.signOut();
+      throw new Error(errJson.error || "Profile check failed. Contact administrator.");
+    }
 
-      const { role } = await res.json();
-      if (role === "global_admin") {
-        router.replace("/admin");
-      } else if (role === "teacher") {
-        router.replace("/teacher");
-      } else {
-        router.replace("/dashboard");
-      }
-    } catch (err) {
-      setError("An unexpected error occurred during login.");
-      setLoading(false);
+    const { role } = await res.json().catch(() => ({}));
+    if (role === "global_admin") {
+      router.replace("/admin");
+    } else if (role === "teacher") {
+      router.replace("/teacher");
+    } else if (role === "student") {
+      router.replace("/student");
+    } else {
+      router.replace("/dashboard");
     }
   }
 
   return (
     <AuthShell backHref="/" backLabel="Back to CoachingPulse">
-      <div className="mb-7">
-        <span className="auth-eyebrow block font-mono text-stamp-ink">Staff &amp; faculty access</span>
-        <h1 className="mt-2 font-serif text-[30px] font-medium leading-[1.15] tracking-[-0.02em] text-ink sm:text-[34px]">
-          Sign in to your workspace
+      <div className="mb-6">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-accent">
+          Staff and faculty access
+        </span>
+        <h1 className="mt-2 text-[34px] font-extrabold leading-[1.02] tracking-[-0.03em] text-light sm:text-[40px]">
+          Sign in.
         </h1>
-        <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
+        <p className="mt-3 text-sm leading-relaxed text-light-muted sm:text-base">
           Institute owners, teachers and staff sign in here. We route you to the right portal
           automatically.
         </p>
@@ -97,10 +102,10 @@ function LoginForm() {
 
       {justSignedUp && (
         <div
-          className="mb-4 flex items-start gap-2 rounded-lg border border-stamp/25 bg-stamp-soft p-3.5 text-xs leading-relaxed text-stamp-ink"
+          className="mb-5 flex items-start gap-2.5 rounded-[10px] border border-accent/30 bg-accent-soft p-3.5 text-xs leading-relaxed text-light"
           role="status"
         >
-          <Mail className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <Mail className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
           <span>
             Institute created. Sign in with this email to finish setup: create your first batch,
             import or enroll students, and send a real WhatsApp test.
@@ -108,16 +113,19 @@ function LoginForm() {
         </div>
       )}
 
-      <div className="sheet-card p-5 sm:p-7">
-        <form onSubmit={handleLogin} noValidate className="space-y-4">
-          {/* Email */}
+      <div className="rounded-[10px] border border-light/10 bg-surface-1 p-5 sm:p-7">
+        <form
+          onSubmit={(e) => e.preventDefault()}
+          noValidate
+          className="space-y-4"
+        >
           <div className="space-y-1.5">
-            <label htmlFor="login-email" className="block text-xs font-semibold text-ink">
+            <label htmlFor="login-email" className="block text-xs font-semibold text-light">
               Email address
             </label>
             <div className="relative">
               <Mail
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-subtle"
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-light-subtle"
                 aria-hidden="true"
               />
               <input
@@ -140,34 +148,29 @@ function LoginForm() {
                 required
                 aria-invalid={Boolean(fieldErrors.email)}
                 aria-describedby={fieldErrors.email ? "login-email-error" : undefined}
-                className="field-folio pl-10 pr-3"
+                className="field pl-10 pr-3"
               />
             </div>
             {fieldErrors.email && (
-              <p id="login-email-error" className="text-xs font-medium text-terracotta-ink" role="alert">
+              <p id="login-email-error" className="text-xs font-medium text-danger" role="alert">
                 {fieldErrors.email}
               </p>
             )}
           </div>
 
-          {/* Password */}
           <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <label htmlFor="login-password" className="block text-xs font-semibold text-ink">
+            <div className="flex min-h-[44px] items-center justify-between gap-2">
+              <label htmlFor="login-password" className="block text-xs font-semibold text-light">
                 Password
               </label>
               <Link
                 href="/forgot-password"
-                className="text-xs font-medium text-stamp-ink underline-offset-4 hover:text-stamp-hover hover:underline"
+                className="inline-flex min-h-[44px] items-center text-xs font-semibold text-light-muted underline-offset-4 hover:text-light hover:underline"
               >
                 Forgot password?
               </Link>
             </div>
             <div className="relative flex items-center">
-              <Lock
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-subtle"
-                aria-hidden="true"
-              />
               <input
                 id="login-password"
                 name="password"
@@ -190,27 +193,19 @@ function LoginForm() {
                 required
                 aria-invalid={Boolean(fieldErrors.password)}
                 aria-describedby={fieldErrors.password ? "login-password-error" : undefined}
-                className="field-folio pl-10 pr-12"
+                className="field pr-12"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? "Hide password" : "Show password"}
-                className="absolute right-1 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-ink-muted hover:text-ink"
+                className="absolute right-1 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-light-muted hover:text-light"
               >
-                {showPassword ? (
-                  <EyeOff className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <Eye className="h-4 w-4" aria-hidden="true" />
-                )}
+                <IconSwap first={Eye} second={EyeOff} active={showPassword} size={18} />
               </button>
             </div>
             {fieldErrors.password && (
-              <p
-                id="login-password-error"
-                className="text-xs font-medium text-terracotta-ink"
-                role="alert"
-              >
+              <p id="login-password-error" className="text-xs font-medium text-danger" role="alert">
                 {fieldErrors.password}
               </p>
             )}
@@ -218,7 +213,7 @@ function LoginForm() {
 
           {error && (
             <div
-              className="flex items-start gap-2 rounded-lg border border-terracotta/25 bg-terracotta-soft p-3 text-xs leading-relaxed text-terracotta-ink"
+              className="flex items-start gap-2 rounded-[10px] border border-danger/30 bg-danger-soft p-3 text-xs leading-relaxed text-danger"
               role="alert"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -226,33 +221,31 @@ function LoginForm() {
             </div>
           )}
 
-          <button type="submit" disabled={loading} className="btn-folio-primary mt-1">
-            {loading ? (
-              <>
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                <span>Verifying account</span>
-              </>
-            ) : (
-              <>
-                <span>Sign In</span>
-                <ArrowRight className="btn-arrow h-4 w-4" aria-hidden="true" />
-              </>
-            )}
-          </button>
+          <ProgressButton
+            type="submit"
+            onClick={handleLogin}
+            onError={(err) => setError(err.message || "An unexpected error occurred during login.")}
+            loadingLabel="Signing in"
+            successLabel="Signed in"
+            progressMs={500}
+            className="mt-1 w-full"
+          >
+            Sign in
+          </ProgressButton>
         </form>
       </div>
 
-      <div className="mt-5 rounded-lg border border-rule bg-well/60 px-4 py-3.5 text-center text-xs text-ink-muted">
+      <div className="mt-5 rounded-[10px] border border-light/10 bg-surface-1 px-4 py-3.5 text-center text-xs text-light-muted">
         New coaching centre?{" "}
         <Link
           href="/signup"
-          className="font-semibold text-stamp-ink underline underline-offset-4 hover:text-stamp-hover"
+          className="font-semibold text-accent underline underline-offset-4 hover:text-accent-hover"
         >
           Create your workspace
         </Link>
       </div>
 
-      <p className="mt-4 text-center text-[11px] leading-relaxed text-ink-subtle">
+      <p className="mt-4 text-center text-[11px] leading-relaxed text-light-subtle">
         Need help signing in? Contact your institute administrator.
       </p>
     </AuthShell>
@@ -263,8 +256,8 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-paper p-8">
-          <div className="sheet-card w-full max-w-md p-8 text-center text-sm text-ink-muted">
+        <div className="flex min-h-screen items-center justify-center bg-deep p-8">
+          <div className="rounded-[10px] border border-light/10 bg-surface-1 p-8 text-center text-sm text-light-muted">
             Loading sign in
           </div>
         </div>

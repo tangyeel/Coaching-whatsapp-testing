@@ -3,31 +3,38 @@ import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { createClient } from "@/lib/supabase/client";
-import Navbar from "@/components/Navbar";
 import OnboardingChecklist from "@/components/OnboardingChecklist";
 import UsageBanners from "@/components/UsageBanners";
 import FirstRunSetup from "@/components/FirstRunSetup";
 import PhoneInputIN, { isValidIndianMobile } from "@/components/ui/PhoneInputIN";
 import PortalSkeleton from "@/components/ui/PortalSkeleton";
+import PortalShell from "@/components/portal/PortalShell";
+import LedgerStrip from "@/components/portal/LedgerStrip";
+import PageHeader from "@/components/ui/PageHeader";
+import SearchExpand from "@/components/ui/SearchExpand";
+import OriginMenu from "@/components/ui/OriginMenu";
+import ToggleSquash from "@/components/ui/ToggleSquash";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
 
 const InvoiceReceiptModal = dynamic(() => import("@/components/InvoiceReceiptModal"), { ssr: false });
 const TransferStudentModal = dynamic(() => import("@/components/TransferStudentModal"), { ssr: false });
 const ExcelStudentImportModal = dynamic(() => import("@/components/ExcelStudentImportModal"), { ssr: false });
 const StudentProfileModal = dynamic(() => import("@/components/StudentProfileModal"), { ssr: false });
 const StudentBatchesModal = dynamic(() => import("@/components/students/StudentBatchesModal"), { ssr: false });
-const BroadcastModal = dynamic(() => import("@/components/BroadcastModal"), { ssr: false });
 const TemplateEditorModal = dynamic(() => import("@/components/TemplateEditorModal"), { ssr: false });
 const PlanUpgradeModal = dynamic(() => import("@/components/PlanUpgradeModal"), { ssr: false });
 const AttendanceAnalyticsView = dynamic(() => import("@/components/charts/AttendanceAnalyticsView"), { ssr: false });
 import { toast } from "@/components/Toast";
 import useDialogKeys from "@/components/ui/useDialogKeys";
 import TablePager from "@/components/ui/TablePager";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import HoldToConfirm from "@/components/ui/HoldToConfirm";
+import { formatCurrency, formatDate, getContrastInk } from "@/lib/utils";
 import { resolveEffectiveLimit, getEffectiveUsedForCurrentMonth } from "@/lib/quota.mjs";
 import FeePackagesPanel from "@/components/fees/FeePackagesPanel";
 import BatchMembersModal from "@/components/batches/BatchMembersModal";
 import RolloverPlanModal from "@/components/batches/RolloverPlanModal";
 import { PACKAGE_PERIOD_SHORT_LABELS, gstPreviewFromRupees } from "@/lib/feePackages.mjs";
+import { PAYMENT_MODE_OPTIONS, formatPaymentModeLabel } from "@/lib/feeReceipt.mjs";
 import { INPUT_CLASS, SELECT_CLASS } from "@/lib/uiClasses.mjs";
 import { computeTrialState } from "@/lib/trial.mjs";
 import { currentAcademicYear, nextAcademicYear } from "@/lib/academicYear.mjs";
@@ -39,7 +46,7 @@ import {
   Archive, RotateCcw, AlertTriangle, KeyRound, Sparkles, Sliders,
   Palette, Image as ImageIcon, Lock, ArrowUpDown,
   ArrowUp, ArrowDown, ChevronLeft, ChevronRight, FileSpreadsheet,
-  Filter, Calendar, RefreshCw, Download, TrendingUp, Copy, Check, Link2, MessageCircle
+  Filter, Calendar, RefreshCw, Download, TrendingUp, Copy, Check, Link2, MessageCircle, MoreHorizontal
 } from "lucide-react";
 
 const EMPTY_NEW_STUDENT = {
@@ -56,18 +63,27 @@ const EMPTY_NEW_STUDENT = {
 
 function feeDeliveryStatus(invoice) {
   if (invoice.status === "paid") {
-    return { label: "Settled", tone: "text-ink-muted" };
+    return { label: "Settled", tone: "text-light-muted" };
   }
   if (invoice.status === "cancelled") {
-    return { label: "Cancelled", tone: "text-ink-subtle" };
+    return { label: "Cancelled", tone: "text-light-subtle" };
   }
   if (invoice.overdue_nudge_sent_at) {
-    return { label: "Nudge sent", tone: "text-stamp-ink" };
+    return { label: "Nudge sent", tone: "text-light" };
   }
   if (invoice.notice_sent_at) {
-    return { label: "Notice sent", tone: "text-ink" };
+    return { label: "Notice sent", tone: "text-light" };
   }
-  return { label: "Notice pending", tone: "text-ochre-ink" };
+  return { label: "Notice pending", tone: "text-light-muted" };
+}
+
+function triggerDownload(url) {
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
 }
 
 export default function InstituteAdminDashboard() {
@@ -112,7 +128,7 @@ export default function InstituteAdminDashboard() {
 
   // Fee Tab Sticky Filter States
   const [feeFilterBatchId, setFeeFilterBatchId] = useState("");
-  const [feeFilterStatus, setFeeFilterStatus] = useState(""); // "" | "unpaid" | "partial" | "paid"
+  const [feeFilterStatus, setFeeFilterStatus] = useState(""); // "" | "overdue" | "unpaid" | "partial" | "paid" | "cancelled"
 
   // Bulk Invoice by Batch State
   const [showBulkInvoiceModal, setShowBulkInvoiceModal] = useState(false);
@@ -143,6 +159,9 @@ export default function InstituteAdminDashboard() {
   const [sendingReminderId, setSendingReminderId] = useState(null);
   const [cancellingInvoiceId, setCancellingInvoiceId] = useState(null);
   const [reversingPaymentId, setReversingPaymentId] = useState(null);
+  const [confirmDialog, setConfirmDialog] = useState(null);
+  const [confirmInput, setConfirmInput] = useState("");
+  const [confirmBusy, setConfirmBusy] = useState(false);
   const [recentPayments, setRecentPayments] = useState([]);
   const [paymentsTotal, setPaymentsTotal] = useState(0);
   const [paymentsPage, setPaymentsPage] = useState(1);
@@ -214,7 +233,12 @@ export default function InstituteAdminDashboard() {
     phone: "",
     batch_ids: [],
   });
+  const [creatingBatch, setCreatingBatch] = useState(false);
   const [creatingTeacher, setCreatingTeacher] = useState(false);
+  const [assigningTeacher, setAssigningTeacher] = useState(false);
+  const [creatingInvoice, setCreatingInvoice] = useState(false);
+  const [recordingPayment, setRecordingPayment] = useState(false);
+  const logoObjectUrlRef = useRef(null);
 
   // Assign Teacher to Batch State
   const [showAssignTeacherModal, setShowAssignTeacherModal] = useState(false);
@@ -239,10 +263,9 @@ export default function InstituteAdminDashboard() {
     payment_mode: "cash",
     reference_no: "",
     notes: "",
+    send_whatsapp: true,
   });
-
-  // Broadcast Announcement State
-  const [showBroadcastModal, setShowBroadcastModal] = useState(false);
+  const [sendingReceiptId, setSendingReceiptId] = useState(null);
 
   // Custom Message Template State
   const [showTemplateEditorModal, setShowTemplateEditorModal] = useState(false);
@@ -265,7 +288,7 @@ export default function InstituteAdminDashboard() {
   // Settings State: Branding & Logo
   const [logoFile, setLogoFile] = useState(null);
   const [logoPreview, setLogoPreview] = useState(null);
-  const [bannerColor, setBannerColor] = useState("#4F46E5");
+  const [bannerColor, setBannerColor] = useState("#21CF44");
   const [isSavingBranding, setIsSavingBranding] = useState(false);
   const [brandingSuccess, setBrandingSuccess] = useState("");
 
@@ -341,7 +364,7 @@ export default function InstituteAdminDashboard() {
           gstin: data.institute.gstin || "",
           gst_rate_percent: data.institute.gst_rate_percent ?? 18,
         });
-        setBannerColor(data.institute.banner_color || "#4F46E5");
+        setBannerColor(data.institute.banner_color || "#21CF44");
         setLogoPreview(data.institute.logo_url || null);
         setFeeAutopilot(Boolean(data.institute.fee_reminder_autopilot));
         setTestPhone(data.institute.contact_phone || "");
@@ -357,6 +380,7 @@ export default function InstituteAdminDashboard() {
       fetchFeePackages();
     }
     init();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [router]);
 
   const [shortcutHint, setShortcutHint] = useState("Ctrl+K");
@@ -380,7 +404,10 @@ export default function InstituteAdminDashboard() {
     showNewInvoiceModal ||
     showPaymentModal ||
     showBulkInvoiceModal ||
-    showRolloverModal
+    showRolloverModal ||
+    editInvoice ||
+    batchMembersModal ||
+    studentBatchesFor
   );
 
   const isAnyModalOpen = Boolean(
@@ -389,12 +416,12 @@ export default function InstituteAdminDashboard() {
     transferModalOpen ||
     receiptModalOpen ||
     profileModalOpen ||
-    showBroadcastModal ||
     showTemplateEditorModal ||
-    showPlanUpgradeModal
+    showPlanUpgradeModal ||
+    Boolean(confirmDialog)
   );
 
-  // Cmd+K / Ctrl+K quick student search shortcut
+  // Focus inline student search input helper
   function focusStudentSearch() {
     setActiveTab("students");
     setTimeout(() => {
@@ -402,18 +429,6 @@ export default function InstituteAdminDashboard() {
       studentSearchInputRef.current?.select();
     }, 40);
   }
-
-  useEffect(() => {
-    function handleKeyDown(e) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        if (isAnyModalOpen) return;
-        e.preventDefault();
-        focusStudentSearch();
-      }
-    }
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isAnyModalOpen]);
 
   // Escape key dismissal for open inline modals
   useEffect(() => {
@@ -643,10 +658,11 @@ export default function InstituteAdminDashboard() {
     setPackageError("");
     setSavingPackage(true);
     try {
+      const amountPaise = Math.round(Number(packageForm.amount) * 100);
       const res = await fetch("/api/fees/packages", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...packageForm, amount: Number(packageForm.amount) }),
+        body: JSON.stringify({ ...packageForm, amount_paise: amountPaise }),
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
@@ -723,7 +739,9 @@ export default function InstituteAdminDashboard() {
       setBatchMemberToAdd("");
       loadBatchMembers(batchMembersModal, batchMemberSearch);
       fetchBatches(showArchivedBatches);
-      setStudentOptions([]);
+      fetchStudents();
+      fetchStudentStats();
+      loadStudentOptions();
       toast.success(json.added > 0 ? "Student added to the batch" : "That student is already on this batch");
     } catch (err) {
       toast.error(err.message);
@@ -743,7 +761,9 @@ export default function InstituteAdminDashboard() {
       }
       loadBatchMembers(batchMembersModal, batchMemberSearch);
       fetchBatches(showArchivedBatches);
-      setStudentOptions([]);
+      fetchStudents();
+      fetchStudentStats();
+      loadStudentOptions();
       toast.success(`${student.full_name} removed from this batch`);
     } catch (err) {
       toast.error(err.message);
@@ -826,8 +846,7 @@ export default function InstituteAdminDashboard() {
     }
   }
 
-  async function handleCancelInvoice(inv) {
-    if (!confirm(`Cancel invoice ${inv.invoice_no}? It stops counting as dues and cannot be restored.`)) return;
+  async function executeCancelInvoice(inv) {
     setCancellingInvoiceId(inv.id);
     try {
       const res = await fetch(`/api/fees/invoices?id=${inv.id}`, { method: "DELETE" });
@@ -845,12 +864,18 @@ export default function InstituteAdminDashboard() {
     }
   }
 
-  async function handleReversePayment(payment) {
-    const reason = prompt(
-      `Reverse receipt ${payment.receipt_no} of ${formatCurrency(payment.amount)}?\n\nReason (optional):`
-    );
-    if (reason === null) return;
+  function handleCancelInvoice(inv) {
+    setConfirmDialog({
+      title: `Cancel invoice ${inv.invoice_no}?`,
+      description: "It stops counting toward dues and cannot be restored.",
+      confirmLabel: "Hold to cancel",
+      danger: true,
+      holdToConfirm: true,
+      onConfirm: () => executeCancelInvoice(inv),
+    });
+  }
 
+  async function executeReversePayment(payment, reason = "") {
     setReversingPaymentId(payment.id);
     try {
       const res = await fetch("/api/fees/payments", {
@@ -860,8 +885,10 @@ export default function InstituteAdminDashboard() {
       });
       const json = await res.json();
       if (res.ok && json.success) {
+        const nextPage = recentPayments.length <= 1 && paymentsPage > 1 ? paymentsPage - 1 : paymentsPage;
+        setPaymentsPage(nextPage);
         fetchInvoices();
-        fetchRecentPayments(paymentsPage);
+        fetchRecentPayments(nextPage);
         toast.success(json.message || "Payment reversed");
       } else {
         toast.error(json.error || "Failed to reverse payment");
@@ -873,13 +900,22 @@ export default function InstituteAdminDashboard() {
     }
   }
 
-  async function handleToggleTeacherActive(teacher) {
-    const nextActive = !teacher.is_active;
-    const promptText = nextActive
-      ? `Restore sign-in access for ${teacher.full_name}?`
-      : `Deactivate ${teacher.full_name}? They are signed out and cannot log in until restored.`;
-    if (!confirm(promptText)) return;
+  function handleReversePayment(payment) {
+    setConfirmInput("");
+    setConfirmDialog({
+      title: `Reverse receipt ${payment.receipt_no}?`,
+      description: `Removes ${formatCurrency(payment.amount)} from recorded receipts and recalculates the invoice balance.`,
+      confirmLabel: "Hold to reverse",
+      danger: true,
+      holdToConfirm: true,
+      inputLabel: "Reason (optional)",
+      inputPlaceholder: "e.g. Wrong amount entered",
+      onConfirm: (reason) => executeReversePayment(payment, reason),
+    });
+  }
 
+  async function executeToggleTeacherActive(teacher) {
+    const nextActive = !teacher.is_active;
     setTogglingTeacherId(teacher.id);
     try {
       const res = await fetch("/api/teachers", {
@@ -899,6 +935,22 @@ export default function InstituteAdminDashboard() {
     } finally {
       setTogglingTeacherId(null);
     }
+  }
+
+  function handleToggleTeacherActive(teacher) {
+    const nextActive = !teacher.is_active;
+    setConfirmDialog({
+      title: nextActive
+        ? `Restore access for ${teacher.full_name}?`
+        : `Deactivate ${teacher.full_name}?`,
+      description: nextActive
+        ? "They will be able to sign back into the faculty portal."
+        : "They are signed out and cannot log in until restored.",
+      confirmLabel: nextActive ? "Restore access" : "Deactivate",
+      danger: !nextActive,
+      holdToConfirm: false,
+      onConfirm: () => executeToggleTeacherActive(teacher),
+    });
   }
 
   function openEditInvoice(inv) {
@@ -971,8 +1023,7 @@ export default function InstituteAdminDashboard() {
     }
   }
 
-  async function handleRetryJob(job) {
-    if (!confirm(`Re-send ${job.failed_count} failed message(s) from this dispatch?`)) return;
+  async function executeRetryJob(job) {
     setRetryingJobId(job.id);
     try {
       const res = await fetch("/api/messages/retry", {
@@ -994,6 +1045,17 @@ export default function InstituteAdminDashboard() {
     }
   }
 
+  function handleRetryJob(job) {
+    setConfirmDialog({
+      title: "Retry failed messages?",
+      description: `Re-send ${job.failed_count} failed message${job.failed_count === 1 ? "" : "s"} from this dispatch on WhatsApp.`,
+      confirmLabel: "Retry failed messages",
+      danger: false,
+      holdToConfirm: false,
+      onConfirm: () => executeRetryJob(job),
+    });
+  }
+
   function handleCopyAdmitLink() {
     if (!institute?.slug || typeof window === "undefined") return;
     const url = `${window.location.origin}/admit/${institute.slug}`;
@@ -1009,14 +1071,15 @@ export default function InstituteAdminDashboard() {
   // --- Handlers: Batches & Teachers ---
   async function handleCreateBatch(e) {
     e.preventDefault();
-    if (!newBatchName.trim()) return;
+    if (!newBatchName.trim() || creatingBatch) return;
+    setCreatingBatch(true);
     try {
       const res = await fetch("/api/batches", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: newBatchName, academic_year: newBatchYear }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (json.success) {
         setShowNewBatchModal(false);
         setNewBatchName("");
@@ -1027,16 +1090,21 @@ export default function InstituteAdminDashboard() {
       }
     } catch (err) {
       toast.error(err.message);
+    } finally {
+      setCreatingBatch(false);
     }
   }
 
   async function handleArchiveBatch(batch) {
     try {
       const res = await fetch(`/api/batches?id=${batch.id}`, { method: "DELETE" });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (json.success) {
         setArchiveModalBatch(null);
         fetchBatches(showArchivedBatches);
+        fetchStudents();
+        fetchStudentStats();
+        setStudentOptions([]);
         toast.success(`Batch "${batch.name}" archived`);
       } else {
         toast.error(json.error || "Failed to archive batch");
@@ -1124,14 +1192,15 @@ export default function InstituteAdminDashboard() {
 
   async function handleAssignTeacher(e) {
     e.preventDefault();
-    if (!selectedBatchForAssign || !selectedTeacherIdToAssign) return;
+    if (!selectedBatchForAssign || !selectedTeacherIdToAssign || assigningTeacher) return;
+    setAssigningTeacher(true);
     try {
       const res = await fetch(`/api/batches/${selectedBatchForAssign.id}/teachers`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ teacher_id: selectedTeacherIdToAssign }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (json.success) {
         setShowAssignTeacherModal(false);
         fetchBatches(showArchivedBatches);
@@ -1142,6 +1211,8 @@ export default function InstituteAdminDashboard() {
       }
     } catch (err) {
       toast.error(err.message);
+    } finally {
+      setAssigningTeacher(false);
     }
   }
 
@@ -1243,6 +1314,8 @@ export default function InstituteAdminDashboard() {
       }
       setShowRolloverModal(false);
       fetchBatches(showArchivedBatches);
+      fetchStudentStats();
+      setStudentOptions([]);
       if (rolloverMoveStudents) fetchStudents(showArchivedStudents);
       toast.success(
         `${json.batches_created} batches created for ${json.academic_year}` +
@@ -1291,6 +1364,8 @@ export default function InstituteAdminDashboard() {
       setStudentBatchesFor(null);
       fetchStudents();
       fetchBatches(showArchivedBatches);
+      fetchStudentStats();
+      setStudentOptions([]);
       toast.success(
         studentBatchSelection.length > 0
           ? `Batches updated for ${saving.full_name}`
@@ -1347,13 +1422,15 @@ export default function InstituteAdminDashboard() {
   // --- Handlers: Invoices & Payments ---
   async function handleCreateInvoice(e) {
     e.preventDefault();
+    if (creatingInvoice) return;
+    setCreatingInvoice(true);
     try {
       const res = await fetch("/api/fees/invoices", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newInvoice),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (json.success) {
         setShowNewInvoiceModal(false);
         setNewInvoice({ student_id: "", package_id: "", title: "Tuition Fee", amount_due: "", due_date: new Date().toISOString().split("T")[0] });
@@ -1364,6 +1441,8 @@ export default function InstituteAdminDashboard() {
       }
     } catch (err) {
       toast.error(err.message);
+    } finally {
+      setCreatingInvoice(false);
     }
   }
 
@@ -1408,9 +1487,24 @@ export default function InstituteAdminDashboard() {
     }
   }
 
+  function openCollectModal(inv) {
+    const balancePaise = Math.max(0, Number(inv.amount_due || 0) - Number(inv.amount_paid || 0));
+    setSelectedInvoiceForPayment(inv);
+    setPaymentForm({
+      amount: (balancePaise / 100).toString(),
+      payment_mode: "cash",
+      reference_no: "",
+      notes: "",
+      send_whatsapp: Boolean(inv.student?.guardian_phone && !isQuotaReached),
+    });
+    setShowPaymentModal(true);
+  }
+
   async function handleRecordPayment(e) {
     e.preventDefault();
-    if (!selectedInvoiceForPayment) return;
+    if (!selectedInvoiceForPayment || recordingPayment) return;
+    setRecordingPayment(true);
+    const wantsWhatsApp = Boolean(paymentForm.send_whatsapp);
     try {
       const res = await fetch("/api/fees/payments", {
         method: "POST",
@@ -1418,30 +1512,125 @@ export default function InstituteAdminDashboard() {
         body: JSON.stringify({
           invoice_id: selectedInvoiceForPayment.id,
           ...paymentForm,
+          send_whatsapp: wantsWhatsApp,
         }),
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (json.success) {
         setShowPaymentModal(false);
-        setPaymentForm({ amount: "", payment_mode: "cash", reference_no: "", notes: "" });
+        setPaymentForm({
+          amount: "",
+          payment_mode: "cash",
+          reference_no: "",
+          notes: "",
+          send_whatsapp: true,
+        });
+        setPaymentsPage(1);
         fetchInvoices();
+        fetchRecentPayments(1);
+        if (json.whatsapp?.usedThisMonth !== undefined && institute) {
+          setInstitute((prev) => ({
+            ...prev,
+            messages_sent_this_month: json.whatsapp.usedThisMonth,
+          }));
+        }
+        if (json.whatsapp?.attempted) {
+          fetchMessageJobs();
+        }
         setModalDocData(json.data);
         setModalDocType("receipt");
         setReceiptModalOpen(true);
-        toast.success("Payment recorded & receipt generated!");
+        if (wantsWhatsApp && json.whatsapp?.ok) {
+          toast.success("Payment recorded & WhatsApp receipt sent!");
+        } else if (wantsWhatsApp && !json.whatsapp?.ok) {
+          toast.error(
+            `Payment recorded, but WhatsApp receipt failed: ${json.whatsapp?.error || "check provider"}`
+          );
+        } else {
+          toast.success("Payment recorded & receipt generated!");
+        }
       } else {
         toast.error(json.error || "Failed to record payment");
       }
     } catch (err) {
       toast.error(err.message);
+    } finally {
+      setRecordingPayment(false);
     }
   }
 
-  async function handleSendFeeReminder(inv) {
+  async function executeSendReceiptWhatsApp(payment) {
+    if (!payment?.student?.guardian_phone) {
+      toast.error("Student has no guardian WhatsApp phone on file.");
+      return;
+    }
+    setSendingReceiptId(payment.id);
+    try {
+      const res = await fetch("/api/messages/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          template_key: "fee_paid",
+          recipients: [
+            {
+              student_id: payment.student_id,
+              student_name: payment.student?.full_name || "Student",
+              guardian_name: payment.student?.guardian_name || "Parent",
+              guardian_phone: payment.student.guardian_phone,
+              amount: formatCurrency(payment.amount),
+              payment_mode: formatPaymentModeLabel(payment.payment_mode),
+              payment_date: formatDate(payment.payment_date),
+              receipt_no: payment.receipt_no,
+            },
+          ],
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (res.status === 429) {
+        toast.info(json.error || "Please wait a few seconds before sending this receipt again.");
+        return;
+      }
+      if (res.ok && json.success && json.successCount > 0) {
+        toast.success(`WhatsApp receipt sent to ${payment.student.guardian_phone}`);
+        if (json.usedThisMonth !== undefined && institute) {
+          setInstitute((prev) => ({
+            ...prev,
+            messages_sent_this_month: json.usedThisMonth,
+          }));
+        }
+        fetchMessageJobs();
+      } else {
+        toast.error(`Failed to send receipt: ${json.error || "WhatsApp dispatch error"}`);
+      }
+    } catch (err) {
+      toast.error(err.message || "Could not send WhatsApp receipt");
+    } finally {
+      setSendingReceiptId(null);
+    }
+  }
+
+  function handleSendReceiptWhatsApp(payment) {
+    if (!payment?.student?.guardian_phone) {
+      toast.error("Student has no guardian WhatsApp phone on file.");
+      return;
+    }
+    if (isQuotaReached) {
+      toast.error("Yearly WhatsApp credit allowance reached.");
+      return;
+    }
+    setConfirmDialog({
+      title: "Send WhatsApp receipt?",
+      description: `Send receipt ${payment.receipt_no} (${formatCurrency(payment.amount)} via ${formatPaymentModeLabel(payment.payment_mode)}) to ${payment.student.guardian_phone}.`,
+      confirmLabel: "Send receipt",
+      danger: false,
+      holdToConfirm: false,
+      onConfirm: () => executeSendReceiptWhatsApp(payment),
+    });
+  }
+
+  async function executeSendFeeReminder(inv) {
     const parentName = inv.student?.guardian_name || inv.student?.full_name || "Parent";
     const balancePaise = Number(inv.amount_due) - Number(inv.amount_paid);
-    if (!confirm(`Dispatch WhatsApp fee reminder to ${parentName} for ₹${(balancePaise / 100).toFixed(2)}?`)) return;
-
     setSendingReminderId(inv.id);
     try {
       const res = await fetch("/api/messages/send", {
@@ -1480,6 +1669,19 @@ export default function InstituteAdminDashboard() {
     }
   }
 
+  function handleSendFeeReminder(inv) {
+    const parentName = inv.student?.guardian_name || inv.student?.full_name || "Parent";
+    const balancePaise = Number(inv.amount_due) - Number(inv.amount_paid);
+    setConfirmDialog({
+      title: "Send WhatsApp fee reminder?",
+      description: `Send a reminder to ${parentName} for ${formatCurrency(balancePaise)} (invoice ${inv.invoice_no}).`,
+      confirmLabel: "Send reminder",
+      danger: false,
+      holdToConfirm: false,
+      onConfirm: () => executeSendFeeReminder(inv),
+    });
+  }
+
   // --- Handlers: Settings & Branding ---
   async function handleSaveSettings(e) {
     e.preventDefault();
@@ -1492,7 +1694,7 @@ export default function InstituteAdminDashboard() {
       });
       const json = await res.json();
       if (json.success) {
-        setInstitute(json.data);
+        setInstitute((prev) => (prev ? { ...prev, ...json.data } : json.data));
         toast.success("Campus details updated successfully!");
       } else {
         toast.error(json.error || "Failed to update settings");
@@ -1511,9 +1713,23 @@ export default function InstituteAdminDashboard() {
       toast.error("Logo must be under 2MB");
       return;
     }
+    if (logoObjectUrlRef.current) {
+      URL.revokeObjectURL(logoObjectUrlRef.current);
+      logoObjectUrlRef.current = null;
+    }
+    const nextUrl = URL.createObjectURL(file);
+    logoObjectUrlRef.current = nextUrl;
     setLogoFile(file);
-    setLogoPreview(URL.createObjectURL(file));
+    setLogoPreview(nextUrl);
   }
+
+  useEffect(() => {
+    return () => {
+      if (logoObjectUrlRef.current) {
+        URL.revokeObjectURL(logoObjectUrlRef.current);
+      }
+    };
+  }, []);
 
   async function handleSaveBranding(e) {
     e.preventDefault();
@@ -1536,6 +1752,12 @@ export default function InstituteAdminDashboard() {
           ...(json.logo_url ? { logo_url: json.logo_url } : {}),
           banner_color: json.banner_color || bannerColor,
         }));
+        setLogoFile(null);
+        if (logoObjectUrlRef.current) {
+          URL.revokeObjectURL(logoObjectUrlRef.current);
+          logoObjectUrlRef.current = null;
+        }
+        if (json.logo_url) setLogoPreview(json.logo_url);
         setBrandingSuccess("Branding updated and applied across receipts, report cards, and admission links.");
         toast.success("Institute branding saved!");
         setTimeout(() => setBrandingSuccess(""), 4000);
@@ -1628,10 +1850,10 @@ export default function InstituteAdminDashboard() {
   const usagePercentage = effectiveLimit > 0 ? Math.min(100, Math.round((messagesUsedThisMonth / effectiveLimit) * 100)) : 100;
 
   const usageBarColor =
-    usagePercentage >= 100 ? "bg-terracotta" :
-    usagePercentage >= 90 ? "bg-terracotta/85" :
-    usagePercentage >= 75 ? "bg-ochre" :
-    "bg-stamp";
+    usagePercentage >= 100 ? "bg-danger" :
+    usagePercentage >= 90 ? "bg-danger/85" :
+    usagePercentage >= 75 ? "bg-light-muted" :
+    "bg-accent";
 
   const trialState = computeTrialState(institute);
   const activeBatchList = batches.filter(b => !b.deleted_at);
@@ -1661,6 +1883,7 @@ export default function InstituteAdminDashboard() {
   useEffect(() => {
     if (loading) return;
     fetchStudents();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     loading,
     studentPage,
@@ -1675,7 +1898,8 @@ export default function InstituteAdminDashboard() {
     if (!showRolloverModal) return;
     const timer = setTimeout(fetchRolloverPreview, 350);
     return () => clearTimeout(timer);
-  }, [showRolloverModal, rolloverYear, rolloverMoveStudents, rolloverArchivePrevious]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showRolloverModal, rolloverYear]);
 
   // Typing filters a long roster, so let the keystroke paint before the
   // expensive filter and sort run.
@@ -1751,11 +1975,32 @@ export default function InstituteAdminDashboard() {
   const totalStudentPages = Math.max(1, Math.ceil(studentFilterTotal / STUDENTS_PER_PAGE));
 
   // Fee Tab Sticky Filtered Invoices
-  const filteredInvoices = useMemo(() => invoices.filter(inv => {
-    const matchesBatch = feeFilterBatchId ? inv.student?.batches?.name && batches.find(b => b.id === feeFilterBatchId)?.name === inv.student?.batches?.name : true;
-    const matchesStatus = feeFilterStatus ? inv.status === feeFilterStatus : true;
-    return matchesBatch && matchesStatus;
-  }), [invoices, feeFilterBatchId, feeFilterStatus, batches]);
+  const filteredInvoices = useMemo(() => {
+    const optionMap = new Map(studentOptions.map((s) => [String(s.id), s]));
+    const selectedBatchName = feeFilterBatchId
+      ? batches.find((b) => b.id === feeFilterBatchId)?.name
+      : null;
+
+    return invoices.filter((inv) => {
+      let matchesBatch = true;
+      if (feeFilterBatchId) {
+        const opt = optionMap.get(String(inv.student_id));
+        if (opt && Array.isArray(opt.batch_ids) && opt.batch_ids.length > 0) {
+          matchesBatch = opt.batch_ids.map(String).includes(String(feeFilterBatchId));
+        } else if (inv.student?.batch_id) {
+          matchesBatch = String(inv.student.batch_id) === String(feeFilterBatchId);
+        } else {
+          matchesBatch = Boolean(selectedBatchName && inv.student?.batches?.name === selectedBatchName);
+        }
+      }
+      const matchesStatus = !feeFilterStatus
+        ? true
+        : feeFilterStatus === "overdue"
+        ? inv.status !== "paid" && inv.status !== "cancelled" && inv.due_date < todayStr
+        : inv.status === feeFilterStatus;
+      return matchesBatch && matchesStatus;
+    });
+  }, [invoices, feeFilterBatchId, feeFilterStatus, batches, studentOptions, todayStr]);
 
   const invoicePageCount = Math.max(1, Math.ceil(filteredInvoices.length / INVOICES_PER_PAGE));
   const safeInvoicePage = Math.min(invoicePage, invoicePageCount);
@@ -1783,11 +2028,11 @@ export default function InstituteAdminDashboard() {
     { id: "overview", label: "Overview", icon: School },
     { id: "batches", label: "Batches", icon: Layers, count: totalBatches },
     { id: "students", label: "Students", icon: Users, count: totalStudents },
-    { id: "teachers", label: "Staff & Teachers", icon: UserCheck, count: totalTeachers },
-    { id: "fees", label: "Fees & Invoices", icon: Receipt, count: overdueInvoices.length > 0 ? overdueInvoices.length : null, warn: overdueInvoices.length > 0 },
-    { id: "analytics", label: "Attendance Trends", icon: TrendingUp },
-    { id: "messages", label: "WhatsApp Outbox", icon: MessageSquare },
-    { id: "settings", label: "Institute Settings", icon: Settings },
+    { id: "teachers", label: "Teachers", icon: UserCheck, count: totalTeachers },
+    { id: "fees", label: "Fees", icon: Receipt, count: overdueInvoices.length > 0 ? overdueInvoices.length : null, warn: overdueInvoices.length > 0 },
+    { id: "analytics", label: "Attendance", icon: TrendingUp },
+    { id: "messages", label: "Messages", icon: MessageSquare },
+    { id: "settings", label: "Settings", icon: Settings },
   ];
 
   if (loading) {
@@ -1795,188 +2040,145 @@ export default function InstituteAdminDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-paper text-ink flex flex-col">
-      <Navbar profile={profile} institute={institute} fullWidth />
-
-      <div className="flex-1 flex flex-col lg:flex-row">
-        {/* Desktop Persistent Left Rail */}
-        <aside className="hidden lg:flex lg:flex-col lg:w-60 lg:shrink-0 lg:sticky lg:top-16 lg:h-[calc(100vh-4rem)] lg:overflow-y-auto bg-paper border-r border-rule px-3 py-5 justify-between no-print">
-          <div className="space-y-4">
-            {/* Cmd+K Quick Student Search Trigger */}
-            <button
-              type="button"
-              onClick={focusStudentSearch}
-              className="w-full flex items-center justify-between gap-2 px-3 min-h-[44px] rounded-md bg-sheet border border-rule hover:border-rule-strong text-xs text-ink-muted hover:text-ink"
-              title="Jump to student search (Ctrl+K or Cmd+K)"
-            >
-              <span className="inline-flex items-center gap-2 truncate">
-                <Search className="w-3.5 h-3.5 text-ink-subtle shrink-0" />
-                <span className="truncate">Find student...</span>
-              </span>
-              <kbd className="px-1.5 py-0.5 text-[11px] font-mono bg-well border border-rule rounded text-ink-subtle shrink-0">
-                {shortcutHint}
-              </kbd>
-            </button>
-
-            {/* Primary Navigation */}
-            <nav aria-label="Director workspace sections" className="space-y-1">
-              {navItems.map((tab) => {
-                const TabIcon = tab.icon;
-                const isActive = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setActiveTab(tab.id)}
-                    aria-current={isActive ? "page" : undefined}
-                    className={`w-full flex items-center justify-between gap-2 px-3 min-h-[44px] rounded-md text-xs ${
-                      isActive
-                        ? "bg-sheet text-ink font-semibold border border-rule border-l-[3px] border-l-stamp shadow-sm"
-                        : "text-ink-muted hover:text-ink hover:bg-well/70 border border-transparent font-medium"
-                    }`}
-                  >
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <TabIcon className={`w-4 h-4 shrink-0 ${isActive ? "text-stamp-ink" : "text-ink-subtle"}`} />
-                      <span className="truncate">{tab.label}</span>
-                    </span>
-                    {tab.count !== null && tab.count !== undefined && (
-                      <span
-                        className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono font-semibold tnum shrink-0 ${
-                          tab.warn
-                            ? "bg-terracotta-soft text-terracotta-ink border border-terracotta/20"
-                            : isActive
-                            ? "bg-stamp-soft text-stamp-ink"
-                            : "bg-well text-ink-muted"
-                        }`}
-                      >
-                        {tab.count}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
-
-          {/* Rail Footer: Quota Summary & Public Admission Link */}
-          <div className="space-y-2.5 pt-4 border-t border-rule">
-            <button
-              type="button"
-              onClick={() => setActiveTab("messages")}
-              className="w-full text-left p-3 rounded-md bg-sheet border border-rule hover:border-rule-strong space-y-2"
-            >
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-semibold text-ink">
-                  WhatsApp Allowance
-                </span>
-                <span className="font-mono text-ink-muted tnum">
-                  {messagesUsedThisMonth}/{effectiveLimit === 0 ? "0 (Paused)" : effectiveLimit}
-                </span>
-              </div>
-              {effectiveLimit > 0 && (
-                <div className="w-full bg-well rounded-full h-1.5 overflow-hidden">
-                  <div
-                    className={`h-full w-full origin-left transition-transform duration-300 ${usageBarColor}`}
-                    style={{ transform: `scaleX(${Math.max(0, Math.min(1, usagePercentage / 100))})` }}
-                  />
-                </div>
-              )}
-              <div className="text-[11px] text-ink-muted tnum">
-                {isQuotaReached
-                  ? "Monthly limit reached (0 leftover)"
-                  : `${Math.max(0, effectiveLimit - messagesUsedThisMonth).toLocaleString("en-IN")} leftover (${usagePercentage}% used)`}
-              </div>
-            </button>
-
-            {institute?.slug && (
-              <button
-                type="button"
-                onClick={handleCopyAdmitLink}
-                className="w-full flex items-center justify-between gap-2 px-3 min-h-[44px] rounded-md bg-well/70 hover:bg-well border border-rule text-[11px] font-medium text-ink"
-              >
-                <span className="truncate font-mono">/admit/{institute.slug}</span>
-                {copiedAdmitLink ? (
-                  <Check className="w-3.5 h-3.5 text-stamp-ink shrink-0" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5 text-ink-muted shrink-0" />
-                )}
-              </button>
-            )}
-          </div>
-        </aside>
-
-        {/* Main Workspace Content */}
-        <main
-          id="main-content"
-          tabIndex={-1}
-          className="flex-1 min-w-0 max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6"
+    <>
+    <PortalShell
+      profile={profile}
+      institute={institute}
+      navItems={navItems}
+      primaryIds={["overview", "batches", "students", "fees"]}
+      mobileIds={["overview", "students", "fees"]}
+      activeTab={activeTab}
+      onTabChange={setActiveTab}
+      search={
+        <SearchExpand
+          label="Find student"
+          placeholder="Student name, roll number, or phone"
+          query={searchStudentInput}
+          onQueryChange={(value) => {
+            setSearchStudentInput(value);
+          }}
+          hotkey
         >
-          {/* Mobile & Tablet Horizontal Navigation Strip + Quick Search */}
-          <div className="lg:hidden space-y-3 no-print">
-            <div className="flex items-center gap-2">
+          {searchStudentInput.trim() ? (
+            <div className="space-y-1">
+              {students.length === 0 ? (
+                <p className="px-3 py-3 text-xs text-light-muted">
+                  No students match &quot;{searchStudentInput.trim()}&quot;.
+                </p>
+              ) : (
+                students.slice(0, 8).map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveTab("students");
+                      setSelectedStudentForProfile(s);
+                      setProfileModalOpen(true);
+                    }}
+                    className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-md px-3 text-left text-sm hover:bg-surface-2"
+                  >
+                    <span className="truncate font-semibold text-light">{s.full_name}</span>
+                    <span className="tnum shrink-0 text-xs text-light-muted">
+                      {s.roll_no ? `#${s.roll_no}` : s.guardian_phone}
+                    </span>
+                  </button>
+                ))
+              )}
               <button
                 type="button"
-                onClick={focusStudentSearch}
-                className="flex-1 flex items-center gap-2 px-3 min-h-[44px] rounded-md bg-sheet border border-rule text-sm text-ink-muted"
+                onClick={() => setActiveTab("students")}
+                className="flex min-h-[44px] w-full items-center justify-center rounded-md border border-light/10 text-xs font-semibold text-accent hover:bg-surface-2"
               >
-                <Search className="w-4 h-4 text-ink-subtle shrink-0" />
-                <span>Quick search student...</span>
+                View full roster results
               </button>
-              {institute?.slug && (
-                <button
-                  type="button"
-                  onClick={handleCopyAdmitLink}
-                  className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-md bg-sheet border border-rule text-xs font-medium text-ink shrink-0"
-                  title="Copy Public Admission Link"
-                >
-                  {copiedAdmitLink ? <Check className="w-3.5 h-3.5 text-stamp-ink" /> : <Copy className="w-3.5 h-3.5 text-ink-muted" />}
-                  <span>Admit Link</span>
-                </button>
+            </div>
+          ) : null}
+        </SearchExpand>
+      }
+      statusStrip={`${institute?.plan_tier || "Starter"} plan · ${Math.max(
+        0,
+        effectiveLimit - messagesUsedThisMonth
+      ).toLocaleString("en-IN")} credits left · Signed in as Director`}
+      railFooter={
+        <>
+          <button
+            type="button"
+            onClick={() => setActiveTab("messages")}
+            className="w-full space-y-2 rounded-md p-3 text-left hover:bg-surface-2"
+          >
+            <span className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="font-semibold uppercase tracking-[0.12em] text-light-muted">
+                WhatsApp quota
+              </span>
+              <span className="tnum text-light-muted">
+                {messagesUsedThisMonth}/{effectiveLimit === 0 ? "0 (Paused)" : effectiveLimit}
+              </span>
+            </span>
+            {effectiveLimit > 0 && (
+              <span className="block h-1.5 w-full overflow-hidden rounded-full bg-surface-3">
+                <span
+                  className={`block h-full w-full origin-left ${usageBarColor}`}
+                  style={{
+                    transform: `scaleX(${Math.max(0, Math.min(1, usagePercentage / 100))})`,
+                  }}
+                />
+              </span>
+            )}
+            <span className="tnum block text-[11px] text-light-muted">
+              {isQuotaReached
+                ? "Yearly credit limit reached (0 left)"
+                : `${Math.max(0, effectiveLimit - messagesUsedThisMonth).toLocaleString("en-IN")} credits left (${usagePercentage}% used)`}
+            </span>
+          </button>
+
+          {institute?.slug && (
+            <button
+              type="button"
+              onClick={handleCopyAdmitLink}
+              className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-md border border-light/10 px-3 text-[11px] font-medium text-light hover:bg-surface-2"
+            >
+              <span className="tnum truncate">/admit/{institute.slug}</span>
+              {copiedAdmitLink ? (
+                <Check className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 shrink-0 text-light-muted" aria-hidden="true" />
               )}
-            </div>
-
-            <div className="flex items-center gap-1.5 bg-well p-1 rounded-xl border border-rule overflow-x-auto">
-              {navItems.map((tab) => {
-                const TabIcon = tab.icon;
-                const isActive = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setActiveTab(tab.id)}
-                    aria-current={isActive ? "page" : undefined}
-                    className={`flex items-center gap-1.5 px-3 min-h-[44px] text-xs rounded-md whitespace-nowrap ${
-                      isActive
-                        ? "bg-stamp text-white font-semibold border border-stamp shadow-glow"
-                        : "text-ink-muted hover:text-ink font-medium"
-                    }`}
-                  >
-                    <TabIcon className={`w-3.5 h-3.5 ${isActive ? "text-stamp-ink" : "text-ink-subtle"}`} />
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* ============================================================ */}
-          {/* TAB 1: OVERVIEW METRICS & COMMAND CENTER                     */}
-          {/* ============================================================ */}
+            </button>
+          )}
+        </>
+      }
+    >
           {activeTab === "overview" && (
-            <div className="space-y-6 fade-in">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-4 border-b border-rule">
-                <div>
-                  <span className="text-[11px] font-mono uppercase tracking-wider text-stamp-ink font-semibold">
-                    Institute Command Ledger
-                  </span>
-                  <h1 className="font-serif text-2xl sm:text-3xl font-medium text-ink tracking-tight mt-0.5">
-                    {institute?.name || "Director Overview"}
-                  </h1>
-                </div>
-                <span className="text-xs font-mono text-ink-muted bg-sheet px-3 py-1.5 rounded-md border border-rule tnum self-start sm:self-auto">
-                  {formatDate(todayStr)}
-                </span>
-              </div>
+            <div className="space-y-8 fade-in">
+              <PageHeader
+                eyebrow={`Today · ${formatDate(todayStr)}`}
+                title={institute?.name || "Director overview"}
+                sentence="Attendance, fees, and WhatsApp messages for your institute in one view."
+                actions={
+                  overdueInvoices.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFeeFilterBatchId("");
+                        setFeeFilterStatus("overdue");
+                        setActiveTab("fees");
+                      }}
+                      className="inline-flex min-h-[48px] items-center justify-center rounded-md bg-light px-5 text-sm font-semibold text-deep hover:bg-light/90"
+                    >
+                      Collect overdue fees
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={openNewStudentModal}
+                      className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-md bg-light px-5 text-sm font-semibold text-deep hover:bg-light/90"
+                    >
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      <span>Add student</span>
+                    </button>
+                  )
+                }
+              />
 
               <UsageBanners
                 trialState={trialState}
@@ -1987,7 +2189,6 @@ export default function InstituteAdminDashboard() {
                 onUpgrade={() => setShowPlanUpgradeModal(true)}
               />
 
-              {/* First-run path when no batch exists yet */}
               {!activeBatchList.length && (
                 <FirstRunSetup
                   onBatchCreated={() => fetchBatches(showArchivedBatches)}
@@ -1995,7 +2196,6 @@ export default function InstituteAdminDashboard() {
                 />
               )}
 
-              {/* Onboarding Checklist for campus setup */}
               <OnboardingChecklist
                 institute={institute}
                 students={students}
@@ -2003,288 +2203,246 @@ export default function InstituteAdminDashboard() {
                 batches={batches}
                 invoices={invoices}
                 onNavigate={(tab) => setActiveTab(tab)}
-                onInstituteUpdate={(patch) => setInstitute(prev => ({ ...prev, ...patch }))}
+                onInstituteUpdate={(patch) => setInstitute((prev) => ({ ...prev, ...patch }))}
               />
 
-              {/* 4 KPI Ledger Cards (Attio-style 3px semantic left borders) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                <div className="p-5 bg-sheet border border-rule border-l-[3px] border-l-stamp rounded-xl">
-                  <div className="flex items-center justify-between text-ink-muted mb-2">
-                    <span className="text-[11px] uppercase tracking-wider font-semibold">Total Students</span>
-                    <Users className="w-4 h-4 text-stamp-ink" />
-                  </div>
-                  <div className="text-3xl font-semibold text-ink tnum">{totalStudents}</div>
-                  <div className="text-xs text-ink-muted mt-1 tnum">Across {totalBatches} active batches</div>
-                </div>
+              <LedgerStrip
+                items={[
+                  {
+                    label: "Active students",
+                    value: totalStudents.toLocaleString("en-IN"),
+                    hint: `Across ${totalBatches} active batches`,
+                  },
+                  {
+                    label: "Fees collected",
+                    value: formatCurrency(totalRevenueCollectedPaise),
+                    hint: `${totalBatches} batches · ${totalTeachers} teachers`,
+                  },
+                  {
+                    label: "Dues outstanding",
+                    value: formatCurrency(
+                      Math.max(0, totalRevenueDuePaise - totalRevenueCollectedPaise)
+                    ),
+                    tone:
+                      totalRevenueDuePaise - totalRevenueCollectedPaise > 0
+                        ? "danger"
+                        : undefined,
+                    hint: `${overdueInvoices.length} overdue ${
+                      overdueInvoices.length === 1 ? "invoice" : "invoices"
+                    }`,
+                  },
+                  {
+                    label: "Credits left this year",
+                    value:
+                      effectiveLimit === 0
+                        ? "Paused"
+                        : Math.max(0, effectiveLimit - messagesUsedThisMonth).toLocaleString(
+                            "en-IN"
+                          ),
+                    tone:
+                      isQuotaReached || usagePercentage >= 80 ? "danger" : undefined,
+                    hint: `${messagesUsedThisMonth.toLocaleString("en-IN")} of ${
+                      effectiveLimit === 0 ? "0" : effectiveLimit.toLocaleString("en-IN")
+                    } used`,
+                  },
+                ]}
+              />
 
-                <div className="p-5 bg-sheet border border-rule border-l-[3px] border-l-ink rounded-xl">
-                  <div className="flex items-center justify-between text-ink-muted mb-2">
-                    <span className="text-[11px] uppercase tracking-wider font-semibold">Total Batches</span>
-                    <Layers className="w-4 h-4 text-ink-muted" />
-                  </div>
-                  <div className="text-3xl font-semibold text-ink tnum">{totalBatches}</div>
-                  <div className="text-xs text-ink-muted mt-1 tnum">{totalTeachers} assigned teachers</div>
-                </div>
+              {(() => {
+                const items = [];
+                if (overdueInvoices.length > 0) {
+                  items.push({
+                    key: "overdue",
+                    title: `${overdueInvoices.length} overdue ${
+                      overdueInvoices.length === 1 ? "invoice" : "invoices"
+                    }`,
+                    detail: `${formatCurrency(totalOverdueBalancePaise)} unpaid`,
+                    actionLabel: "Open fees",
+                    tone: "danger",
+                    onClick: () => {
+                      setFeeFilterBatchId("");
+                      setFeeFilterStatus("overdue");
+                      setActiveTab("fees");
+                    },
+                  });
+                }
+                if (dueSoonInvoices.length > 0) {
+                  items.push({
+                    key: "due",
+                    title: `${dueSoonInvoices.length} ${
+                      dueSoonInvoices.length === 1 ? "invoice" : "invoices"
+                    } due in 7 days`,
+                    detail: `${formatCurrency(totalDueSoonBalancePaise)} coming due`,
+                    actionLabel: "Open fees",
+                    onClick: () => {
+                      setFeeFilterBatchId("");
+                      setFeeFilterStatus("");
+                      setActiveTab("fees");
+                    },
+                  });
+                }
+                if (isQuotaReached || usagePercentage >= 80) {
+                  items.push({
+                    key: "quota",
+                    title: isQuotaReached
+                      ? "WhatsApp quota is used up"
+                      : `WhatsApp quota at ${usagePercentage}%`,
+                    detail:
+                      effectiveLimit === 0
+                        ? "Messaging is paused because the yearly credit limit is 0."
+                        : `${Math.max(
+                            0,
+                            effectiveLimit - messagesUsedThisMonth
+                          ).toLocaleString("en-IN")} credits left this year.`,
+                    actionLabel: "Open messages",
+                    tone: "danger",
+                    onClick: () => setActiveTab("messages"),
+                  });
+                }
+                if (unassignedCount > 0) {
+                  items.push({
+                    key: "unassigned",
+                    title: `${unassignedCount} ${
+                      unassignedCount === 1 ? "student is" : "students are"
+                    } not in a batch`,
+                    detail: "Assign a batch so they show up in roll-call and fees.",
+                    actionLabel: "Open students",
+                    onClick: () => setActiveTab("students"),
+                  });
+                }
 
-                <div className="p-5 bg-sheet border border-rule border-l-[3px] border-l-stamp rounded-xl">
-                  <div className="flex items-center justify-between text-ink-muted mb-2">
-                    <span className="text-[11px] uppercase tracking-wider font-semibold">Fees Collected</span>
-                    <IndianRupee className="w-4 h-4 text-stamp-ink" />
-                  </div>
-                  <div className="text-2xl sm:text-3xl font-semibold text-ink font-mono tnum">
-                    {formatCurrency(totalRevenueCollectedPaise)}
-                  </div>
-                  <div className="text-xs text-ink-muted mt-1">Recorded across cash &amp; online</div>
-                </div>
-
-                <div
-                  className={`p-5 bg-sheet border border-rule border-l-[3px] rounded-xl ${
-                    totalRevenueDuePaise - totalRevenueCollectedPaise > 0
-                      ? "border-l-ochre"
-                      : "border-l-rule-strong"
-                  }`}
-                >
-                  <div className="flex items-center justify-between text-ink-muted mb-2">
-                    <span className="text-[11px] uppercase tracking-wider font-semibold">Outstanding Fees</span>
-                    <CreditCard
-                      className={`w-4 h-4 ${
-                        totalRevenueDuePaise - totalRevenueCollectedPaise > 0 ? "text-ochre-ink" : "text-ink-subtle"
-                      }`}
-                    />
-                  </div>
-                  <div
-                    className={`text-2xl sm:text-3xl font-semibold font-mono tnum ${
-                      totalRevenueDuePaise - totalRevenueCollectedPaise > 0 ? "text-ochre-ink" : "text-ink"
-                    }`}
-                  >
-                    {formatCurrency(Math.max(0, totalRevenueDuePaise - totalRevenueCollectedPaise))}
-                  </div>
-                  <div className="text-xs text-ink-muted mt-1">Across unpaid and partial bills</div>
-                </div>
-              </div>
-
-              {/* Daily Operations Command Center */}
-              <div className="p-5 sm:p-6 panel space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <h2 className="font-serif text-lg font-medium text-ink flex items-center gap-2">
-                      <ShieldAlert className="w-4 h-4 text-stamp-ink" />
-                      <span>Daily Operations Desk</span>
-                    </h2>
-                    <p className="text-xs text-ink-muted mt-0.5">
-                      Fee recovery queues, upcoming due dates, and monthly WhatsApp allowance
-                    </p>
-                  </div>
-                  <span className="text-[11px] font-mono text-ink-muted bg-paper px-2.5 py-1 rounded border border-rule tnum self-start sm:self-auto">
-                    {formatDate(todayStr)}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {/* Alert 1: Overdue Invoices */}
-                  <div
-                    className={`p-4 rounded-md border border-l-[3px] flex flex-col justify-between ${
-                      overdueInvoices.length > 0
-                        ? "bg-terracotta-soft/45 border-terracotta/25 border-l-terracotta"
-                        : "bg-paper border-rule border-l-stamp"
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                          Overdue Fees
-                        </span>
-                        {overdueInvoices.length > 0 ? (
-                          <AlertCircle className="w-4 h-4 text-terracotta-ink" />
-                        ) : (
-                          <CheckCircle2 className="w-4 h-4 text-stamp-ink" />
-                        )}
-                      </div>
-                      <div className="text-2xl font-semibold mt-2 font-mono text-ink tnum">
-                        {overdueInvoices.length} {overdueInvoices.length === 1 ? "Bill" : "Bills"}
-                      </div>
-                      <div className="text-xs mt-1">
-                        {overdueInvoices.length > 0 ? (
-                          <span className="text-terracotta-ink font-semibold tnum">
-                            {formatCurrency(totalOverdueBalancePaise)} unpaid
-                          </span>
-                        ) : (
-                          <span className="text-stamp-ink font-medium">Zero past-due invoices</span>
-                        )}
-                      </div>
-                    </div>
-
-                    {overdueInvoices.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setFeeFilterStatus("unpaid");
-                          setActiveTab("fees");
-                        }}
-                        className="mt-4 text-xs font-semibold text-terracotta-ink hover:underline flex items-center gap-1 min-h-[44px]"
-                      >
-                        <span>Collect Overdue Bills</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Alert 2: Due Soon (Next 7 Days) */}
-                  <div
-                    className={`p-4 rounded-md border border-l-[3px] flex flex-col justify-between ${
-                      dueSoonInvoices.length > 0
-                        ? "bg-ochre-soft/50 border-ochre/25 border-l-ochre"
-                        : "bg-paper border-rule border-l-rule-strong"
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                          Upcoming Fees (7 Days)
-                        </span>
-                        <Calendar className={`w-4 h-4 ${dueSoonInvoices.length > 0 ? "text-ochre-ink" : "text-ink-subtle"}`} />
-                      </div>
-                      <div className="text-2xl font-semibold mt-2 font-mono text-ink tnum">
-                        {dueSoonInvoices.length} {dueSoonInvoices.length === 1 ? "Bill" : "Bills"}
-                      </div>
-                      <div className="text-xs mt-1">
-                        {dueSoonInvoices.length > 0 ? (
-                          <span className="text-ochre-ink font-semibold tnum">
-                            {formatCurrency(totalDueSoonBalancePaise)} coming due
-                          </span>
-                        ) : (
-                          <span className="text-ink-muted">No invoices due within 7 days</span>
-                        )}
-                      </div>
-                    </div>
-
-                    {dueSoonInvoices.length > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab("fees")}
-                        className="mt-4 text-xs font-semibold text-ochre-ink hover:underline flex items-center gap-1 min-h-[44px]"
-                      >
-                        <span>Review Upcoming Bills</span>
-                        <ChevronRight className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Alert 3: WhatsApp Quota Health */}
-                  <div
-                    className={`p-4 rounded-md border border-l-[3px] flex flex-col justify-between ${
-                      isQuotaReached
-                        ? "bg-terracotta-soft/45 border-terracotta/25 border-l-terracotta"
-                        : usagePercentage >= 80
-                        ? "bg-ochre-soft/50 border-ochre/25 border-l-ochre"
-                        : "bg-paper border-rule border-l-stamp"
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                          WhatsApp Allowance
-                        </span>
-                        <MessageSquare className="w-4 h-4 text-stamp-ink" />
-                      </div>
-                      <div className="text-2xl font-semibold mt-2 font-mono text-ink tnum">
-                        {messagesUsedThisMonth}{" "}
-                        <span className="text-xs font-normal text-ink-muted">
-                          / {effectiveLimit === 0 ? "0 (Paused)" : effectiveLimit}
-                        </span>
-                      </div>
-                      <div className="text-xs mt-1">
-                        {isQuotaReached ? (
-                          <span className="text-terracotta-ink font-semibold">
-                            {effectiveLimit === 0 ? "Messaging paused (limit 0)" : "Monthly limit reached"}
-                          </span>
-                        ) : (
-                          <span className={usagePercentage >= 80 ? "text-ochre-ink font-semibold tnum" : "text-stamp-ink font-medium tnum"}>
-                            {`${100 - usagePercentage}% balance remaining`}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("messages")}
-                      className="mt-4 text-xs font-semibold text-stamp-ink hover:underline flex items-center gap-1 min-h-[44px]"
-                    >
-                      <span>View Dispatch Outbox</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                {unassignedCount > 0 && (
-                  <div className="p-3.5 bg-ochre-soft/50 border border-ochre/25 rounded-md text-xs text-ink flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <Users className="w-4 h-4 text-ochre-ink shrink-0" />
-                      <span>
-                        <strong className="tnum">{unassignedCount}</strong> enrolled{" "}
-                        {unassignedCount === 1 ? "student has" : "students have"} not been assigned to an academic batch.
+                return (
+                  <section className="space-y-3">
+                    <div className="flex items-end justify-between gap-3">
+                      <h2 className="text-[22px] font-extrabold tracking-[-0.02em] text-light sm:text-[28px]">
+                        Needs attention
+                      </h2>
+                      <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
+                        {items.length === 0 ? "Clear" : `${items.length} open`}
                       </span>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("students")}
-                      className="text-xs font-semibold text-ochre-ink hover:underline shrink-0 self-start sm:self-auto min-h-[44px] inline-flex items-center"
-                    >
-                      Assign Batches →
-                    </button>
-                  </div>
-                )}
-              </div>
+                    {items.length === 0 ? (
+                      <p className="border-y border-light/10 py-6 text-sm text-light-muted">
+                        Nothing pending today.
+                      </p>
+                    ) : (
+                      <div className="border-y border-light/10">
+                        {items.map((item) => (
+                          <button
+                            key={item.key}
+                            type="button"
+                            onClick={item.onClick}
+                            className="flex min-h-[56px] w-full items-center justify-between gap-4 border-b border-light/10 px-1 text-left last:border-b-0 hover:bg-surface-2"
+                          >
+                            <span className="flex min-w-0 items-center gap-3">
+                              <span
+                                aria-hidden="true"
+                                className={`h-2 w-2 shrink-0 rounded-full ${
+                                  item.tone === "danger" ? "bg-danger" : "bg-light-muted"
+                                }`}
+                              />
+                              <span className="min-w-0">
+                                <span className="block text-[15px] font-semibold leading-snug text-light">
+                                  {item.title}
+                                </span>
+                                <span className="mt-0.5 block text-[13px] leading-snug text-light-muted">
+                                  {item.detail}
+                                </span>
+                              </span>
+                            </span>
+                            <span className="inline-flex shrink-0 items-center gap-1 text-[13px] font-semibold text-light">
+                              <span>{item.actionLabel}</span>
+                              <ChevronRight className="h-4 w-4 text-light-muted" aria-hidden="true" />
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                );
+              })()}
 
-              {/* Quick Actions Panel */}
-              <div className="p-5 sm:p-6 panel space-y-4">
-                <h2 className="text-xs font-semibold text-ink-muted uppercase tracking-wider">
-                  Quick Institute Actions
-                </h2>
-                <div className="flex flex-wrap gap-3">
+              <section className="space-y-3">
+                <div className="flex items-end justify-between gap-3">
+                  <h2 className="text-[22px] font-extrabold tracking-[-0.02em] text-light sm:text-[28px]">
+                    Today by batch
+                  </h2>
                   <button
                     type="button"
-                    onClick={openNewStudentModal}
-                    className="inline-flex items-center gap-2 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-lg"
+                    onClick={() => setActiveTab("batches")}
+                    className="min-h-[44px] text-xs font-semibold text-light-muted hover:text-light"
                   >
-                    <Plus className="w-4 h-4" />
-                    <span>Enroll Student</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowExcelImportModal(true)}
-                    className="inline-flex items-center gap-2 px-4 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
-                  >
-                    <UploadCloud className="w-4 h-4 text-stamp-ink" />
-                    <span>Import Students from Excel</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={openBulkInvoiceModal}
-                    className="inline-flex items-center gap-2 px-4 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
-                  >
-                    <FileSpreadsheet className="w-4 h-4 text-stamp-ink" />
-                    <span>Bulk Issue Invoices</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowNewTeacherModal(true)}
-                    className="inline-flex items-center gap-2 px-4 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
-                  >
-                    <UserPlus className="w-4 h-4 text-ink-muted" />
-                    <span>Add Teacher Account</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowNewBatchModal(true)}
-                    className="inline-flex items-center gap-2 px-4 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
-                  >
-                    <Plus className="w-4 h-4 text-ink-muted" />
-                    <span>Create Batch</span>
+                    All batches
                   </button>
                 </div>
-              </div>
+                {activeBatchList.length === 0 ? (
+                  <p className="border-y border-light/10 py-6 text-sm text-light-muted">
+                    No active batches yet.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto border-y border-light/10">
+                    <table className="w-full text-left text-sm">
+                      <thead className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
+                        <tr className="border-b border-light/10">
+                          <th className="py-2.5 pr-4 font-semibold">Batch</th>
+                          <th className="py-2.5 pr-4 font-semibold">Academic year</th>
+                          <th className="py-2.5 pl-4 text-right font-semibold">Students</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-light/10">
+                        {activeBatchList.slice(0, 8).map((b) => (
+                          <tr key={b.id} className="h-[52px] hover:bg-surface-2">
+                            <td className="pr-4 font-semibold text-light">{b.name}</td>
+                            <td className="tnum pr-4 text-[13px] text-light-muted">
+                              {b.academic_year || "-"}
+                            </td>
+                            <td className="tnum pl-4 text-right font-semibold text-light">
+                              {(b.student_count ?? 0).toLocaleString("en-IN")}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+
+              <section className="flex flex-wrap items-center gap-2 border-t border-light/10 pt-5">
+                <button type="button" onClick={openNewStudentModal} className="btn-secondary">
+                  Add student
+                </button>
+                <button type="button" onClick={openNewInvoiceModal} className="btn-secondary">
+                  Create invoice
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("messages")}
+                  className="btn-secondary"
+                >
+                  Send message
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowExcelImportModal(true)}
+                  className="btn-secondary"
+                >
+                  Import Excel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowNewBatchModal(true)}
+                  className="btn-secondary"
+                >
+                  Create batch
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowNewTeacherModal(true)}
+                  className="btn-secondary"
+                >
+                  Add teacher
+                </button>
+              </section>
             </div>
           )}
 
@@ -2293,62 +2451,61 @@ export default function InstituteAdminDashboard() {
           {/* ============================================================ */}
           {activeTab === "batches" && (
             <div className="space-y-6 fade-in">
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-rule">
-                <div>
-                  <h2 className="font-serif text-2xl font-medium text-ink">Batches Roster</h2>
-                  <p className="text-xs text-ink-muted mt-0.5">
-                    Manage coaching cohorts, assign faculty, and share your public admission link
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-3">
-                  {institute?.slug && (
+              <PageHeader
+                eyebrow="Batches"
+                title="Batches"
+                sentence="Manage coaching cohorts, assign faculty, and share your public admission link."
+                actions={
+                  <>
+                    {institute?.slug && (
+                      <button
+                        type="button"
+                        onClick={handleCopyAdmitLink}
+                        className="btn-secondary"
+                      >
+                        {copiedAdmitLink ? <Check className="h-4 w-4 text-accent" aria-hidden="true" /> : <Copy className="h-4 w-4 text-light-muted" aria-hidden="true" />}
+                        <span className="tnum">/admit/{institute.slug}</span>
+                      </button>
+                    )}
+
+                    <label className="flex min-h-[44px] cursor-pointer items-center gap-2 px-1 text-xs text-light-muted">
+                      <input
+                        type="checkbox"
+                        checked={showArchivedBatches}
+                        onChange={e => {
+                          setShowArchivedBatches(e.target.checked);
+                          fetchBatches(e.target.checked);
+                        }}
+                        className="h-4 w-4 rounded border-light/20 accent-accent"
+                      />
+                      <span>Show Archived</span>
+                    </label>
+
                     <button
                       type="button"
-                      onClick={handleCopyAdmitLink}
-                      className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well text-ink text-xs font-medium rounded-md border border-rule-strong"
-                    >
-                      {copiedAdmitLink ? <Check className="w-3.5 h-3.5 text-stamp-ink" /> : <Copy className="w-3.5 h-3.5 text-ink-muted" />}
-                      <span className="font-mono">/admit/{institute.slug}</span>
-                    </button>
-                  )}
-
-                  <label className="flex items-center gap-2 text-xs text-ink-muted cursor-pointer min-h-[44px]">
-                    <input
-                      type="checkbox"
-                      checked={showArchivedBatches}
-                      onChange={e => {
-                        setShowArchivedBatches(e.target.checked);
-                        fetchBatches(e.target.checked);
+                      onClick={() => {
+                        const base = activeBatchList[0]?.academic_year || currentAcademicYear();
+                        setRolloverYear(nextAcademicYear(base));
+                        setRolloverError("");
+                        setShowRolloverModal(true);
                       }}
-                      className="rounded border-rule-strong text-stamp-ink focus:ring-stamp"
-                    />
-                    <span>Show Archived</span>
-                  </label>
+                      className="btn-secondary"
+                    >
+                      <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                      <span>Roll over year</span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const base = activeBatchList[0]?.academic_year || currentAcademicYear();
-                      setRolloverYear(nextAcademicYear(base));
-                      setRolloverError("");
-                      setShowRolloverModal(true);
-                    }}
-                    className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
-                  >
-                    <RefreshCw className="w-3.5 h-3.5 text-stamp-ink" />
-                    <span>Roll over year</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowNewBatchModal(true)}
-                    className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-lg"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>New Batch</span>
-                  </button>
-                </div>
-              </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowNewBatchModal(true)}
+                      className="btn-primary"
+                    >
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      <span>New batch</span>
+                    </button>
+                  </>
+                }
+              />
 
               <UsageBanners
                 trialState={trialState}
@@ -2359,56 +2516,56 @@ export default function InstituteAdminDashboard() {
                 onUpgrade={() => setShowPlanUpgradeModal(true)}
               />
 
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {batches.map(b => {
                   const isArchived = Boolean(b.deleted_at);
                   return (
                     <div
                       key={b.id}
-                      className={`border rounded-lg p-5 space-y-4 ${
+                      className={`space-y-4 rounded-[12px] border p-5 ${
                         isArchived
-                          ? "bg-paper border-terracotta/30 border-l-[3px] border-l-terracotta opacity-80"
-                          : "bg-sheet border-rule sheet-lift"
+                          ? "border-danger/30 border-l-[3px] border-l-danger bg-deep opacity-80"
+                          : "border-light/10 bg-surface-1"
                       }`}
                     >
                       <div className="flex justify-between items-start gap-2">
                         <div>
                           <div className="flex items-center gap-2 flex-wrap">
-                            <h3 className="font-serif text-lg font-medium text-ink">{b.name}</h3>
+                            <h3 className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em] text-light">{b.name}</h3>
                             {isArchived && (
-                              <span className="text-[11px] uppercase font-semibold px-2 py-0.5 bg-terracotta-soft text-terracotta-ink rounded">
+                              <span className="text-[11px] uppercase font-semibold px-2 py-0.5 bg-danger-soft text-danger rounded">
                                 Archived
                               </span>
                             )}
                           </div>
-                          <span className="text-xs font-mono text-ink-muted tnum">
+                          <span className="text-xs tnum text-light-muted tnum">
                             {b.academic_year || "2026-2027"}
                           </span>
                         </div>
-                        <span className="text-xs px-2.5 py-0.5 rounded-md bg-stamp-soft text-stamp-ink font-mono font-semibold border border-stamp/20 tnum shrink-0">
-                          {b.student_count || 0} Students
+                        <span className="tnum shrink-0 rounded-full border border-accent/20 bg-accent-soft px-2.5 py-1 text-[13px] font-semibold text-light">
+                          {b.student_count || 0} students
                         </span>
                       </div>
 
-                      <div className="border-t border-rule pt-3 flex justify-between items-center gap-3 text-xs">
+                      <div className="space-y-3 border-t border-light/10 pt-4">
                         <div className="min-w-0">
-                          <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-subtle block mb-1">
-                            Assigned Teachers
+                          <span className="mb-1 block text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
+                            Assigned teachers
                           </span>
-                          <span className="text-ink truncate block">
+                          <span className="block text-[13px] leading-relaxed text-light">
                             {b.assigned_teachers?.length > 0
                               ? b.assigned_teachers.map(t => t.full_name).join(", ")
-                              : <span className="text-ink-subtle italic">No teacher assigned</span>}
+                              : <span className="text-light-muted">No teacher assigned</span>}
                           </span>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex flex-wrap items-center gap-2">
                           {!isArchived ? (
                             <>
                               <button
                                 type="button"
                                 onClick={() => openBatchMembers(b)}
-                                className="text-xs text-ink-muted hover:text-ink font-semibold min-h-[44px] px-2.5 inline-flex items-center rounded border border-rule bg-paper"
+                                className="inline-flex min-h-[44px] items-center rounded-md border border-light/15 bg-surface-1 px-3.5 text-[13px] font-semibold text-light hover:bg-surface-2"
                               >
                                 Students
                               </button>
@@ -2419,28 +2576,28 @@ export default function InstituteAdminDashboard() {
                                   setSelectedTeacherIdToAssign("");
                                   setShowAssignTeacherModal(true);
                                 }}
-                                className="text-xs text-stamp-ink hover:text-stamp-hover font-semibold min-h-[44px] px-2.5 inline-flex items-center rounded hover:bg-stamp-soft"
+                                className="inline-flex min-h-[44px] items-center rounded-md border border-light/15 bg-surface-1 px-3.5 text-[13px] font-semibold text-light hover:bg-surface-2"
                               >
-                                + Assign
+                                Assign teacher
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setArchiveModalBatch(b)}
-                                className="min-w-[44px] min-h-[44px] flex items-center justify-center text-ink-subtle hover:text-terracotta-ink hover:bg-terracotta-soft/50 rounded-md"
-                                title="Archive Batch"
+                                className="ml-auto inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-light-muted hover:bg-danger-soft/50 hover:text-danger"
+                                title="Archive batch"
                                 aria-label={`Archive ${b.name}`}
                               >
-                                <Archive className="w-4 h-4" />
+                                <Archive className="h-4 w-4" />
                               </button>
                             </>
                           ) : (
                             <button
                               type="button"
                               onClick={() => handleRestoreBatch(b)}
-                              className="inline-flex items-center gap-1 text-xs text-stamp-ink hover:text-stamp-hover font-semibold min-h-[44px] px-3 rounded bg-stamp-soft"
+                              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-accent/20 bg-accent-soft px-3.5 text-[13px] font-semibold text-light hover:bg-accent/15"
                             >
-                              <RotateCcw className="w-3.5 h-3.5" />
-                              <span>Restore</span>
+                              <RotateCcw className="h-3.5 w-3.5" />
+                              <span>Restore batch</span>
                             </button>
                           )}
                         </div>
@@ -2457,47 +2614,46 @@ export default function InstituteAdminDashboard() {
           {/* ============================================================ */}
           {activeTab === "students" && (
             <div className="space-y-6 fade-in">
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-rule">
-                <div>
-                  <h2 className="font-serif text-2xl font-medium text-ink">Students Directory</h2>
-                  <p className="text-xs text-ink-muted mt-0.5">
-                    Search, enroll, import via Excel, transfer batches, and archive records
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowExcelImportModal(true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
-                  >
-                    <UploadCloud className="w-4 h-4 text-stamp-ink" />
-                    <span>Import Excel</span>
-                  </button>
-                  <a
-                    href={`/api/students/export?include_archived=${showArchivedStudents}${filterBatchId ? `&batch_id=${filterBatchId}` : ""}`}
-                    download
-                    className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
-                    title="Export the current roster as CSV"
-                  >
-                    <Download className="w-4 h-4 text-ink-muted" />
-                    <span>Export CSV</span>
-                  </a>
-                  <button
-                    type="button"
-                    onClick={openNewStudentModal}
-                    className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-lg"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Enroll Student</span>
-                  </button>
-                </div>
-              </div>
+              <PageHeader
+                eyebrow="Students"
+                title="Students"
+                sentence="Search, enroll, import via Excel, transfer batches, and archive records."
+                actions={
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setShowExcelImportModal(true)}
+                      className="btn-secondary"
+                    >
+                      <UploadCloud className="h-4 w-4" aria-hidden="true" />
+                      <span>Import Excel</span>
+                    </button>
+                    <a
+                      href={`/api/students/export?include_archived=${showArchivedStudents}${filterBatchId ? `&batch_id=${filterBatchId}` : ""}`}
+                      download
+                      className="btn-secondary"
+                      title="Export the current roster as CSV"
+                    >
+                      <Download className="h-4 w-4" aria-hidden="true" />
+                      <span>Export CSV</span>
+                    </a>
+                    <button
+                      type="button"
+                      onClick={openNewStudentModal}
+                      className="btn-primary"
+                    >
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      <span>Enroll student</span>
+                    </button>
+                  </>
+                }
+              />
 
               {/* Filter & Search Bar */}
-              <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-sheet p-3.5 rounded-lg border border-rule">
+              <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-surface-1 p-3.5 rounded-lg border border-light/10">
                 <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
                   <div className="relative flex-1">
-                    <Search className="w-4 h-4 text-ink-subtle absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Search className="w-4 h-4 text-light-subtle absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       ref={studentSearchInputRef}
                       type="text"
@@ -2505,34 +2661,37 @@ export default function InstituteAdminDashboard() {
                       placeholder="Search student by name, roll, or phone..."
                       value={searchStudentInput}
                       onChange={e => setSearchStudentInput(e.target.value)}
-                      className="w-full bg-paper border border-rule-strong rounded-lg pl-10 pr-16 min-h-[44px] text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
+                      className="field !pl-10 !pr-16"
+
                     />
-                    <kbd className="hidden sm:inline-block absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[11px] font-mono bg-well border border-rule rounded text-ink-subtle pointer-events-none">
+                    <kbd className="hidden sm:inline-block absolute right-3 top-1/2 -translate-y-1/2 px-1.5 py-0.5 text-[11px] tnum bg-surface-2 border border-light/10 rounded text-light-subtle pointer-events-none">
                       {shortcutHint}
                     </kbd>
                   </div>
 
-                  <select
-                    aria-label="Filter students by batch"
-                    value={filterBatchId}
-                    onChange={e => setFilterBatchId(e.target.value)}
-                    className={SELECT_CLASS}
-                  >
-                    <option value="">All Batches</option>
-                    {batches.map(b => (
-                      <option key={b.id} value={b.id}>{b.name}</option>
-                    ))}
-                  </select>
+                  <div className="shrink-0 sm:w-60">
+                    <select
+                      aria-label="Filter students by batch"
+                      value={filterBatchId}
+                      onChange={e => setFilterBatchId(e.target.value)}
+                      className={SELECT_CLASS}
+                    >
+                      <option value="">All batches</option>
+                      {batches.map(b => (
+                        <option key={b.id} value={b.id}>{b.name}</option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
 
-                <label className="flex items-center gap-2 text-xs text-ink-muted cursor-pointer shrink-0 min-h-[44px] px-1">
+                <label className="flex items-center gap-2 text-xs text-light-muted cursor-pointer shrink-0 min-h-[44px] px-1">
                   <input
                     type="checkbox"
                     checked={showArchivedStudents}
                     onChange={e => {
                       setShowArchivedStudents(e.target.checked);
                     }}
-                    className="rounded border-rule-strong text-stamp-ink focus:ring-stamp"
+                    className="h-4 w-4 rounded border-light/20 accent-accent"
                   />
                   <span>Show Archived Students</span>
                 </label>
@@ -2551,27 +2710,27 @@ export default function InstituteAdminDashboard() {
               {recentImports.length > 0 && (
                 <div className="panel p-4 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+                    <h3 className="text-xs font-semibold uppercase tracking-wider text-light-muted">
                       Recent imports
                     </h3>
-                    <span className="text-[11px] text-ink-subtle">
+                    <span className="text-[11px] text-light-subtle">
                       Undo removes only the rows that import added
                     </span>
                   </div>
-                  <div className="divide-y divide-rule">
+                  <div className="divide-y divide-light/10">
                     {recentImports.map((item) => (
                       <div
                         key={item.id}
                         className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
                       >
                         <div className="min-w-0">
-                          <span className="font-medium text-ink">
+                          <span className="font-medium text-light">
                             {item.insert} new, {item.update} updated
                           </span>
-                          <span className="text-ink-muted"> · {formatDate(item.created_at)}</span>
+                          <span className="text-light-muted"> · {formatDate(item.created_at)}</span>
                         </div>
                         {item.reverted_at ? (
-                          <span className="text-[11px] font-semibold text-ink-muted">
+                          <span className="text-[11px] font-semibold text-light-muted">
                             Reverted
                           </span>
                         ) : item.inserted_ids.length > 0 ? (
@@ -2579,7 +2738,7 @@ export default function InstituteAdminDashboard() {
                             type="button"
                             onClick={() => handleRevertImport(item.id)}
                             disabled={revertingImportId === item.id}
-                            className="inline-flex items-center gap-1 px-2.5 min-h-[36px] rounded-md bg-paper border border-rule-strong text-[11px] font-semibold text-terracotta-ink disabled:opacity-50"
+                            className="inline-flex items-center gap-1 px-2.5 min-h-[44px] rounded-md bg-deep border border-light/20 text-[11px] font-semibold text-danger disabled:opacity-50"
                           >
                             <RotateCcw className="w-3 h-3" />
                             <span>
@@ -2587,7 +2746,7 @@ export default function InstituteAdminDashboard() {
                             </span>
                           </button>
                         ) : (
-                          <span className="text-[11px] text-ink-subtle">No new rows</span>
+                          <span className="text-[11px] text-light-subtle">No new rows</span>
                         )}
                       </div>
                     ))}
@@ -2598,7 +2757,7 @@ export default function InstituteAdminDashboard() {
               {/* Mobile Stacked Cards (Attio 3px left-accent pattern) */}
               <div className="md:hidden space-y-3">
                 {students.length === 0 ? (
-                  <div className="panel py-8 text-center text-ink-muted text-xs">
+                  <div className="panel py-8 text-center text-light-muted text-xs">
                     No students found matching your criteria.
                   </div>
                 ) : (
@@ -2607,8 +2766,8 @@ export default function InstituteAdminDashboard() {
                     return (
                       <div
                         key={s.id}
-                        className={`bg-sheet border border-rule border-l-[3px] rounded-xl p-4 space-y-3 ${
-                          isArchived ? "border-l-terracotta opacity-75" : "border-l-stamp"
+                        className={`bg-surface-1 border border-light/10 border-l-[3px] rounded-[10px] p-4 space-y-3 ${
+                          isArchived ? "border-l-danger opacity-75" : "border-l-accent"
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -2619,28 +2778,28 @@ export default function InstituteAdminDashboard() {
                                 setSelectedStudentForProfile(s);
                                 setProfileModalOpen(true);
                               }}
-                              className="font-serif text-base font-medium text-ink hover:text-stamp-ink text-left min-h-[44px] inline-flex items-center"
+                              className="text-[17px] font-extrabold tracking-[-0.02em] text-light hover:text-light text-left min-h-[44px] inline-flex items-center"
                             >
                               {s.full_name}
                             </button>
-                            <div className="text-xs text-ink-muted mt-0.5 flex flex-wrap items-center gap-2">
-                              <span className="font-mono tnum">Roll: {s.roll_no || "-"}</span>
+                            <div className="text-xs text-light-muted mt-0.5 flex flex-wrap items-center gap-2">
+                              <span className="tnum">Roll: {s.roll_no || "-"}</span>
                               <span>·</span>
                               <span>{s.batch_names?.length ? s.batch_names.join(", ") : s.batches?.name || "General"}</span>
                             </div>
                           </div>
                           {isArchived && (
-                            <span className="text-[11px] uppercase font-semibold px-2 py-0.5 rounded-md bg-terracotta-soft text-terracotta-ink">
+                            <span className="text-[11px] uppercase font-semibold px-2 py-0.5 rounded-md bg-danger-soft text-danger">
                               Archived
                             </span>
                           )}
                         </div>
 
-                        <div className="text-xs font-mono text-ink-muted tnum">
+                        <div className="text-xs tnum text-light-muted tnum">
                           Guardian: {s.guardian_phone || "-"}
                         </div>
 
-                        <div className="pt-2 border-t border-rule flex flex-wrap items-center gap-2">
+                        <div className="pt-2 border-t border-light/10 flex flex-wrap items-center gap-2">
                           {!isArchived ? (
                             <>
                               <button
@@ -2649,7 +2808,7 @@ export default function InstituteAdminDashboard() {
                                   setSelectedStudentForProfile(s);
                                   setProfileModalOpen(true);
                                 }}
-                                className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-stamp-soft text-stamp-ink border border-stamp/20 text-xs font-semibold rounded-md"
+                                className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-accent-soft text-light border border-accent/20 text-xs font-semibold rounded-md"
                               >
                                 <FileText className="w-3.5 h-3.5" />
                                 <span>Profile</span>
@@ -2660,7 +2819,7 @@ export default function InstituteAdminDashboard() {
                                   setSelectedStudentForTransfer(s);
                                   setTransferModalOpen(true);
                                 }}
-                                className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-ochre-soft text-ochre-ink border border-ochre/20 text-xs font-semibold rounded-md"
+                                className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-surface-2 text-light-muted border border-light-muted/20 text-xs font-semibold rounded-md"
                               >
                                 <ArrowRightLeft className="w-3.5 h-3.5" />
                                 <span>Transfer</span>
@@ -2668,7 +2827,7 @@ export default function InstituteAdminDashboard() {
                               <button
                                 type="button"
                                 onClick={() => openStudentBatches(s)}
-                                className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-paper text-ink border border-rule-strong text-xs font-semibold rounded-md"
+                                className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-deep text-light border border-light/20 text-xs font-semibold rounded-md"
                                 title="Add or remove this student from batches"
                               >
                                 <Layers className="w-3.5 h-3.5" />
@@ -2677,7 +2836,7 @@ export default function InstituteAdminDashboard() {
                               <button
                                 type="button"
                                 onClick={() => setArchiveModalStudent(s)}
-                                className="ml-auto inline-flex items-center gap-1 px-3 min-h-[44px] text-ink-subtle hover:text-terracotta-ink hover:bg-terracotta-soft/50 rounded-md border border-rule"
+                                className="ml-auto inline-flex items-center gap-1 px-3 min-h-[44px] text-light-subtle hover:text-danger hover:bg-danger-soft/50 rounded-md border border-light/10"
                                 aria-label={`Remove ${s.full_name}`}
                               >
                                 <Archive className="w-4 h-4" />
@@ -2688,7 +2847,7 @@ export default function InstituteAdminDashboard() {
                             <button
                               type="button"
                               onClick={() => handleRestoreStudent(s)}
-                              className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-stamp-soft text-stamp-ink border border-stamp/20 text-xs font-semibold rounded-md"
+                              className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-accent-soft text-light border border-accent/20 text-xs font-semibold rounded-md"
                             >
                               <RotateCcw className="w-3.5 h-3.5" />
                               <span>Restore</span>
@@ -2705,44 +2864,44 @@ export default function InstituteAdminDashboard() {
               <div className="hidden md:block panel overflow-hidden">
                 <div className="overflow-x-auto max-h-[65vh]">
                   <table className="w-full text-left text-sm border-collapse">
-                    <thead className="bg-well text-ink-muted text-[11px] uppercase tracking-wider font-semibold sticky top-0 z-10 border-b border-rule">
+                    <thead className="sticky top-0 z-10 border-b border-light/10 bg-surface-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
                       <tr>
                         <th
                           onClick={() => toggleStudentSort("roll_no")}
-                          className="py-3 px-4 cursor-pointer select-none group hover:text-ink transition-colors"
+                          className="py-3 px-4 cursor-pointer select-none group hover:text-light "
                         >
                           <div className="flex items-center gap-1.5">
                             <span>Roll</span>
                             {studentSortField === "roll_no" ? (
-                              studentSortDir === "asc" ? <ArrowUp className="w-3 h-3 text-stamp-ink" /> : <ArrowDown className="w-3 h-3 text-stamp-ink" />
+                              studentSortDir === "asc" ? <ArrowUp className="w-3 h-3 text-light" /> : <ArrowDown className="w-3 h-3 text-light" />
                             ) : (
-                              <ArrowUpDown className="w-3 h-3 text-ink-subtle group-hover:text-ink-muted" />
+                              <ArrowUpDown className="w-3 h-3 text-light-subtle group-hover:text-light-muted" />
                             )}
                           </div>
                         </th>
                         <th
                           onClick={() => toggleStudentSort("full_name")}
-                          className="py-3 px-4 cursor-pointer select-none group hover:text-ink transition-colors"
+                          className="py-3 px-4 cursor-pointer select-none group hover:text-light "
                         >
                           <div className="flex items-center gap-1.5">
                             <span>Student Name</span>
                             {studentSortField === "full_name" ? (
-                              studentSortDir === "asc" ? <ArrowUp className="w-3 h-3 text-stamp-ink" /> : <ArrowDown className="w-3 h-3 text-stamp-ink" />
+                              studentSortDir === "asc" ? <ArrowUp className="w-3 h-3 text-light" /> : <ArrowDown className="w-3 h-3 text-light" />
                             ) : (
-                              <ArrowUpDown className="w-3 h-3 text-ink-subtle group-hover:text-ink-muted" />
+                              <ArrowUpDown className="w-3 h-3 text-light-subtle group-hover:text-light-muted" />
                             )}
                           </div>
                         </th>
                         <th
                           onClick={() => toggleStudentSort("batch")}
-                          className="py-3 px-4 cursor-pointer select-none group hover:text-ink transition-colors"
+                          className="py-3 px-4 cursor-pointer select-none group hover:text-light "
                         >
                           <div className="flex items-center gap-1.5">
                             <span>Batch</span>
                             {studentSortField === "batch" ? (
-                              studentSortDir === "asc" ? <ArrowUp className="w-3 h-3 text-stamp-ink" /> : <ArrowDown className="w-3 h-3 text-stamp-ink" />
+                              studentSortDir === "asc" ? <ArrowUp className="w-3 h-3 text-light" /> : <ArrowDown className="w-3 h-3 text-light" />
                             ) : (
-                              <ArrowUpDown className="w-3 h-3 text-ink-subtle group-hover:text-ink-muted" />
+                              <ArrowUpDown className="w-3 h-3 text-light-subtle group-hover:text-light-muted" />
                             )}
                           </div>
                         </th>
@@ -2750,10 +2909,10 @@ export default function InstituteAdminDashboard() {
                         <th className="py-3 px-4 text-right">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-rule">
+                    <tbody className="divide-y divide-light/10">
                       {students.length === 0 ? (
                         <tr>
-                          <td colSpan={5} className="py-10 text-center text-ink-muted text-xs">
+                          <td colSpan={5} className="py-10 text-center text-light-muted text-xs">
                             No students found matching your criteria.
                           </td>
                         </tr>
@@ -2763,9 +2922,9 @@ export default function InstituteAdminDashboard() {
                           return (
                             <tr
                               key={s.id}
-                              className={`hover:bg-paper transition-colors ${isArchived ? "bg-paper/70 text-ink-muted" : ""}`}
+                              className={`hover:bg-surface-2  ${isArchived ? "bg-deep/70 text-light-muted" : ""}`}
                             >
-                              <td className="py-3 px-4 font-mono text-xs text-ink-muted tnum">
+                              <td className="tnum px-4 py-3 text-[13px] text-light-muted">
                                 {s.roll_no || "-"}
                               </td>
                               <td className="py-3 px-4">
@@ -2776,79 +2935,70 @@ export default function InstituteAdminDashboard() {
                                       setSelectedStudentForProfile(s);
                                       setProfileModalOpen(true);
                                     }}
-                                    className="font-semibold text-ink hover:text-stamp-ink text-left min-h-[44px] inline-flex items-center"
+                                    className="font-semibold text-light hover:text-light text-left min-h-[44px] inline-flex items-center"
                                     title="View Student Profile & Ledger"
                                   >
                                     {s.full_name}
                                   </button>
                                   {isArchived && (
-                                    <span className="text-[11px] uppercase font-semibold px-1.5 py-0.5 rounded-md bg-terracotta-soft text-terracotta-ink">
+                                    <span className="text-[11px] uppercase font-semibold px-1.5 py-0.5 rounded-md bg-danger-soft text-danger">
                                       Archived
                                     </span>
                                   )}
                                 </div>
                               </td>
-                              <td className="py-3 px-4 text-xs text-ink font-medium">
+                              <td className="px-4 py-3 text-[13px] text-light">
                                 {s.batch_names?.length ? s.batch_names.join(", ") : s.batches?.name || "General"}
                               </td>
-                              <td className="py-3 px-4 text-xs font-mono text-ink-muted tnum">
+                              <td className="tnum px-4 py-3 text-[13px] text-light-muted">
                                 {s.guardian_phone}
                               </td>
-                              <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
-                                {!isArchived ? (
-                                  <>
+                              <td className="px-4 py-3 text-right">
+                                <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                                  {!isArchived ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setSelectedStudentForTransfer(s);
+                                          setTransferModalOpen(true);
+                                        }}
+                                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-light/15 bg-surface-1 px-3 text-[13px] font-medium text-light hover:bg-surface-2"
+                                      >
+                                        <ArrowRightLeft className="h-3.5 w-3.5 text-light-muted" />
+                                        <span>Transfer</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => openStudentBatches(s)}
+                                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-light/15 bg-surface-1 px-3 text-[13px] font-medium text-light hover:bg-surface-2"
+                                        title="Add or remove this student from batches"
+                                      >
+                                        <Layers className="h-3.5 w-3.5 text-light-muted" />
+                                        <span>Batches</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setArchiveModalStudent(s)}
+                                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md px-3 text-[13px] font-medium text-light-muted hover:bg-danger-soft/50 hover:text-danger"
+                                        title="Remove student (keeps academic and fee records)"
+                                        aria-label={`Remove ${s.full_name}`}
+                                      >
+                                        <Archive className="h-4 w-4" />
+                                        <span>Remove</span>
+                                      </button>
+                                    </>
+                                  ) : (
                                     <button
                                       type="button"
-                                      onClick={() => {
-                                        setSelectedStudentForProfile(s);
-                                        setProfileModalOpen(true);
-                                      }}
-                                      className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-stamp-soft hover:bg-stamp/15 text-stamp-ink border border-stamp/20 text-xs font-medium rounded-md"
+                                      onClick={() => handleRestoreStudent(s)}
+                                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-accent/20 bg-accent-soft px-3 text-[13px] font-semibold text-light hover:bg-accent/15"
                                     >
-                                      <FileText className="w-3.5 h-3.5" />
-                                      <span>Profile</span>
+                                      <RotateCcw className="h-3.5 w-3.5" />
+                                      <span>Restore</span>
                                     </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setSelectedStudentForTransfer(s);
-                                        setTransferModalOpen(true);
-                                      }}
-                                      className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-ochre-soft hover:bg-ochre/20 text-ochre-ink border border-ochre/25 text-xs font-semibold rounded-md"
-                                    >
-                                      <ArrowRightLeft className="w-3.5 h-3.5" />
-                                      <span>Transfer</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => openStudentBatches(s)}
-                                      className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-semibold rounded-md"
-                                      title="Add or remove this student from batches"
-                                    >
-                                      <Layers className="w-3.5 h-3.5" />
-                                      <span>Batches</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => setArchiveModalStudent(s)}
-                                      className="px-3 min-h-[44px] text-ink-subtle hover:text-terracotta-ink hover:bg-terracotta-soft/50 rounded-md inline-flex items-center justify-center gap-1"
-                                      title="Remove student (keeps academic and fee records)"
-                                      aria-label={`Remove ${s.full_name}`}
-                                    >
-                                      <Archive className="w-4 h-4" />
-                                      <span>Remove</span>
-                                    </button>
-                                  </>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleRestoreStudent(s)}
-                                    className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-stamp-soft hover:bg-stamp/15 text-stamp-ink border border-stamp/20 text-xs font-semibold rounded-md"
-                                  >
-                                    <RotateCcw className="w-3.5 h-3.5" />
-                                    <span>Restore</span>
-                                  </button>
-                                )}
+                                  )}
+                                </div>
                               </td>
                             </tr>
                           );
@@ -2861,18 +3011,18 @@ export default function InstituteAdminDashboard() {
 
               {/* Pagination Controls */}
               {studentFilterTotal > 0 && (
-                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 panel text-xs text-ink-muted">
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 py-3 panel text-xs text-light-muted">
                   <div className="tnum">
                     Showing{" "}
-                    <span className="font-semibold text-ink">
+                    <span className="font-semibold text-light">
                       {((studentPage - 1) * STUDENTS_PER_PAGE) + 1}
                     </span>{" "}
                     to{" "}
-                    <span className="font-semibold text-ink">
+                    <span className="font-semibold text-light">
                       {Math.min(studentPage * STUDENTS_PER_PAGE, studentFilterTotal)}
                     </span>{" "}
                     of{" "}
-                    <span className="font-semibold text-ink font-mono">{studentFilterTotal}</span> students
+                    <span className="font-semibold text-light tnum">{studentFilterTotal}</span> students
                   </div>
 
                   <div className="flex items-center gap-2">
@@ -2880,13 +3030,13 @@ export default function InstituteAdminDashboard() {
                       type="button"
                       onClick={() => setStudentPage(p => Math.max(1, p - 1))}
                       disabled={studentPage === 1}
-                      className="px-3 min-h-[44px] rounded-md border border-rule-strong bg-paper text-ink hover:bg-well disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1"
+                      className="px-3 min-h-[44px] rounded-md border border-light/20 bg-deep text-light hover:bg-surface-2 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1"
                     >
                       <ChevronLeft className="w-3.5 h-3.5" />
                       <span>Prev</span>
                     </button>
 
-                    <span className="px-3 py-1.5 rounded-md bg-well border border-rule font-mono text-[11px] text-ink tnum">
+                    <span className="px-3 py-1.5 rounded-md bg-surface-2 border border-light/10 tnum text-[11px] text-light tnum">
                       {studentPage} / {totalStudentPages}
                     </span>
 
@@ -2894,7 +3044,7 @@ export default function InstituteAdminDashboard() {
                       type="button"
                       onClick={() => setStudentPage(p => Math.min(totalStudentPages, p + 1))}
                       disabled={studentPage >= totalStudentPages}
-                      className="px-3 min-h-[44px] rounded-md border border-rule-strong bg-paper text-ink hover:bg-well disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1"
+                      className="px-3 min-h-[44px] rounded-md border border-light/20 bg-deep text-light hover:bg-surface-2 disabled:opacity-40 disabled:cursor-not-allowed inline-flex items-center gap-1"
                     >
                       <span>Next</span>
                       <ChevronRight className="w-3.5 h-3.5" />
@@ -2910,42 +3060,41 @@ export default function InstituteAdminDashboard() {
           {/* ============================================================ */}
           {activeTab === "teachers" && (
             <div className="space-y-6 fade-in">
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-rule">
-                <div>
-                  <h2 className="font-serif text-2xl font-medium text-ink">Teachers &amp; Staff</h2>
-                  <p className="text-xs text-ink-muted mt-0.5">
-                    Faculty accounts scoped strictly to their assigned cohorts
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setShowNewTeacherModal(true)}
-                  className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-lg"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Add Teacher Account</span>
-                </button>
-              </div>
+              <PageHeader
+                eyebrow="Teachers"
+                title="Teachers"
+                sentence="Faculty accounts scoped strictly to their assigned cohorts."
+                actions={
+                  <button
+                    type="button"
+                    onClick={() => setShowNewTeacherModal(true)}
+                    className="btn-primary"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    <span>Add teacher</span>
+                  </button>
+                }
+              />
 
               {/* Mobile Stacked Cards */}
               <div className="md:hidden space-y-3">
                 {teachers.length === 0 ? (
-                  <div className="panel py-8 text-center text-ink-muted text-xs px-4">
+                  <div className="panel py-8 text-center text-light-muted text-xs px-4">
                     No faculty members registered yet. Tap &quot;Add Teacher Account&quot; to create credentials.
                   </div>
                 ) : (
                   teachers.map(t => (
                     <div
                       key={t.id}
-                      className="bg-sheet border border-rule border-l-[3px] border-l-stamp rounded-xl p-4 space-y-2.5"
+                      className="bg-surface-1 border border-light/10 border-l-[3px] border-l-accent rounded-[12px] p-4 space-y-2.5"
                     >
-                      <div className="font-serif text-base font-medium text-ink">{t.full_name}</div>
-                      <div className="text-xs font-mono text-ink-muted break-all">{t.email}</div>
-                      <div className="text-xs font-mono text-ink-muted tnum">Phone: {t.phone || "-"}</div>
+                      <div className="text-base font-medium text-light">{t.full_name}</div>
+                      <div className="text-xs tnum text-light-muted break-all">{t.email}</div>
+                      <div className="text-xs tnum text-light-muted tnum">Phone: {t.phone || "-"}</div>
                       <div className="flex items-center justify-between gap-2 pt-1">
                         <span
                           className={`text-[11px] font-semibold uppercase tracking-wider ${
-                            t.is_active === false ? "text-ink-subtle" : "text-stamp-ink"
+                            t.is_active === false ? "text-light-subtle" : "text-light"
                           }`}
                         >
                           {t.is_active === false ? "Deactivated" : "Active"}
@@ -2954,7 +3103,7 @@ export default function InstituteAdminDashboard() {
                           type="button"
                           onClick={() => handleToggleTeacherActive(t)}
                           disabled={togglingTeacherId === t.id}
-                          className="px-3 min-h-[40px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-medium rounded-md disabled:opacity-50"
+                          className="px-3 min-h-[44px] bg-deep hover:bg-surface-2 text-light border border-light/20 text-xs font-medium rounded-md disabled:opacity-50"
                         >
                           {togglingTeacherId === t.id
                             ? "Saving..."
@@ -2963,36 +3112,36 @@ export default function InstituteAdminDashboard() {
                             : "Deactivate"}
                         </button>
                       </div>
-                      <div className="pt-2 border-t border-rule space-y-2">
+                      <div className="pt-2 border-t border-light/10 space-y-2">
                         {t.assigned_batches?.length > 0 ? (
                           <div className="flex flex-wrap gap-1.5">
                             {t.assigned_batches.map(b => (
                               <span
                                 key={b.id}
-                                className="px-2 py-0.5 rounded-md bg-well text-ink text-[11px] font-medium border border-rule"
+                                className="px-2 py-0.5 rounded-md bg-surface-2 text-light text-[11px] font-medium border border-light/10"
                               >
                                 {b.name}
                               </span>
                             ))}
                           </div>
                         ) : (
-                          <span className="text-xs text-ink-subtle italic">No batches assigned yet</span>
+                          <span className="text-xs text-light-subtle">No batches assigned yet</span>
                         )}
                         <div className="flex gap-2 pt-1">
                           <button
                             type="button"
                             disabled={generatingTeacherLinkId === t.id}
                             onClick={() => handleCopyTeacherInviteLink(t, false)}
-                            className="flex-1 min-h-[40px] px-2.5 rounded-md bg-paper border border-rule-strong text-xs font-medium text-ink inline-flex items-center justify-center gap-1"
+                            className="flex-1 min-h-[44px] px-2.5 rounded-md bg-deep border border-light/20 text-xs font-medium text-light inline-flex items-center justify-center gap-1"
                           >
-                            <Link2 className="w-3.5 h-3.5 text-stamp-ink" />
+                            <Link2 className="w-3.5 h-3.5 text-light" />
                             <span>Copy Invite Link</span>
                           </button>
                           <button
                             type="button"
                             disabled={generatingTeacherLinkId === t.id}
                             onClick={() => handleCopyTeacherInviteLink(t, true)}
-                            className="flex-1 min-h-[40px] px-2.5 rounded-md bg-stamp-soft border border-stamp/20 text-xs font-medium text-stamp-ink inline-flex items-center justify-center gap-1"
+                            className="flex-1 min-h-[44px] px-2.5 rounded-md bg-accent-soft border border-accent/20 text-xs font-medium text-light inline-flex items-center justify-center gap-1"
                           >
                             <MessageCircle className="w-3.5 h-3.5" />
                             <span>WhatsApp Link</span>
@@ -3008,7 +3157,7 @@ export default function InstituteAdminDashboard() {
               <div className="hidden md:block panel overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm border-collapse">
-                    <thead className="bg-well text-ink-muted text-[11px] uppercase tracking-wider font-semibold border-b border-rule">
+                    <thead className="bg-surface-2 text-light-muted text-[11px] uppercase tracking-wider font-semibold border-b border-light/10">
                       <tr>
                         <th className="py-3 px-4">Faculty Name</th>
                         <th className="py-3 px-4">Email</th>
@@ -3018,40 +3167,40 @@ export default function InstituteAdminDashboard() {
                         <th className="py-3 px-4 text-right">Setup Invite</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-rule">
+                    <tbody className="divide-y divide-light/10">
                       {teachers.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="py-10 text-center text-ink-muted text-xs">
+                          <td colSpan={6} className="py-10 text-center text-light-muted text-xs">
                             No faculty members registered yet. Click &quot;Add Teacher Account&quot; to create credentials.
                           </td>
                         </tr>
                       ) : (
                         teachers.map(t => (
-                          <tr key={t.id} className="hover:bg-paper transition-colors">
-                            <td className="py-3 px-4 font-semibold text-ink">{t.full_name}</td>
-                            <td className="py-3 px-4 text-xs font-mono text-ink-muted">{t.email}</td>
-                            <td className="py-3 px-4 text-xs font-mono text-ink-muted tnum">{t.phone || "-"}</td>
-                            <td className="py-3 px-4 text-xs text-ink">
+                          <tr key={t.id} className="hover:bg-surface-2 ">
+                            <td className="py-3 px-4 font-semibold text-light">{t.full_name}</td>
+                            <td className="py-3 px-4 text-xs tnum text-light-muted">{t.email}</td>
+                            <td className="py-3 px-4 text-xs tnum text-light-muted tnum">{t.phone || "-"}</td>
+                            <td className="py-3 px-4 text-xs text-light">
                               {t.assigned_batches?.length > 0 ? (
                                 <div className="flex flex-wrap gap-1.5">
                                   {t.assigned_batches.map(b => (
                                     <span
                                       key={b.id}
-                                      className="px-2 py-0.5 rounded-md bg-well text-ink text-[11px] font-medium border border-rule"
+                                      className="px-2 py-0.5 rounded-md bg-surface-2 text-light text-[11px] font-medium border border-light/10"
                                     >
                                       {b.name}
                                     </span>
                                   ))}
                                 </div>
                               ) : (
-                                <span className="text-ink-subtle italic">No batches assigned yet</span>
+                                <span className="text-light-subtle">No batches assigned yet</span>
                               )}
                             </td>
                             <td className="py-3 px-4 text-center whitespace-nowrap">
                               <div className="inline-flex flex-col items-center gap-1">
                                 <span
                                   className={`text-[11px] font-semibold uppercase tracking-wider ${
-                                    t.is_active === false ? "text-ink-subtle" : "text-stamp-ink"
+                                    t.is_active === false ? "text-light-subtle" : "text-light"
                                   }`}
                                 >
                                   {t.is_active === false ? "Deactivated" : "Active"}
@@ -3060,7 +3209,7 @@ export default function InstituteAdminDashboard() {
                                   type="button"
                                   onClick={() => handleToggleTeacherActive(t)}
                                   disabled={togglingTeacherId === t.id}
-                                  className="px-2.5 min-h-[36px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-md text-[11px] font-medium disabled:opacity-50"
+                                  className="px-2.5 min-h-[36px] bg-deep hover:bg-surface-2 text-light border border-light/20 rounded-md text-[11px] font-medium disabled:opacity-50"
                                 >
                                   {togglingTeacherId === t.id
                                     ? "Saving..."
@@ -3076,16 +3225,16 @@ export default function InstituteAdminDashboard() {
                                   type="button"
                                   disabled={generatingTeacherLinkId === t.id}
                                   onClick={() => handleCopyTeacherInviteLink(t, false)}
-                                  className="px-2.5 min-h-[38px] bg-paper hover:bg-well border border-rule-strong rounded-md text-xs font-medium text-ink inline-flex items-center gap-1"
+                                  className="px-2.5 min-h-[38px] bg-deep hover:bg-surface-2 border border-light/20 rounded-md text-xs font-medium text-light inline-flex items-center gap-1"
                                 >
-                                  <Link2 className="w-3.5 h-3.5 text-stamp-ink" />
+                                  <Link2 className="w-3.5 h-3.5 text-light" />
                                   <span>Invite Link</span>
                                 </button>
                                 <button
                                   type="button"
                                   disabled={generatingTeacherLinkId === t.id}
                                   onClick={() => handleCopyTeacherInviteLink(t, true)}
-                                  className="px-2.5 min-h-[38px] bg-stamp-soft hover:bg-stamp hover:text-white border border-stamp/20 rounded-md text-xs font-medium text-stamp-ink inline-flex items-center gap-1"
+                                  className="px-2.5 min-h-[38px] bg-accent-soft hover:bg-accent hover:text-deep border border-accent/20 rounded-md text-xs font-medium text-light inline-flex items-center gap-1"
                                   title="Share invite link on WhatsApp"
                                 >
                                   <MessageCircle className="w-3.5 h-3.5" />
@@ -3108,77 +3257,73 @@ export default function InstituteAdminDashboard() {
           {/* ============================================================ */}
           {activeTab === "fees" && (
             <div className="space-y-6 fade-in">
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-4 border-b border-rule">
-                <div>
-                  <h2 className="font-serif text-2xl font-medium text-ink">Fee Invoices &amp; Payments</h2>
-                  <p className="text-xs text-ink-muted mt-0.5">
-                    Issue tuition invoices, record cash or online payments, and print branded receipts
-                  </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <a
-                    href={`/api/fees/export?format=csv${feeFilterBatchId ? `&batch_id=${feeFilterBatchId}` : ""}`}
-                    download
-                    className="btn-folio inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
-                    title="Export Unpaid Defaulters as CSV"
-                  >
-                    <Download className="w-3.5 h-3.5 text-ink-muted" />
-                    <span>Export CSV</span>
-                  </a>
-                  <a
-                    href={`/api/fees/export?format=xlsx${feeFilterBatchId ? `&batch_id=${feeFilterBatchId}` : ""}`}
-                    download
-                    className="btn-folio inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
-                    title="Export Unpaid Defaulters as Excel Spreadsheet"
-                  >
-                    <Download className="w-3.5 h-3.5 text-stamp-ink" />
-                    <span>Export Excel</span>
-                  </a>
-                  <button
-                    type="button"
-                    onClick={openBulkInvoiceModal}
-                    className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
-                  >
-                    <FileSpreadsheet className="w-4 h-4 text-stamp-ink" />
-                    <span>Bulk Issue by Batch</span>
-                  </button>
-                  <a
-                    href={`/api/fees/export?scope=invoices&format=csv${feeFilterBatchId ? `&batch_id=${feeFilterBatchId}` : ""}`}
-                    download
-                    className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
-                    title="Export every invoice as CSV"
-                  >
-                    <Download className="w-3.5 h-3.5 text-ink-muted" />
-                    <span>Export invoices</span>
-                  </a>
-                  <a
-                    href={`/api/fees/export?scope=payments&format=csv${feeFilterBatchId ? `&batch_id=${feeFilterBatchId}` : ""}`}
-                    download
-                    className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
-                    title="Export recorded payments as CSV"
-                  >
-                    <Download className="w-3.5 h-3.5 text-ink-muted" />
-                    <span>Export payments</span>
-                  </a>
-                  <a
-                    href="/api/fees/gst-summary?format=csv"
-                    download
-                    className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
-                    title="GST collected in the last 12 months, by month and rate"
-                  >
-                    <Download className="w-3.5 h-3.5 text-ink-muted" />
-                    <span>GST summary</span>
-                  </a>
-                  <button
-                    type="button"
-                    onClick={openNewInvoiceModal}
-                    className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-lg"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Issue Fee Invoice</span>
-                  </button>
-                </div>
-              </div>
+              <PageHeader
+                eyebrow="Fees"
+                title="Fees"
+                sentence="Issue tuition invoices, record cash or online payments, and print branded receipts."
+                actions={
+                  <>
+                    <button
+                      type="button"
+                      onClick={openBulkInvoiceModal}
+                      className="btn-secondary"
+                    >
+                      <FileSpreadsheet className="h-4 w-4 text-light-muted" aria-hidden="true" />
+                      <span>Bulk issue by batch</span>
+                    </button>
+                    <OriginMenu
+                      label="Export fee records"
+                      align="end"
+                      items={[
+                        {
+                          label: "Unpaid defaulters (CSV)",
+                          icon: Download,
+                          onSelect: () => triggerDownload(`/api/fees/export?format=csv${feeFilterBatchId ? `&batch_id=${feeFilterBatchId}` : ""}`),
+                        },
+                        {
+                          label: "Unpaid defaulters (Excel)",
+                          icon: Download,
+                          onSelect: () => triggerDownload(`/api/fees/export?format=xlsx${feeFilterBatchId ? `&batch_id=${feeFilterBatchId}` : ""}`),
+                        },
+                        {
+                          label: "All invoices (CSV)",
+                          icon: Download,
+                          separatorBefore: true,
+                          onSelect: () => triggerDownload(`/api/fees/export?scope=invoices&format=csv${feeFilterBatchId ? `&batch_id=${feeFilterBatchId}` : ""}`),
+                        },
+                        {
+                          label: "Recorded payments (CSV)",
+                          icon: Download,
+                          onSelect: () => triggerDownload(`/api/fees/export?scope=payments&format=csv${feeFilterBatchId ? `&batch_id=${feeFilterBatchId}` : ""}`),
+                        },
+                        {
+                          label: "GST summary (CSV)",
+                          icon: Download,
+                          separatorBefore: true,
+                          onSelect: () => triggerDownload("/api/fees/gst-summary?format=csv"),
+                        },
+                      ]}
+                      trigger={
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                        >
+                          <Download className="h-4 w-4 text-light-muted" aria-hidden="true" />
+                          <span>Export</span>
+                        </button>
+                      }
+                    />
+                    <button
+                      type="button"
+                      onClick={openNewInvoiceModal}
+                      className="btn-primary"
+                    >
+                      <Plus className="h-4 w-4" aria-hidden="true" />
+                      <span>Issue fee invoice</span>
+                    </button>
+                  </>
+                }
+              />
 
               <UsageBanners
                 trialState={trialState}
@@ -3202,11 +3347,11 @@ export default function InstituteAdminDashboard() {
               />
 
               {/* Filter Bar: Batch & Status */}
-              <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-sheet p-3.5 rounded-lg border border-rule">
+              <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-surface-1 p-3.5 rounded-lg border border-light/10">
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="flex items-center gap-2">
-                    <Filter className="w-3.5 h-3.5 text-ink-subtle" />
-                    <label htmlFor="fee-filter-batch" className="text-xs text-ink-muted font-medium">
+                    <Filter className="w-3.5 h-3.5 text-light-subtle" />
+                    <label htmlFor="fee-filter-batch" className="text-xs text-light-muted font-medium">
                       Batch:
                     </label>
                     <select
@@ -3223,7 +3368,7 @@ export default function InstituteAdminDashboard() {
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <label htmlFor="fee-filter-status" className="text-xs text-ink-muted font-medium">
+                    <label htmlFor="fee-filter-status" className="text-xs text-light-muted font-medium">
                       Status:
                     </label>
                     <select
@@ -3233,6 +3378,7 @@ export default function InstituteAdminDashboard() {
                       className={SELECT_CLASS}
                     >
                       <option value="">All Statuses</option>
+                      <option value="overdue">Overdue Only</option>
                       <option value="unpaid">Unpaid Only</option>
                       <option value="partial">Partially Paid</option>
                       <option value="paid">Fully Paid</option>
@@ -3241,28 +3387,28 @@ export default function InstituteAdminDashboard() {
                   </div>
                 </div>
 
-                <div className="text-xs text-ink-muted font-mono tnum self-end sm:self-auto">
-                  Showing <span className="text-ink font-semibold">{filteredInvoices.length}</span> of {invoices.length} invoices
+                <div className="text-xs text-light-muted tnum self-end sm:self-auto">
+                  Showing <span className="text-light font-semibold">{filteredInvoices.length}</span> of {invoices.length} invoices
                 </div>
               </div>
 
               {/* Cohort Financial Summary Banner (if batch filter active) */}
               {feeFilterBatchId && (
-                <div className="p-4 bg-well/70 border border-rule rounded-lg flex flex-wrap items-center justify-between text-xs gap-3">
-                  <span className="font-semibold text-stamp-ink flex items-center gap-1.5">
+                <div className="p-4 bg-surface-2/70 border border-light/10 rounded-lg flex flex-wrap items-center justify-between text-xs gap-3">
+                  <span className="font-semibold text-light flex items-center gap-1.5">
                     <Layers className="w-3.5 h-3.5" />
                     <span>Batch Ledger: {batches.find(b => b.id === feeFilterBatchId)?.name}</span>
                   </span>
-                  <div className="flex flex-wrap items-center gap-5 font-mono tnum">
+                  <div className="flex flex-wrap items-center gap-5 tnum">
                     <span>
-                      Due: <strong className="text-ink">{formatCurrency(filteredFeeDuePaise)}</strong>
+                      Due: <strong className="text-light">{formatCurrency(filteredFeeDuePaise)}</strong>
                     </span>
                     <span>
-                      Paid: <strong className="text-stamp-ink">{formatCurrency(filteredFeePaidPaise)}</strong>
+                      Paid: <strong className="text-light">{formatCurrency(filteredFeePaidPaise)}</strong>
                     </span>
                     <span>
                       Outstanding:{" "}
-                      <strong className="text-ochre-ink">
+                      <strong className="text-light-muted">
                         {formatCurrency(Math.max(0, filteredFeeDuePaise - filteredFeePaidPaise))}
                       </strong>
                     </span>
@@ -3281,7 +3427,7 @@ export default function InstituteAdminDashboard() {
               {/* Mobile Stacked Fee Cards (Attio 3px semantic left accent) */}
               <div className="md:hidden space-y-3">
                 {filteredInvoices.length === 0 ? (
-                  <div className="panel py-8 text-center text-ink-muted text-xs">
+                  <div className="panel py-8 text-center text-light-muted text-xs">
                     No fee invoices found matching your filter criteria.
                   </div>
                 ) : (
@@ -3289,88 +3435,79 @@ export default function InstituteAdminDashboard() {
                     const balancePaise = Number(inv.amount_due) - Number(inv.amount_paid);
                     const isPaid = inv.status === "paid";
                     const leftBorder = isPaid
-                      ? "border-l-stamp"
+                      ? "border-l-accent"
                       : inv.status === "partial"
-                      ? "border-l-ochre"
-                      : "border-l-terracotta";
+                      ? "border-l-light-muted"
+                      : "border-l-danger";
                     return (
                       <div
                         key={inv.id}
-                        className={`bg-sheet border border-rule border-l-[3px] ${leftBorder} rounded-xl p-4 space-y-3`}
+                        className={`bg-surface-1 border border-light/10 border-l-[3px] ${leftBorder} rounded-[12px] p-4 space-y-3`}
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <div className="font-mono text-xs font-semibold text-ink-muted tnum">
+                            <div className="tnum text-xs font-semibold text-light-muted tnum">
                               #{inv.invoice_no}
                             </div>
-                            <div className="font-serif text-base font-medium text-ink mt-0.5">
+                            <div className="text-base font-medium text-light mt-0.5">
                               {inv.student?.full_name}
                             </div>
-                            <div className="text-[11px] text-ink-muted">
+                            <div className="text-[11px] text-light-muted">
                               {inv.student?.batches?.name || "General"} · {inv.title}
                             </div>
                           </div>
                           <span
                             className={`px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase shrink-0 ${
                               isPaid
-                                ? "bg-stamp-soft text-stamp-ink"
+                                ? "bg-accent-soft text-light"
                                 : inv.status === "cancelled"
-                                ? "bg-well text-ink-subtle"
+                                ? "bg-surface-2 text-light-subtle"
                                 : inv.status === "partial"
-                                ? "bg-ochre-soft text-ochre-ink"
-                                : "bg-terracotta-soft text-terracotta-ink"
+                                ? "bg-surface-2 text-light-muted"
+                                : "bg-danger-soft text-danger"
                             }`}
                           >
                             {inv.status}
                           </span>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-rule text-xs">
+                        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-light/10 text-xs">
                           <div>
-                            <span className="text-ink-subtle block text-[11px] uppercase">Amount Due</span>
-                            <span className="font-mono font-semibold text-ink tnum">
+                            <span className="text-light-subtle block text-[11px] uppercase">Amount Due</span>
+                            <span className="tnum font-semibold text-light tnum">
                               {formatCurrency(inv.amount_due)}
                             </span>
                           </div>
                           <div className="text-right">
-                            <span className="text-ink-subtle block text-[11px] uppercase">Paid</span>
-                            <span className="font-mono font-semibold text-stamp-ink tnum">
+                            <span className="text-light-subtle block text-[11px] uppercase">Paid</span>
+                            <span className="tnum font-semibold text-light tnum">
                               {formatCurrency(inv.amount_paid)}
                             </span>
                           </div>
                         </div>
 
                         <div className="flex items-center justify-between text-[11px]">
-                          <span className="text-ink-subtle uppercase tracking-wider">Fee status</span>
+                          <span className="text-light-subtle uppercase tracking-wider">Fee status</span>
                           <span className={`font-semibold ${feeDeliveryStatus(inv).tone}`}>
                             {feeDeliveryStatus(inv).label}
                           </span>
                         </div>
 
-                        <div className="pt-2 border-t border-rule flex flex-wrap items-center gap-2">
-                          {!isPaid && (
+                        <div className="pt-2 border-t border-light/10 flex flex-wrap items-center gap-2">
+                          {inv.status !== "paid" && inv.status !== "cancelled" && (
                             <>
                               <button
                                 type="button"
                                 onClick={() => handleSendFeeReminder(inv)}
                                 disabled={sendingReminderId === inv.id || isQuotaReached}
-                                className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-stamp-soft text-stamp-ink border border-stamp/20 disabled:opacity-40 text-xs font-medium rounded-md"
+                                className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-accent-soft text-light border border-accent/20 disabled:opacity-40 text-xs font-medium rounded-md"
                               >
                                 {isQuotaReached ? <Lock className="w-3 h-3" /> : <Send className="w-3 h-3" />}
                                 <span>{sendingReminderId === inv.id ? "Sending..." : "Reminder"}</span>
                               </button>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setSelectedInvoiceForPayment(inv);
-                                  setPaymentForm({
-                                    amount: (balancePaise / 100).toString(),
-                                    payment_mode: "cash",
-                                    reference_no: "",
-                                    notes: "",
-                                  });
-                                  setShowPaymentModal(true);
-                                }}
+                                onClick={() => openCollectModal(inv)}
                                 className="px-3 min-h-[44px] btn-solid text-xs font-semibold rounded-lg"
                               >
                                 Collect
@@ -3382,7 +3519,7 @@ export default function InstituteAdminDashboard() {
                               <button
                                 type="button"
                                 onClick={() => openEditInvoice(inv)}
-                                className="px-3 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-medium rounded-md"
+                                className="px-3 min-h-[44px] bg-deep hover:bg-surface-2 text-light border border-light/20 text-xs font-medium rounded-md"
                                 title="Edit the title, amount or due date"
                               >
                                 Edit
@@ -3391,7 +3528,7 @@ export default function InstituteAdminDashboard() {
                                 type="button"
                                 onClick={() => handleCancelInvoice(inv)}
                                 disabled={cancellingInvoiceId === inv.id}
-                                className="px-3 min-h-[44px] bg-paper hover:bg-terracotta-soft text-terracotta-ink border border-rule-strong text-xs font-medium rounded-md disabled:opacity-50"
+                                className="px-3 min-h-[44px] bg-deep hover:bg-danger-soft text-danger border border-light/20 text-xs font-medium rounded-md disabled:opacity-50"
                                 title="Cancel this invoice"
                               >
                                 {cancellingInvoiceId === inv.id ? "Cancelling..." : "Cancel"}
@@ -3405,7 +3542,7 @@ export default function InstituteAdminDashboard() {
                               setModalDocType("invoice");
                               setReceiptModalOpen(true);
                             }}
-                            className="ml-auto px-3 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-medium rounded-md"
+                            className="ml-auto px-3 min-h-[44px] bg-deep hover:bg-surface-2 text-light border border-light/20 text-xs font-medium rounded-md"
                           >
                             Print Invoice
                           </button>
@@ -3417,131 +3554,136 @@ export default function InstituteAdminDashboard() {
               </div>
 
               {/* Desktop Ledger Table */}
-              <div className="hidden md:block panel overflow-hidden">
-                <div className="overflow-x-auto max-h-[65vh]">
-                  <table className="w-full text-left text-sm border-collapse">
-                    <thead className="bg-well text-ink-muted text-[11px] uppercase tracking-wider font-semibold sticky top-0 z-10 border-b border-rule">
+              <div className="panel hidden overflow-hidden md:block">
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[1080px] border-collapse text-left text-sm">
+                    <thead className="border-b border-light/10 bg-surface-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
                       <tr>
-                        <th className="py-3 px-4">Invoice #</th>
-                        <th className="py-3 px-4">Student</th>
-                        <th className="py-3 px-4">Description</th>
-                        <th className="py-3 px-4 text-right">Amount Due</th>
-                        <th className="py-3 px-4 text-right">Paid</th>
-                        <th className="py-3 px-4 text-center">Status</th>
-                        <th className="py-3 px-4 text-center">Fee status</th>
-                        <th className="py-3 px-4 text-right">Actions</th>
+                        <th className="whitespace-nowrap px-4 py-3">Invoice #</th>
+                        <th className="px-4 py-3">Student</th>
+                        <th className="px-4 py-3">Description</th>
+                        <th className="whitespace-nowrap px-4 py-3 text-right">Amount due</th>
+                        <th className="whitespace-nowrap px-4 py-3 text-right">Paid</th>
+                        <th className="whitespace-nowrap px-4 py-3 text-center">Status</th>
+                        <th className="whitespace-nowrap px-4 py-3">Fee status</th>
+                        <th className="whitespace-nowrap px-4 py-3 text-right">Actions</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-rule">
+                    <tbody className="divide-y divide-light/10">
                       {filteredInvoices.length === 0 ? (
                         <tr>
-                          <td colSpan={8} className="py-10 text-center text-ink-muted text-xs">
+                          <td colSpan={8} className="px-4 py-12 text-center text-[13px] text-light-muted">
                             No fee invoices found matching your filter criteria.
                           </td>
                         </tr>
                       ) : (
-                        paginatedInvoices.map(inv => {
+                        paginatedInvoices.map((inv) => {
                           const balancePaise = Number(inv.amount_due) - Number(inv.amount_paid);
                           const isPaid = inv.status === "paid";
+                          const printInvoice = () => {
+                            setModalDocData(inv);
+                            setModalDocType("invoice");
+                            setReceiptModalOpen(true);
+                          };
+                          const moreItems = [];
+                          if (inv.status !== "cancelled" && Number(inv.amount_paid) === 0) {
+                            moreItems.push({
+                              label: "Edit invoice",
+                              onSelect: () => openEditInvoice(inv),
+                            });
+                            moreItems.push({
+                              label: cancellingInvoiceId === inv.id ? "Cancelling..." : "Cancel invoice",
+                              danger: true,
+                              disabled: cancellingInvoiceId === inv.id,
+                              onSelect: () => handleCancelInvoice(inv),
+                            });
+                          }
+                          moreItems.push({
+                            label: "Print invoice",
+                            icon: FileText,
+                            separatorBefore: moreItems.length > 0,
+                            onSelect: printInvoice,
+                          });
                           return (
-                            <tr key={inv.id} className="hover:bg-paper transition-colors">
-                              <td className="py-3 px-4 font-mono text-xs font-semibold text-ink tnum">
+                            <tr key={inv.id} className="align-middle hover:bg-surface-2/70">
+                              <td className="tnum whitespace-nowrap px-4 py-4 text-[13px] font-semibold text-light">
                                 {inv.invoice_no}
                               </td>
-                              <td className="py-3 px-4">
-                                <div className="font-semibold text-ink">{inv.student?.full_name}</div>
-                                <div className="text-[11px] text-ink-muted">{inv.student?.batches?.name}</div>
+                              <td className="px-4 py-4">
+                                <div className="text-[15px] font-semibold leading-snug text-light">
+                                  {inv.student?.full_name}
+                                </div>
+                                <div className="mt-0.5 text-xs text-light-muted">
+                                  {inv.student?.batches?.name || "General"}
+                                </div>
                               </td>
-                              <td className="py-3 px-4 text-xs text-ink-muted">{inv.title}</td>
-                              <td className="py-3 px-4 text-right font-mono font-semibold text-ink tnum">
+                              <td className="max-w-[220px] px-4 py-4 text-[13px] leading-snug text-light-muted">
+                                {inv.title}
+                              </td>
+                              <td className="tnum whitespace-nowrap px-4 py-4 text-right font-semibold text-light">
                                 {formatCurrency(inv.amount_due)}
                               </td>
-                              <td className="py-3 px-4 text-right font-mono text-stamp-ink font-semibold tnum">
+                              <td className="tnum whitespace-nowrap px-4 py-4 text-right font-semibold text-light">
                                 {formatCurrency(inv.amount_paid)}
                               </td>
-                              <td className="py-3 px-4 text-center">
+                              <td className="whitespace-nowrap px-4 py-4 text-center">
                                 <span
-                                  className={`inline-block px-2.5 py-0.5 rounded-md text-[11px] font-semibold uppercase ${
+                                  className={`inline-block rounded-full px-2.5 py-1 text-[11px] font-semibold uppercase ${
                                     isPaid
-                                      ? "bg-stamp-soft text-stamp-ink"
+                                      ? "bg-accent-soft text-accent"
                                       : inv.status === "cancelled"
-                                      ? "bg-well text-ink-subtle"
+                                      ? "bg-surface-2 text-light-subtle"
                                       : inv.status === "partial"
-                                      ? "bg-ochre-soft text-ochre-ink"
-                                      : "bg-terracotta-soft text-terracotta-ink"
+                                      ? "bg-surface-2 text-light-muted"
+                                      : "bg-danger-soft text-danger"
                                   }`}
                                 >
                                   {inv.status}
                                 </span>
                               </td>
-                              <td className="py-3 px-4 text-center">
-                                <span className={`text-[11px] font-semibold ${feeDeliveryStatus(inv).tone}`}>
+                              <td className="whitespace-nowrap px-4 py-4 text-xs font-medium">
+                                <span className={feeDeliveryStatus(inv).tone}>
                                   {feeDeliveryStatus(inv).label}
                                 </span>
                               </td>
-                              <td className="py-3 px-4 text-right space-x-2 whitespace-nowrap">
-                                {!isPaid && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleSendFeeReminder(inv)}
-                                      disabled={sendingReminderId === inv.id || isQuotaReached}
-                                      className="px-3 min-h-[44px] bg-stamp-soft hover:bg-stamp/15 disabled:opacity-40 text-stamp-ink border border-stamp/20 text-xs font-medium rounded-md inline-flex items-center gap-1"
-                                      title={isQuotaReached ? "WhatsApp quota reached" : "WhatsApp fee reminder to parent"}
-                                    >
-                                      {isQuotaReached ? <Lock className="w-3 h-3" /> : <Send className="w-3 h-3" />}
-                                      <span>{sendingReminderId === inv.id ? "Sending..." : "Reminder"}</span>
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setSelectedInvoiceForPayment(inv);
-                                        setPaymentForm({
-                                          amount: (balancePaise / 100).toString(),
-                                          payment_mode: "cash",
-                                          reference_no: "",
-                                          notes: "",
-                                        });
-                                        setShowPaymentModal(true);
-                                      }}
-                                      className="px-3 min-h-[44px] btn-solid text-xs font-semibold rounded-lg inline-flex items-center justify-center"
-                                    >
-                                      Collect
-                                    </button>
-                                  </>
-                                )}
-                                {inv.status !== "cancelled" && Number(inv.amount_paid) === 0 && (
-                                  <>
-                                    <button
-                                      type="button"
-                                      onClick={() => openEditInvoice(inv)}
-                                      className="px-3 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-medium rounded-md inline-flex items-center justify-center"
-                                      title="Edit the title, amount or due date"
-                                    >
-                                      Edit
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => handleCancelInvoice(inv)}
-                                      disabled={cancellingInvoiceId === inv.id}
-                                      className="px-3 min-h-[44px] bg-paper hover:bg-terracotta-soft text-terracotta-ink border border-rule-strong text-xs font-medium rounded-md inline-flex items-center justify-center disabled:opacity-50"
-                                      title="Cancel this invoice"
-                                    >
-                                      {cancellingInvoiceId === inv.id ? "Cancelling..." : "Cancel"}
-                                    </button>
-                                  </>
-                                )}
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setModalDocData(inv);
-                                    setModalDocType("invoice");
-                                    setReceiptModalOpen(true);
-                                  }}
-                                  className="px-3 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-medium rounded-md inline-flex items-center justify-center"
-                                >
-                                  Print Invoice
-                                </button>
+                              <td className="whitespace-nowrap px-4 py-4 text-right">
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  {inv.status !== "paid" && inv.status !== "cancelled" && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleSendFeeReminder(inv)}
+                                        disabled={sendingReminderId === inv.id || isQuotaReached}
+                                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-light/15 bg-surface-1 px-3 text-[13px] font-medium text-light hover:bg-surface-2 disabled:opacity-40"
+                                        title={isQuotaReached ? "WhatsApp quota reached" : "WhatsApp fee reminder to parent"}
+                                      >
+                                        {isQuotaReached ? <Lock className="h-3.5 w-3.5" /> : <Send className="h-3.5 w-3.5 text-light-muted" />}
+                                        <span>{sendingReminderId === inv.id ? "Sending..." : "Reminder"}</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => openCollectModal(inv)}
+                                        className="inline-flex min-h-[44px] items-center justify-center rounded-md border border-transparent bg-light px-3.5 text-[13px] font-semibold text-deep hover:bg-light/90"
+                                      >
+                                        Collect
+                                      </button>
+                                    </>
+                                  )}
+                                  <OriginMenu
+                                    label={`Invoice ${inv.invoice_no} actions`}
+                                    align="end"
+                                    items={moreItems}
+                                    trigger={
+                                      <button
+                                        type="button"
+                                        aria-label={`More actions for invoice ${inv.invoice_no}`}
+                                        className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-light/15 bg-surface-1 px-2.5 text-light hover:bg-surface-2"
+                                      >
+                                        <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                                      </button>
+                                    }
+                                  />
+                                </div>
                               </td>
                             </tr>
                           );
@@ -3554,12 +3696,12 @@ export default function InstituteAdminDashboard() {
 
               {/* Recent receipts, with reversal for a mistyped collection */}
               <div className="panel overflow-hidden">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 border-b border-rule">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-4 py-3 border-b border-light/10">
                   <div>
-                    <h3 className="text-xs font-semibold text-ink uppercase tracking-wider">
+                    <h3 className="text-xs font-semibold text-light uppercase tracking-wider">
                       Recorded Receipts
                     </h3>
-                    <p className="text-[11px] text-ink-muted mt-0.5">
+                    <p className="text-[11px] text-light-muted mt-0.5">
                       Reverse a receipt to correct a wrong amount or a wrong student
                     </p>
                   </div>
@@ -3567,9 +3709,9 @@ export default function InstituteAdminDashboard() {
                     type="button"
                     onClick={() => fetchRecentPayments(paymentsPage)}
                     disabled={loadingPayments}
-                    className="inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-md bg-paper hover:bg-well text-ink text-xs font-medium border border-rule-strong disabled:opacity-50 self-start sm:self-auto"
+                    className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-md bg-deep hover:bg-surface-2 text-light text-xs font-medium border border-light/20 disabled:opacity-50 self-start sm:self-auto"
                   >
-                    <RefreshCw className={`w-3.5 h-3.5 ${loadingPayments ? "animate-spin text-stamp-ink" : ""}`} />
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingPayments ? "animate-spin text-light" : ""}`} />
                     <span>Refresh</span>
                   </button>
                 </div>
@@ -3583,11 +3725,11 @@ export default function InstituteAdminDashboard() {
                 />
 
                 {recentPayments.length === 0 ? (
-                  <div className="py-8 text-center text-ink-muted text-xs">
+                  <div className="py-8 text-center text-light-muted text-xs">
                     {loadingPayments ? "Loading receipts..." : "No payments recorded yet."}
                   </div>
                 ) : (
-                  <div className="divide-y divide-rule">
+                  <div className="divide-y divide-light/10">
                     {recentPayments.map(payment => (
                       <div
                         key={payment.id}
@@ -3595,30 +3737,58 @@ export default function InstituteAdminDashboard() {
                       >
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-mono text-xs font-semibold text-ink tnum">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setModalDocData(payment);
+                                setModalDocType("receipt");
+                                setReceiptModalOpen(true);
+                              }}
+                              className="tnum text-xs font-semibold text-light underline-offset-4 hover:underline"
+                            >
                               {payment.receipt_no}
-                            </span>
-                            <span className="text-[11px] font-semibold uppercase text-ink-muted">
-                              {payment.payment_mode}
+                            </button>
+                            <span className="text-[11px] font-semibold uppercase text-light-muted">
+                              {formatPaymentModeLabel(payment.payment_mode)}
                             </span>
                           </div>
-                          <div className="text-xs text-ink mt-0.5 truncate">
+                          <div className="text-xs text-light mt-0.5 truncate">
                             {payment.student?.full_name || "Student"}
                             {payment.invoice?.invoice_no ? (
-                              <span className="text-ink-subtle"> · {payment.invoice.invoice_no}</span>
+                              <span className="text-light-subtle"> · {payment.invoice.invoice_no}</span>
                             ) : null}
                           </div>
-                          <div className="text-[11px] text-ink-subtle tnum">{formatDate(payment.payment_date)}</div>
+                          <div className="text-[11px] text-light-subtle tnum">{formatDate(payment.payment_date)}</div>
                         </div>
-                        <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                          <span className="font-mono font-semibold text-stamp-ink tnum">
+                        <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0">
+                          <span className="tnum font-semibold text-light mr-1">
                             {formatCurrency(payment.amount)}
                           </span>
                           <button
                             type="button"
+                            onClick={() => handleSendReceiptWhatsApp(payment)}
+                            disabled={
+                              sendingReceiptId === payment.id ||
+                              !payment.student?.guardian_phone ||
+                              isQuotaReached
+                            }
+                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-accent/25 bg-accent-soft px-3 text-xs font-semibold text-light hover:bg-accent hover:text-deep disabled:opacity-40"
+                            title={
+                              !payment.student?.guardian_phone
+                                ? "No guardian phone saved"
+                                : isQuotaReached
+                                ? "Yearly credit allowance reached"
+                                : "Send payment receipt on WhatsApp"
+                            }
+                          >
+                            <Send className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{sendingReceiptId === payment.id ? "Sending..." : "Send Receipt"}</span>
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => handleReversePayment(payment)}
                             disabled={reversingPaymentId === payment.id}
-                            className="px-3 min-h-[40px] bg-paper hover:bg-terracotta-soft text-terracotta-ink border border-rule-strong text-xs font-medium rounded-md disabled:opacity-50"
+                            className="px-3 min-h-[44px] bg-deep hover:bg-danger-soft text-danger border border-light/20 text-xs font-medium rounded-md disabled:opacity-50"
                             title="Delete this receipt and recompute the invoice balance"
                           >
                             {reversingPaymentId === payment.id ? "Reversing..." : "Reverse"}
@@ -3644,24 +3814,30 @@ export default function InstituteAdminDashboard() {
           {/* ============================================================ */}
           {activeTab === "messages" && (
             <div className="space-y-6 fade-in">
-              {/* Monthly Quota Governance Meter */}
+              <PageHeader
+                eyebrow="Messages"
+                title="Messages"
+                sentence="Track WhatsApp delivery jobs, manage utility templates, and monitor your yearly credit allowance."
+              />
+
+              {/* Yearly Credit Governance Meter */}
               <div className="p-5 sm:p-6 panel space-y-4">
                 <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-md bg-stamp-soft text-stamp-ink border border-stamp/20 flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-md bg-accent-soft text-light border border-accent/20 flex items-center justify-center shrink-0">
                       <MessageSquare className="w-5 h-5" />
                     </div>
                     <div>
-                      <h2 className="font-serif text-lg font-medium text-ink">
-                        Monthly WhatsApp Usage &amp; Governance
+                      <h2 className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em] text-light">
+                        Yearly WhatsApp Credits &amp; Usage
                       </h2>
-                      <p className="text-xs text-ink-muted">
+                      <p className="text-xs text-light-muted">
                         Tier:{" "}
-                        <span className="capitalize font-semibold text-stamp-ink">
+                        <span className="capitalize font-semibold text-light">
                           {institute?.plan_tier || "Starter"} Plan
                         </span>
                         {institute?.msg_limit_override !== null && institute?.msg_limit_override !== undefined && (
-                          <span className="text-ink-subtle ml-1">(Custom cap)</span>
+                          <span className="text-light-subtle ml-1">(Custom cap)</span>
                         )}
                       </p>
                     </div>
@@ -3669,11 +3845,11 @@ export default function InstituteAdminDashboard() {
 
                   <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
                     <div className="sm:text-right">
-                      <div className="font-mono text-sm font-semibold text-ink tnum">
+                      <div className="tnum text-sm font-semibold text-light tnum">
                         {messagesUsedThisMonth.toLocaleString()} /{" "}
-                        {effectiveLimit === 0 ? "0 msgs (Paused)" : `${effectiveLimit.toLocaleString()} msgs`}
+                        {effectiveLimit === 0 ? "0 credits (Paused)" : `${effectiveLimit.toLocaleString()} credits`}
                       </div>
-                      <div className="text-[11px] text-ink-muted tnum">
+                      <div className="text-[11px] text-light-muted tnum">
                         {effectiveLimit > 0 ? `${usagePercentage}% utilized this cycle` : "Outbound messaging paused"}
                       </div>
                     </div>
@@ -3681,16 +3857,16 @@ export default function InstituteAdminDashboard() {
                     <button
                       type="button"
                       onClick={() => setShowPlanUpgradeModal(true)}
-                      className="px-3.5 min-h-[44px] bg-ink hover:bg-ink/90 text-white text-xs font-semibold rounded-md inline-flex items-center gap-1.5"
+                      className="px-3.5 min-h-[44px] bg-light hover:bg-light/90 text-deep text-xs font-semibold rounded-md inline-flex items-center gap-1.5"
                     >
-                      <Sparkles className="w-3.5 h-3.5 text-ochre-soft" />
-                      <span>Request More Messages</span>
+                      <Sparkles className="w-3.5 h-3.5 text-deep/70" />
+                      <span>Request More Credits</span>
                     </button>
                   </div>
                 </div>
 
                 {effectiveLimit > 0 && (
-                  <div className="w-full bg-well rounded-full h-2 overflow-hidden border border-rule">
+                  <div className="w-full bg-surface-2 rounded-full h-2 overflow-hidden border border-light/10">
                     <div
                       className={`h-full w-full origin-left transition-transform duration-300 ${usageBarColor}`}
                       style={{ transform: `scaleX(${Math.max(0, Math.min(1, usagePercentage / 100))})` }}
@@ -3702,19 +3878,19 @@ export default function InstituteAdminDashboard() {
                   <div
                     className={`p-3.5 rounded-md border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
                       isQuotaReached
-                        ? "bg-terracotta-soft/50 border-terracotta/25 text-terracotta-ink"
-                        : "bg-ochre-soft/60 border-ochre/25 text-ochre-ink"
+                        ? "bg-danger-soft/50 border-danger/25 text-danger"
+                        : "bg-surface-2/60 border-light-muted/25 text-light-muted"
                     }`}
                   >
                     <div className="flex items-center gap-2">
                       <AlertTriangle className="w-4 h-4 shrink-0" />
                       <span>
                         {isQuotaReached
-                          ? "You have reached your monthly WhatsApp limit. Outbound notifications are temporarily paused."
-                          : `You have used ${usagePercentage}% of your monthly message allowance (${Math.max(
+                          ? "You have reached your yearly WhatsApp credit limit. Outbound notifications are temporarily paused."
+                          : `You have used ${usagePercentage}% of your yearly credit allowance (${Math.max(
                               0,
                               effectiveLimit - messagesUsedThisMonth
-                            ).toLocaleString("en-IN")} remaining). Request extra allowance to avoid disruption.`}
+                            ).toLocaleString("en-IN")} credits left). Request extra credits to avoid disruption.`}
                       </span>
                     </div>
                     <a
@@ -3728,21 +3904,16 @@ export default function InstituteAdminDashboard() {
               </div>
 
               {/* Outbox Header */}
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-2 border-b border-rule">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-2 border-b border-light/10">
                 <div>
-                  <h2 className="font-serif text-2xl font-medium text-ink">Message Outbox History</h2>
-                  <p className="text-xs text-ink-muted mt-0.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">Messages</p><h2 className="mt-1 text-[34px] font-extrabold leading-[1.04] tracking-[-0.03em] text-light sm:text-[52px]">Messages</h2>
+                  <p className="mt-1 text-sm leading-relaxed text-light-muted">
                     Auditable dispatch log of marks updates, absence alerts, and fee reminders
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowBroadcastModal(true)}
-                  className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid text-xs font-semibold rounded-lg"
-                >
-                  <Send className="w-4 h-4" />
-                  <span>New Announcement Broadcast</span>
-                </button>
+                <span className="text-xs text-light-muted">
+                  Announcements are paused. Only utility templates are available.
+                </span>
               </div>
 
               <TablePager
@@ -3756,41 +3927,44 @@ export default function InstituteAdminDashboard() {
               {/* Mobile Outbox Cards */}
               <div className="md:hidden space-y-3">
                 {messageJobs.length === 0 ? (
-                  <div className="panel py-8 text-center text-ink-muted text-xs">
+                  <div className="panel py-8 text-center text-light-muted text-xs">
                     No WhatsApp message jobs recorded yet.
                   </div>
                 ) : (
                   paginatedJobs.map(job => (
                     <div
                       key={job.id}
-                      className="bg-sheet border border-rule border-l-[3px] border-l-stamp rounded-xl p-4 space-y-2"
+                      className="bg-surface-1 border border-light/10 border-l-[3px] border-l-accent rounded-[10px] p-4 space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs font-semibold text-stamp-ink">
+                        <span className="tnum min-w-0 truncate text-xs font-semibold text-light">
                           {job.template_key}
                         </span>
-                        <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase bg-stamp-soft text-stamp-ink">
+                        <span className="shrink-0 px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase bg-accent-soft text-light">
                           {job.status}
                         </span>
                       </div>
-                      <div className="flex items-center justify-between text-xs text-ink-muted font-mono tnum">
+                      {job.kind === "broadcast" && job.body ? (
+                        <p className="truncate text-[11px] text-light-muted">{job.body}</p>
+                      ) : null}
+                      <div className="flex items-center justify-between text-xs text-light-muted tnum">
                         <span>{formatDate(job.created_at)}</span>
                         <span>
-                          <strong className="text-stamp-ink">{job.success_count}</strong> /{" "}
-                          <strong className="text-terracotta-ink">{job.failed_count}</strong> ({job.total_count})
+                          <strong className="text-light">{job.success_count}</strong> /{" "}
+                          <strong className="text-danger">{job.failed_count}</strong> ({job.total_count})
                         </span>
                       </div>
-                      <div className="text-xs text-ink-muted">
-                        Dispatched by: <span className="text-ink font-medium">{job.creator?.full_name || "Admin"}</span>
+                      <div className="text-xs text-light-muted">
+                        Dispatched by: <span className="text-light font-medium">{job.creator?.full_name || "Admin"}</span>
                       </div>
-                      {job.failed_count > 0 && (
+                      {job.failed_count > 0 && job.can_retry !== false && (
                         <button
                           type="button"
                           onClick={() => handleRetryJob(job)}
                           disabled={retryingJobId === job.id}
-                          className="w-full min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-medium rounded-md inline-flex items-center justify-center gap-1 disabled:opacity-50"
+                          className="w-full min-h-[44px] bg-deep hover:bg-surface-2 text-light border border-light/20 text-xs font-medium rounded-md inline-flex items-center justify-center gap-1 disabled:opacity-50"
                         >
-                          <RefreshCw className="w-3.5 h-3.5 text-stamp-ink" />
+                          <RefreshCw className="w-3.5 h-3.5 text-light" />
                           <span>{retryingJobId === job.id ? "Retrying..." : `Retry ${job.failed_count} failed`}</span>
                         </button>
                       )}
@@ -3803,7 +3977,7 @@ export default function InstituteAdminDashboard() {
               <div className="hidden md:block panel overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm border-collapse">
-                    <thead className="bg-well text-ink-muted text-[11px] uppercase tracking-wider font-semibold border-b border-rule">
+                    <thead className="bg-surface-2 text-light-muted text-[11px] uppercase tracking-wider font-semibold border-b border-light/10">
                       <tr>
                         <th className="py-3 px-4">Date</th>
                         <th className="py-3 px-4">Template</th>
@@ -3813,50 +3987,59 @@ export default function InstituteAdminDashboard() {
                         <th className="py-3 px-4 text-right">Recovery</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-rule">
+                    <tbody className="divide-y divide-light/10">
                       {messageJobs.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="py-10 text-center text-ink-muted text-xs">
+                          <td colSpan={6} className="py-10 text-center text-light-muted text-xs">
                             No WhatsApp message jobs recorded yet.
                           </td>
                         </tr>
                       ) : (
                         paginatedJobs.map(job => (
-                          <tr key={job.id} className="hover:bg-paper transition-colors">
-                            <td className="py-3 px-4 text-xs font-mono text-ink-muted tnum">
+                          <tr key={job.id} className="hover:bg-surface-2">
+                            <td className="py-3 px-4 text-xs tnum text-light-muted tnum">
                               {formatDate(job.created_at)}
                             </td>
-                            <td className="py-3 px-4 font-mono text-xs font-semibold text-stamp-ink">
-                              {job.template_key}
+                            <td className="py-3 px-4">
+                              <div className="tnum text-xs font-semibold text-light">
+                                {job.template_key}
+                              </div>
+                              {job.kind === "broadcast" && job.body ? (
+                                <div className="mt-0.5 max-w-[260px] truncate text-[11px] text-light-muted">
+                                  {job.body}
+                                </div>
+                              ) : null}
                             </td>
                             <td className="py-3 px-4 text-center">
-                              <span className="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-semibold uppercase bg-stamp-soft text-stamp-ink">
+                              <span className="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-semibold uppercase bg-accent-soft text-light">
                                 {job.status}
                               </span>
                             </td>
-                            <td className="py-3 px-4 text-center font-mono text-xs tnum">
-                              <span className="text-stamp-ink font-semibold">{job.success_count}</span>
+                            <td className="py-3 px-4 text-center tnum text-xs">
+                              <span className="text-light font-semibold">{job.success_count}</span>
                               {" / "}
-                              <span className="text-terracotta-ink font-semibold">{job.failed_count}</span>
-                              <span className="text-ink-subtle"> ({job.total_count} total)</span>
+                              <span className="text-danger font-semibold">{job.failed_count}</span>
+                              <span className="text-light-subtle"> ({job.total_count} total)</span>
                             </td>
-                            <td className="py-3 px-4 text-xs text-ink">
+                            <td className="py-3 px-4 text-xs text-light">
                               {job.creator?.full_name || "Admin"}
                             </td>
                             <td className="py-3 px-4 text-right whitespace-nowrap">
-                              {job.failed_count > 0 ? (
+                              {job.failed_count > 0 && job.can_retry !== false ? (
                                 <button
                                   type="button"
                                   onClick={() => handleRetryJob(job)}
                                   disabled={retryingJobId === job.id}
-                                  className="px-3 min-h-[40px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-medium rounded-md inline-flex items-center gap-1 disabled:opacity-50"
+                                  className="px-3 min-h-[44px] bg-deep hover:bg-surface-2 text-light border border-light/20 text-xs font-medium rounded-md inline-flex items-center gap-1 disabled:opacity-50"
                                   title="Re-send only the failed recipients"
                                 >
-                                  <RefreshCw className="w-3.5 h-3.5 text-stamp-ink" />
+                                  <RefreshCw className="w-3.5 h-3.5 text-light" />
                                   <span>{retryingJobId === job.id ? "Retrying..." : `Retry ${job.failed_count}`}</span>
                                 </button>
+                              ) : job.failed_count > 0 ? (
+                                <span className="text-[11px] text-danger">Partial broadcast</span>
                               ) : (
-                                <span className="text-[11px] text-ink-subtle">All delivered</span>
+                                <span className="text-[11px] text-light-subtle">All delivered</span>
                               )}
                             </td>
                           </tr>
@@ -3874,28 +4057,25 @@ export default function InstituteAdminDashboard() {
           {/* ============================================================ */}
           {activeTab === "settings" && (
             <div className="space-y-6 fade-in">
-              <div className="pb-4 border-b border-rule">
-                <h2 className="font-serif text-2xl font-medium text-ink">
-                  Institute Settings &amp; White-Label Branding
-                </h2>
-                <p className="text-xs text-ink-muted mt-0.5">
-                  Manage campus particulars, 2-slot letterhead branding, fee autopilot, account security, and WhatsApp connectivity
-                </p>
-              </div>
+              <PageHeader
+                eyebrow="Settings"
+                title="Settings"
+                sentence="Manage campus particulars, 2-slot letterhead branding, fee autopilot, account security, and WhatsApp connectivity."
+              />
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* Column 1: Basic Info & Automations */}
                 <div className="space-y-6">
                   {/* Card 1: Basic Info */}
                   <div className="panel p-5 sm:p-6 space-y-4">
-                    <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
-                      <School className="w-4 h-4 text-stamp-ink" />
+                    <h3 className="text-xs font-semibold text-light uppercase tracking-wider flex items-center gap-2">
+                      <School className="w-4 h-4 text-light" />
                       <span>Basic Campus Information</span>
                     </h3>
 
                     <form onSubmit={handleSaveSettings} className="space-y-4">
                       <div>
-                        <label htmlFor="settings-institute-name" className="block text-xs font-medium text-ink-muted mb-1">
+                        <label htmlFor="settings-institute-name" className="block text-xs font-medium text-light-muted mb-1">
                           Institute Display Name
                         </label>
                         <input
@@ -3909,7 +4089,7 @@ export default function InstituteAdminDashboard() {
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label htmlFor="settings-contact-phone" className="block text-xs font-medium text-ink-muted mb-1">
+                          <label htmlFor="settings-contact-phone" className="block text-xs font-medium text-light-muted mb-1">
                             Contact Phone
                           </label>
                           <input
@@ -3922,7 +4102,7 @@ export default function InstituteAdminDashboard() {
                           />
                         </div>
                         <div>
-                          <label htmlFor="settings-campus-address" className="block text-xs font-medium text-ink-muted mb-1">
+                          <label htmlFor="settings-campus-address" className="block text-xs font-medium text-light-muted mb-1">
                             Campus Address
                           </label>
                           <input
@@ -3938,7 +4118,7 @@ export default function InstituteAdminDashboard() {
 
                       <div className="grid grid-cols-2 gap-3">
                         <div>
-                          <label htmlFor="settings-invoice-prefix" className="block text-xs font-medium text-ink-muted mb-1">
+                          <label htmlFor="settings-invoice-prefix" className="block text-xs font-medium text-light-muted mb-1">
                             Invoice Prefix
                           </label>
                           <input
@@ -3946,11 +4126,11 @@ export default function InstituteAdminDashboard() {
                             type="text"
                             value={settingsForm.invoice_prefix}
                             onChange={e => setSettingsForm({ ...settingsForm, invoice_prefix: e.target.value.toUpperCase() })}
-                            className={`${INPUT_CLASS} font-mono`}
+                            className={`${INPUT_CLASS} tnum`}
                           />
                         </div>
                         <div>
-                          <label htmlFor="settings-receipt-prefix" className="block text-xs font-medium text-ink-muted mb-1">
+                          <label htmlFor="settings-receipt-prefix" className="block text-xs font-medium text-light-muted mb-1">
                             Receipt Prefix
                           </label>
                           <input
@@ -3958,14 +4138,14 @@ export default function InstituteAdminDashboard() {
                             type="text"
                             value={settingsForm.receipt_prefix}
                             onChange={e => setSettingsForm({ ...settingsForm, receipt_prefix: e.target.value.toUpperCase() })}
-                            className={`${INPUT_CLASS} font-mono`}
+                            className={`${INPUT_CLASS} tnum`}
                           />
                         </div>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label htmlFor="settings-gstin" className="block text-xs font-medium text-ink-muted mb-1">
+                          <label htmlFor="settings-gstin" className="block text-xs font-medium text-light-muted mb-1">
                             GSTIN
                           </label>
                           <input
@@ -3975,11 +4155,11 @@ export default function InstituteAdminDashboard() {
                             value={settingsForm.gstin}
                             onChange={e => setSettingsForm({ ...settingsForm, gstin: e.target.value.toUpperCase() })}
                             placeholder="27AABCU9603R1ZM"
-                            className={`${INPUT_CLASS} font-mono`}
+                            className={`${INPUT_CLASS} tnum`}
                           />
                         </div>
                         <div>
-                          <label htmlFor="settings-gst-rate" className="block text-xs font-medium text-ink-muted mb-1">
+                          <label htmlFor="settings-gst-rate" className="block text-xs font-medium text-light-muted mb-1">
                             GST Rate (%)
                           </label>
                           <input
@@ -3990,18 +4170,18 @@ export default function InstituteAdminDashboard() {
                             step="0.01"
                             value={settingsForm.gst_rate_percent}
                             onChange={e => setSettingsForm({ ...settingsForm, gst_rate_percent: e.target.value })}
-                            className={`${INPUT_CLASS} font-mono tnum`}
+                            className={`${INPUT_CLASS} tnum`}
                           />
                         </div>
                       </div>
-                      <p className="text-[11px] text-ink-muted leading-snug">
+                      <p className="text-[11px] text-light-muted leading-snug">
                         Add a GSTIN and every invoice adds GST at this rate automatically. Leave it blank and invoices carry no tax line at all.
                       </p>
 
                       <button
                         type="submit"
                         disabled={isSavingSettings}
-                        className="w-full min-h-[44px] bg-stamp hover:bg-stamp-hover disabled:opacity-50 text-white font-semibold rounded-md text-xs"
+                        className="w-full min-h-[44px] bg-light hover:bg-light/90 disabled:opacity-50 text-deep font-semibold rounded-md text-xs"
                       >
                         {isSavingSettings ? "Saving Info..." : "Save Campus Details"}
                       </button>
@@ -4010,14 +4190,14 @@ export default function InstituteAdminDashboard() {
 
                   {/* Card: Account security & full data export */}
                   <div className="panel p-5 sm:p-6 space-y-4">
-                    <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
-                      <KeyRound className="w-4 h-4 text-stamp-ink" />
+                    <h3 className="text-xs font-semibold text-light uppercase tracking-wider flex items-center gap-2">
+                      <KeyRound className="w-4 h-4 text-light" />
                       <span>Account &amp; Security</span>
                     </h3>
 
                     <form onSubmit={handleChangePassword} className="space-y-3">
                       <div>
-                        <label htmlFor="settings-current-password" className="block text-xs font-medium text-ink-muted mb-1">
+                        <label htmlFor="settings-current-password" className="block text-xs font-medium text-light-muted mb-1">
                           Current Password
                         </label>
                         <input
@@ -4033,7 +4213,7 @@ export default function InstituteAdminDashboard() {
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                          <label htmlFor="settings-new-password" className="block text-xs font-medium text-ink-muted mb-1">
+                          <label htmlFor="settings-new-password" className="block text-xs font-medium text-light-muted mb-1">
                             New Password
                           </label>
                           <input
@@ -4048,7 +4228,7 @@ export default function InstituteAdminDashboard() {
                           />
                         </div>
                         <div>
-                          <label htmlFor="settings-confirm-password" className="block text-xs font-medium text-ink-muted mb-1">
+                          <label htmlFor="settings-confirm-password" className="block text-xs font-medium text-light-muted mb-1">
                             Confirm New Password
                           </label>
                           <input
@@ -4067,31 +4247,31 @@ export default function InstituteAdminDashboard() {
                       <button
                         type="submit"
                         disabled={changingPassword}
-                        className="w-full min-h-[44px] bg-paper hover:bg-well text-ink font-semibold rounded-md text-xs border border-rule-strong disabled:opacity-50"
+                        className="w-full min-h-[44px] bg-deep hover:bg-surface-2 text-light font-semibold rounded-md text-xs border border-light/20 disabled:opacity-50"
                       >
                         {changingPassword ? "Updating..." : "Update Password"}
                       </button>
 
-                      <p className="text-[11px] text-ink-subtle">
+                      <p className="text-[11px] text-light-subtle">
                         Forgot it entirely? Sign out and use{" "}
-                        <a href="/forgot-password" className="underline font-medium text-ink-muted hover:text-ink">
+                        <a href="/forgot-password" className="underline font-medium text-light-muted hover:text-light">
                           the reset link
                         </a>{" "}
                         on the login screen.
                       </p>
                     </form>
 
-                    <div className="border-t border-rule pt-4 space-y-2">
-                      <div className="text-xs font-semibold text-ink">Full data export</div>
-                      <p className="text-[11px] text-ink-muted leading-relaxed">
+                    <div className="border-t border-light/10 pt-4 space-y-2">
+                      <div className="text-xs font-semibold text-light">Full data export</div>
+                      <p className="text-[11px] text-light-muted leading-relaxed">
                         One workbook with students, batches, staff, invoices, receipts, dispatch history and activity. Use it for an offline backup or when closing the account.
                       </p>
                       <a
                         href="/api/institutes/export"
                         download
-                        className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong"
+                        className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-surface-1 hover:bg-surface-2 text-light text-xs font-semibold rounded-md border border-light/20"
                       >
-                        <Download className="w-3.5 h-3.5 text-stamp-ink" />
+                        <Download className="w-3.5 h-3.5 text-light" />
                         <span>Download all institute data</span>
                       </a>
                     </div>
@@ -4099,11 +4279,11 @@ export default function InstituteAdminDashboard() {
 
                   {/* Setup checklist recovery: dismissal is not permanent */}
                   <div className="panel p-5 sm:p-6 space-y-3">
-                    <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-stamp-ink" />
+                    <h3 className="text-xs font-semibold text-light uppercase tracking-wider flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-light" />
                       <span>Setup Checklist</span>
                     </h3>
-                    <p className="text-xs text-ink-muted leading-relaxed">
+                    <p className="text-xs text-light-muted leading-relaxed">
                       {institute?.onboarding_dismissed_at
                         ? "The guided setup path is hidden. Bring it back to finish branding, WhatsApp verification, batches, students and invoicing."
                         : "The guided setup path is currently visible on Overview."}
@@ -4112,9 +4292,9 @@ export default function InstituteAdminDashboard() {
                       type="button"
                       onClick={handleRestoreChecklist}
                       disabled={restoringChecklist}
-                      className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-deep hover:bg-surface-2 text-light text-xs font-semibold rounded-md border border-light/20 disabled:opacity-50"
                     >
-                      <RotateCcw className="w-3.5 h-3.5 text-stamp-ink" />
+                      <RotateCcw className="w-3.5 h-3.5 text-light" />
                       <span>{restoringChecklist ? "Restoring..." : "Show setup checklist"}</span>
                     </button>
                   </div>
@@ -4123,44 +4303,29 @@ export default function InstituteAdminDashboard() {
                   <div className="panel p-5 sm:p-6 space-y-4">
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-stamp-ink" />
-                        <h3 className="text-xs font-semibold text-ink uppercase tracking-wider">
+                        <Sparkles className="w-4 h-4 text-light" />
+                        <h3 className="text-xs font-semibold text-light uppercase tracking-wider">
                           Fee Reminder Autopilot
                         </h3>
                       </div>
 
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-checked={feeAutopilot}
-                        onClick={handleToggleAutopilot}
+                      <ToggleSquash
+                        checked={feeAutopilot}
+                        onChange={handleToggleAutopilot}
                         disabled={isUpdatingAutopilot}
-                        aria-label="Toggle Fee Reminder Autopilot"
-                        className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full"
-                      >
-                        <span
-                          className={`relative inline-flex h-6 w-11 items-center rounded-full  ${
-                            feeAutopilot ? "bg-stamp" : "bg-rule-strong"
-                          }`}
-                        >
-                          <span
-                            className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                              feeAutopilot ? "translate-x-6" : "translate-x-1"
-                            }`}
-                          />
-                        </span>
-                      </button>
+                        label="Fee reminder autopilot"
+                      />
                     </div>
 
-                    <p className="text-xs text-ink-muted leading-relaxed">
+                    <p className="text-xs text-light-muted leading-relaxed">
                       Automatically dispatches WhatsApp fee reminders to guardians{" "}
-                      <strong className="text-ink">7 days before</strong>,{" "}
-                      <strong className="text-ink">2 days before</strong>, and{" "}
-                      <strong className="text-ink">on the due date</strong> at 12:00 PM IST.
+                      <strong className="text-light">7 days before</strong>,{" "}
+                      <strong className="text-light">2 days before</strong>, and{" "}
+                      <strong className="text-light">on the due date</strong> at 12:00 PM IST.
                     </p>
 
-                    <div className="p-3 bg-paper rounded-md border border-rule text-xs text-ink-muted flex items-center gap-2">
-                      <CheckCircle2 className={`w-4 h-4 shrink-0 ${feeAutopilot ? "text-stamp-ink" : "text-ink-subtle"}`} />
+                    <div className="p-3 bg-deep rounded-md border border-light/10 text-xs text-light-muted flex items-center gap-2">
+                      <CheckCircle2 className={`w-4 h-4 shrink-0 ${feeAutopilot ? "text-light" : "text-light-subtle"}`} />
                       <span>
                         {feeAutopilot
                           ? "Autopilot Active: Scheduled daily at 12:00 PM IST."
@@ -4174,50 +4339,50 @@ export default function InstituteAdminDashboard() {
                 <div className="space-y-6">
                   {/* Card 3: 2-Slot White-Label Branding */}
                   <div className="panel p-5 sm:p-6 space-y-4">
-                    <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
-                      <Palette className="w-4 h-4 text-stamp-ink" />
+                    <h3 className="text-xs font-semibold text-light uppercase tracking-wider flex items-center gap-2">
+                      <Palette className="w-4 h-4 text-light" />
                       <span>2-Slot White-Label Stationery</span>
                     </h3>
-                    <p className="text-xs text-ink-muted leading-relaxed">
+                    <p className="text-xs text-light-muted leading-relaxed">
                       Configure your official crest logo and primary accent ink. Both propagate automatically to A4 fee receipts, academic report cards, and your public admission page.
                     </p>
 
                     {/* Live Letterhead Preview */}
-                    <div className="p-3.5 bg-paper border border-rule rounded-md">
-                      <div className="text-[11px] font-mono uppercase tracking-wider text-ink-subtle mb-2">
+                    <div className="p-3.5 bg-deep border border-light/10 rounded-md">
+                      <div className="text-[11px] uppercase tracking-[0.12em] text-light-subtle mb-2">
                         Live Letterhead Preview
                       </div>
                       <div
-                        className="bg-sheet border border-rule rounded p-3 flex items-center justify-between gap-3 border-b-2"
-                        style={{ borderBottomColor: bannerColor }}
+                        className="sheet-scope rounded border border-black/10 border-t-4 bg-white p-3.5 text-[#0B0F0F] flex items-center justify-between gap-3"
+                        style={{ borderTopColor: bannerColor }}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           {logoPreview ? (
                             <img
                               src={logoPreview}
                               alt="Institute Crest Preview"
-                              className="h-9 w-9 object-contain rounded border border-rule bg-paper p-0.5 shrink-0"
+                              className="h-9 w-9 object-contain rounded border border-black/10 bg-white p-0.5 shrink-0"
                             />
                           ) : (
                             <div
-                              className="h-9 w-9 rounded flex items-center justify-center text-white font-serif font-medium text-base shrink-0"
-                              style={{ backgroundColor: bannerColor }}
+                              className="h-9 w-9 rounded flex items-center justify-center font-extrabold tracking-[-0.02em] text-base shrink-0"
+                              style={{ backgroundColor: bannerColor, color: getContrastInk(bannerColor) }}
                             >
                               {(settingsForm.name || institute?.name || "I")[0].toUpperCase()}
                             </div>
                           )}
                           <div className="min-w-0">
-                            <div className="font-serif text-sm font-medium text-ink truncate">
+                            <div className="truncate text-sm font-extrabold tracking-[-0.02em] text-[#0B0F0F]">
                               {settingsForm.name || institute?.name || "Your Institute Name"}
                             </div>
-                            <div className="text-[11px] text-ink-muted truncate">
+                            <div className="truncate text-[11px] text-[#4B5350]">
                               {settingsForm.address || "Campus Stationery Header"}
                             </div>
                           </div>
                         </div>
                         <span
-                          className="text-[11px] font-mono font-semibold uppercase px-2 py-0.5 rounded-md border shrink-0"
-                          style={{ borderColor: bannerColor, color: bannerColor }}
+                          className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em]"
+                          style={{ backgroundColor: bannerColor, color: getContrastInk(bannerColor) }}
                         >
                           Receipt
                         </span>
@@ -4227,18 +4392,18 @@ export default function InstituteAdminDashboard() {
                     <form onSubmit={handleSaveBranding} className="space-y-4">
                       {/* Slot 1: Logo Dropzone & Preview */}
                       <div>
-                        <label htmlFor="logo-upload" className="block text-xs font-medium text-ink-muted mb-1.5">
+                        <label htmlFor="logo-upload" className="block text-xs font-medium text-light-muted mb-1.5">
                           Slot 1: Institute Crest / Logo
                         </label>
                         <div className="flex items-center gap-4">
                           <div
-                            className="w-16 h-16 rounded-md border-2 border-dashed flex items-center justify-center overflow-hidden bg-paper shrink-0"
+                            className="w-16 h-16 rounded-md border-2 border-dashed flex items-center justify-center overflow-hidden bg-deep shrink-0"
                             style={{ borderColor: bannerColor }}
                           >
                             {logoPreview ? (
                               <img src={logoPreview} alt="Logo" className="w-full h-full object-contain p-1" />
                             ) : (
-                              <ImageIcon className="w-6 h-6 text-ink-subtle" />
+                              <ImageIcon className="w-6 h-6 text-light-subtle" />
                             )}
                           </div>
 
@@ -4252,19 +4417,19 @@ export default function InstituteAdminDashboard() {
                             />
                             <label
                               htmlFor="logo-upload"
-                              className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong cursor-pointer"
+                              className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] bg-deep hover:bg-surface-2 text-light text-xs font-semibold rounded-md border border-light/20 cursor-pointer"
                             >
-                              <UploadCloud className="w-3.5 h-3.5 text-stamp-ink" />
+                              <UploadCloud className="w-3.5 h-3.5 text-light" />
                               <span>Select Logo Image</span>
                             </label>
-                            <p className="text-[11px] text-ink-subtle mt-1">PNG, JPG, WebP or SVG up to 2MB</p>
+                            <p className="text-[11px] text-light-subtle mt-1">PNG, JPG, WebP or SVG up to 2MB</p>
                           </div>
                         </div>
                       </div>
 
                       {/* Slot 2: Brand Accent Color */}
                       <div>
-                        <label htmlFor="settings-banner-color-hex" className="block text-xs font-medium text-ink-muted mb-1.5">
+                        <label htmlFor="settings-banner-color-hex" className="block text-xs font-medium text-light-muted mb-1.5">
                           Slot 2: Primary Accent Ink
                         </label>
                         <div className="flex flex-wrap items-center gap-3">
@@ -4273,24 +4438,24 @@ export default function InstituteAdminDashboard() {
                             aria-label="Pick primary accent color"
                             value={bannerColor}
                             onChange={e => setBannerColor(e.target.value)}
-                            className="w-11 h-11 rounded-md bg-transparent border border-rule cursor-pointer p-0.5"
+                            className="w-11 h-11 rounded-md bg-transparent border border-light/10 cursor-pointer p-0.5"
                           />
                           <input
                             id="settings-banner-color-hex"
                             type="text"
                             value={bannerColor}
                             onChange={e => setBannerColor(e.target.value)}
-                            placeholder="#4F46E5"
-                            className="w-32 bg-paper border border-rule-strong rounded-lg px-3 min-h-[44px] text-base sm:text-sm font-mono text-ink focus:outline-none focus:border-stamp uppercase"
+                            placeholder="#21CF44"
+                            className="field !w-32 tnum uppercase"
                           />
-                          <span className="text-xs text-ink-muted">
+                          <span className="text-xs text-light-muted">
                             Used on letterhead rules &amp; official badges
                           </span>
                         </div>
                       </div>
 
                       {brandingSuccess && (
-                        <div className="p-3 bg-stamp-soft border border-stamp/20 rounded-md text-xs text-stamp-ink flex items-center gap-2">
+                        <div className="p-3 bg-accent-soft border border-accent/20 rounded-md text-xs text-light flex items-center gap-2">
                           <CheckCircle2 className="w-4 h-4 shrink-0" />
                           <span>{brandingSuccess}</span>
                         </div>
@@ -4299,7 +4464,7 @@ export default function InstituteAdminDashboard() {
                       <button
                         type="submit"
                         disabled={isSavingBranding}
-                        className="w-full min-h-[44px] bg-stamp hover:bg-stamp-hover disabled:opacity-50 text-white font-semibold rounded-md text-xs"
+                        className="w-full min-h-[44px] bg-light hover:bg-light/90 disabled:opacity-50 text-deep font-semibold rounded-md text-xs"
                       >
                         {isSavingBranding ? "Uploading & Applying..." : "Save Institute Branding"}
                       </button>
@@ -4309,35 +4474,35 @@ export default function InstituteAdminDashboard() {
                   {/* Card 4: WhatsApp Connection Governance & Test Tool */}
                   <div className="panel p-5 sm:p-6 space-y-4">
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
-                        <KeyRound className="w-4 h-4 text-stamp-ink" />
+                      <h3 className="text-xs font-semibold text-light uppercase tracking-wider flex items-center gap-2">
+                        <KeyRound className="w-4 h-4 text-light" />
                         <span>WhatsApp Dispatch Service</span>
                       </h3>
-                      <span className="text-[11px] px-2 py-0.5 rounded-md bg-stamp-soft text-stamp-ink font-semibold border border-stamp/20">
+                      <span className="text-[11px] px-2 py-0.5 rounded-md bg-accent-soft text-light font-semibold border border-accent/20">
                         Managed Service
                       </span>
                     </div>
 
-                    <p className="text-xs text-ink-muted leading-relaxed">
+                    <p className="text-xs text-light-muted leading-relaxed">
                       Your dedicated WhatsApp Business channel, template approvals, and delivery routing are provisioned and managed for you automatically.
                     </p>
 
                     <button
                       type="button"
                       onClick={() => setShowTemplateEditorModal(true)}
-                      className="w-full min-h-[44px] bg-paper hover:bg-well text-ink text-xs font-semibold rounded-md border border-rule-strong flex items-center justify-center gap-1.5"
+                      className="w-full min-h-[44px] bg-deep hover:bg-surface-2 text-light text-xs font-semibold rounded-md border border-light/20 flex items-center justify-center gap-1.5"
                     >
-                      <Sliders className="w-3.5 h-3.5 text-stamp-ink" />
+                      <Sliders className="w-3.5 h-3.5 text-light" />
                       <span>Customize Message Phrasing &amp; Dynamic Tags</span>
                     </button>
 
-                    <div className="border-t border-rule pt-4 space-y-3">
+                    <div className="border-t border-light/10 pt-4 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <span
                           className={
                             institute?.whatsapp_verified_at
-                              ? "font-semibold text-stamp-ink"
-                              : "font-semibold text-ink-muted"
+                              ? "font-semibold text-light"
+                              : "font-semibold text-light-muted"
                           }
                         >
                           {institute?.whatsapp_verified_at
@@ -4349,7 +4514,7 @@ export default function InstituteAdminDashboard() {
                             type="button"
                             onClick={handleReverifyWhatsApp}
                             disabled={reverifyingWhatsApp}
-                            className="inline-flex items-center gap-1 px-3 min-h-[36px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-md text-[11px] font-semibold disabled:opacity-50"
+                            className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-deep hover:bg-surface-2 text-light border border-light/20 rounded-md text-[11px] font-semibold disabled:opacity-50"
                           >
                             <RefreshCw className="w-3 h-3" />
                             <span>{reverifyingWhatsApp ? "Resetting..." : "Re-verify"}</span>
@@ -4357,10 +4522,10 @@ export default function InstituteAdminDashboard() {
                         )}
                       </div>
                       <div className="flex items-center justify-between">
-                        <label htmlFor="test-whatsapp-phone" className="text-xs font-semibold text-ink">
+                        <label htmlFor="test-whatsapp-phone" className="text-xs font-semibold text-light">
                           Test WhatsApp Connection
                         </label>
-                        <span className="text-[11px] font-mono text-ink-subtle">Live API Ping</span>
+                        <span className="text-[11px] tnum text-light-subtle">Live API Ping</span>
                       </div>
 
                       <form onSubmit={handleTestWhatsApp} className="flex flex-col sm:flex-row gap-2">
@@ -4371,12 +4536,12 @@ export default function InstituteAdminDashboard() {
                           placeholder="e.g. 919876543210"
                           value={testPhone}
                           onChange={e => setTestPhone(e.target.value)}
-                          className={`${INPUT_CLASS} font-mono flex-1`}
+                          className={`${INPUT_CLASS} tnum flex-1`}
                         />
                         <button
                           type="submit"
                           disabled={testingConnection}
-                          className="px-4 min-h-[44px] bg-ink hover:bg-ink/90 text-white text-xs font-semibold rounded-md disabled:opacity-50 shrink-0"
+                          className="px-4 min-h-[44px] bg-light hover:bg-light/90 text-deep text-xs font-semibold rounded-md disabled:opacity-50 shrink-0"
                         >
                           {testingConnection ? "Pinging..." : "Send Test Ping"}
                         </button>
@@ -4386,8 +4551,8 @@ export default function InstituteAdminDashboard() {
                         <div
                           className={`p-3 rounded-md border text-xs flex items-start gap-2 ${
                             testResult.success
-                              ? "bg-stamp-soft border-stamp/20 text-stamp-ink"
-                              : "bg-terracotta-soft border-terracotta/25 text-terracotta-ink"
+                              ? "bg-accent-soft border-accent/20 text-light"
+                              : "bg-danger-soft border-danger/25 text-danger"
                           }`}
                         >
                           {testResult.success ? (
@@ -4403,7 +4568,7 @@ export default function InstituteAdminDashboard() {
                               {testResult.message || testResult.error}
                             </div>
                             {testResult.messageId && (
-                              <div className="text-[11px] font-mono text-ink-muted mt-1 break-all">
+                              <div className="text-[11px] tnum text-light-muted mt-1 break-all">
                                 Msg ID: {testResult.messageId}
                               </div>
                             )}
@@ -4416,23 +4581,23 @@ export default function InstituteAdminDashboard() {
                   {/* Card 5: WhatsApp Template Approval Monitor */}
                   <div className="panel p-5 sm:p-6 space-y-4">
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
-                        <MessageSquare className="w-4 h-4 text-stamp-ink" />
+                      <h3 className="text-xs font-semibold text-light uppercase tracking-wider flex items-center gap-2">
+                        <MessageSquare className="w-4 h-4 text-light" />
                         <span>WhatsApp Template Approvals</span>
                       </h3>
                       <button
                         type="button"
                         onClick={fetchWaTemplates}
                         disabled={loadingWaTemplates}
-                        className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-md bg-paper hover:bg-well text-ink text-xs font-medium border border-rule-strong disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-md bg-deep hover:bg-surface-2 text-light text-xs font-medium border border-light/20 disabled:opacity-50"
                       >
-                        <RefreshCw className={`w-3.5 h-3.5 ${loadingWaTemplates ? "animate-spin text-stamp-ink" : ""}`} />
+                        <RefreshCw className={`w-3.5 h-3.5 ${loadingWaTemplates ? "animate-spin text-light" : ""}`} />
                         <span>{loadingWaTemplates ? "Checking..." : "Refresh"}</span>
                       </button>
                     </div>
 
-                    <p className="text-xs text-ink-muted leading-relaxed">
-                      Approved message templates ready for parent notifications across attendance, marks, fees, and announcements.
+                    <p className="text-xs text-light-muted leading-relaxed">
+                      Approved utility templates ready for parent notifications across attendance, marks and fees.
                     </p>
 
                     {!waTemplatesFetched && (
@@ -4441,7 +4606,7 @@ export default function InstituteAdminDashboard() {
                           type="button"
                           onClick={fetchWaTemplates}
                           disabled={loadingWaTemplates}
-                          className="w-full min-h-[44px] bg-paper hover:bg-well text-xs text-ink font-semibold rounded-md border border-rule-strong"
+                          className="w-full min-h-[44px] bg-deep hover:bg-surface-2 text-xs text-light font-semibold rounded-md border border-light/20"
                         >
                           {loadingWaTemplates ? "Checking Template Status..." : "Check Approved Templates"}
                         </button>
@@ -4449,31 +4614,31 @@ export default function InstituteAdminDashboard() {
                     )}
 
                     {waTemplatesFetched && (
-                      <div className="border-t border-rule pt-3 space-y-2">
+                      <div className="border-t border-light/10 pt-3 space-y-2">
                         {waTemplates.length === 0 ? (
-                          <div className="p-3 bg-paper rounded-md text-xs text-ink-muted border border-rule text-center">
+                          <div className="p-3 bg-deep rounded-md text-xs text-light-muted border border-light/10 text-center">
                             WhatsApp service is awaiting setup by your account manager.
                           </div>
                         ) : (
-                          <div className="divide-y divide-rule max-h-56 overflow-y-auto">
+                          <div className="divide-y divide-light/10 max-h-56 overflow-y-auto">
                             {waTemplates.map((tmpl, idx) => {
                               const isApproved = tmpl.status === "APPROVED";
                               const isPending = tmpl.status === "PENDING";
                               return (
                                 <div key={idx} className="py-2.5 flex items-center justify-between text-xs gap-2">
                                   <div className="min-w-0">
-                                    <div className="font-mono text-ink font-semibold truncate">{tmpl.name}</div>
-                                    <div className="text-[11px] text-ink-subtle uppercase font-mono">
+                                    <div className="tnum text-light font-semibold truncate">{tmpl.name}</div>
+                                    <div className="text-[11px] text-light-subtle uppercase tnum">
                                       {tmpl.category || "UTILITY"} · {tmpl.language || "en"}
                                     </div>
                                   </div>
                                   <span
                                     className={`px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase tracking-wider shrink-0 ${
                                       isApproved
-                                        ? "bg-stamp-soft text-stamp-ink border border-stamp/20"
+                                        ? "bg-accent-soft text-light border border-accent/20"
                                         : isPending
-                                        ? "bg-ochre-soft text-ochre-ink border border-ochre/25"
-                                        : "bg-terracotta-soft text-terracotta-ink border border-terracotta/25"
+                                        ? "bg-surface-2 text-light-muted border border-light-muted/25"
+                                        : "bg-danger-soft text-danger border border-danger/25"
                                     }`}
                                   >
                                     {tmpl.status}
@@ -4490,45 +4655,45 @@ export default function InstituteAdminDashboard() {
                   {/* Card 6: Activity trail */}
                   <div className="panel p-5 sm:p-6 space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
-                        <ShieldAlert className="w-4 h-4 text-stamp-ink" />
+                      <h3 className="text-xs font-semibold text-light uppercase tracking-wider flex items-center gap-2">
+                        <ShieldAlert className="w-4 h-4 text-light" />
                         <span>Recent Activity</span>
                       </h3>
                       <button
                         type="button"
                         onClick={fetchAuditLogs}
                         disabled={loadingAudit}
-                        className="inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-md bg-paper hover:bg-well text-ink text-xs font-medium border border-rule-strong disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-md bg-deep hover:bg-surface-2 text-light text-xs font-medium border border-light/20 disabled:opacity-50"
                       >
-                        <RefreshCw className={`w-3.5 h-3.5 ${loadingAudit ? "animate-spin text-stamp-ink" : ""}`} />
+                        <RefreshCw className={`w-3.5 h-3.5 ${loadingAudit ? "animate-spin text-light" : ""}`} />
                         <span>Refresh</span>
                       </button>
                     </div>
 
-                    <p className="text-xs text-ink-muted leading-relaxed">
+                    <p className="text-xs text-light-muted leading-relaxed">
                       Who changed what: invoices, receipts, staff access, attendance and imports.
                     </p>
 
                     {auditLogs.length === 0 ? (
-                      <div className="p-3 bg-paper rounded-md text-xs text-ink-muted border border-rule text-center">
+                      <div className="p-3 bg-deep rounded-md text-xs text-light-muted border border-light/10 text-center">
                         {loadingAudit ? "Loading activity..." : "No activity recorded yet."}
                       </div>
                     ) : (
-                      <div className="divide-y divide-rule max-h-72 overflow-y-auto">
+                      <div className="divide-y divide-light/10 max-h-72 overflow-y-auto">
                         {auditLogs.map(log => (
                           <div key={log.id} className="py-2.5 text-xs">
                             <div className="flex items-start justify-between gap-2">
-                              <span className="font-mono text-[11px] font-semibold text-stamp-ink break-all">
+                              <span className="tnum text-[11px] font-semibold text-light break-all">
                                 {log.action}
                               </span>
-                              <span className="text-[11px] text-ink-subtle tnum shrink-0">
+                              <span className="text-[11px] text-light-subtle tnum shrink-0">
                                 {formatDate(log.created_at)}
                               </span>
                             </div>
-                            <div className="text-ink mt-0.5 break-words">
+                            <div className="text-light mt-0.5 break-words">
                               {log.entity_name || log.entity_type || "Record"}
                             </div>
-                            <div className="text-[11px] text-ink-subtle break-all">
+                            <div className="text-[11px] text-light-subtle break-all">
                               {log.actor_email || "system"}
                             </div>
                           </div>
@@ -4540,8 +4705,7 @@ export default function InstituteAdminDashboard() {
               </div>
             </div>
           )}
-        </main>
-      </div>
+    </PortalShell>
 
       {/* --- MODALS --- */}
 
@@ -4551,24 +4715,24 @@ export default function InstituteAdminDashboard() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="edit-invoice-modal-title"
-          className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-deep/80 modal-fade flex items-center justify-center p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget) setEditInvoice(null);
           }}
         >
-          <div className="bg-sheet border border-rule rounded-xl w-full max-w-md p-5 sm:p-6 space-y-4">
+          <div className="bg-surface-1 border border-light/10 rounded-[10px] w-full max-w-md p-5 sm:p-6 space-y-4">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 id="edit-invoice-modal-title" className="font-serif text-lg font-medium text-ink">
+                <h3 id="edit-invoice-modal-title" className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em] text-light">
                   Edit Invoice
                 </h3>
-                <p className="text-xs text-ink-muted mt-0.5 font-mono">{editInvoice.invoice_no}</p>
+                <p className="text-xs text-light-muted mt-0.5 tnum">{editInvoice.invoice_no}</p>
               </div>
               <button
                 type="button"
                 onClick={() => setEditInvoice(null)}
                 aria-label="Close edit invoice dialog"
-                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-md text-ink-subtle hover:text-ink hover:bg-well"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-md text-light-subtle hover:text-light hover:bg-surface-2"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -4576,7 +4740,7 @@ export default function InstituteAdminDashboard() {
 
             <form onSubmit={handleUpdateInvoice} className="space-y-3">
               <div>
-                <label htmlFor="edit-invoice-title" className="block text-xs font-medium text-ink-muted mb-1">
+                <label htmlFor="edit-invoice-title" className="block text-xs font-medium text-light-muted mb-1">
                   Description
                 </label>
                 <input
@@ -4591,7 +4755,7 @@ export default function InstituteAdminDashboard() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="edit-invoice-amount" className="block text-xs font-medium text-ink-muted mb-1">
+                  <label htmlFor="edit-invoice-amount" className="block text-xs font-medium text-light-muted mb-1">
                     Amount (INR)
                   </label>
                   <input
@@ -4602,12 +4766,12 @@ export default function InstituteAdminDashboard() {
                     inputMode="decimal"
                     value={editInvoiceForm.amount_due}
                     onChange={(e) => setEditInvoiceForm({ ...editInvoiceForm, amount_due: e.target.value })}
-                    className={`${INPUT_CLASS} font-mono tnum`}
+                    className={`${INPUT_CLASS} tnum`}
                     required
                   />
                 </div>
                 <div>
-                  <label htmlFor="edit-invoice-due" className="block text-xs font-medium text-ink-muted mb-1">
+                  <label htmlFor="edit-invoice-due" className="block text-xs font-medium text-light-muted mb-1">
                     Due Date
                   </label>
                   <input
@@ -4621,7 +4785,7 @@ export default function InstituteAdminDashboard() {
                 </div>
               </div>
 
-              <p className="text-[11px] text-ink-subtle">
+              <p className="text-[11px] text-light-subtle">
                 Only invoices with no recorded payment can be edited. Reverse a receipt first if money has already been collected.
               </p>
 
@@ -4629,7 +4793,7 @@ export default function InstituteAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setEditInvoice(null)}
-                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-semibold rounded-md"
+                  className="flex-1 min-h-[44px] bg-deep hover:bg-surface-2 text-light border border-light/20 text-xs font-semibold rounded-md"
                 >
                   Keep as is
                 </button>
@@ -4652,36 +4816,35 @@ export default function InstituteAdminDashboard() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="archive-student-modal-title"
-          className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-deep/80 modal-fade flex items-center justify-center p-4"
         >
-          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
-            <div className="w-11 h-11 rounded-md bg-ochre-soft text-ochre-ink flex items-center justify-center border border-ochre/25">
+          <div className="w-full rounded-[10px] border border-light/15 bg-surface-1 max-w-md p-6 space-y-4 shadow-modal">
+            <div className="w-11 h-11 rounded-md bg-surface-2 text-light-muted flex items-center justify-center border border-light-muted/25">
               <Archive className="w-5 h-5" />
             </div>
             <div>
-              <h3 id="archive-student-modal-title" className="font-serif text-lg font-medium text-ink">
+              <h3 id="archive-student-modal-title" className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em] text-light">
                 Archive {archiveModalStudent.full_name}?
               </h3>
-              <p className="text-xs text-ink-muted mt-1 leading-relaxed">
+              <p className="text-xs text-light-muted mt-1 leading-relaxed">
                 This student will be hidden from daily attendance and test lists.{" "}
-                <strong className="text-ink">No data will be lost</strong>: historical marks, attendance percentages, and fee payment audits are permanently preserved and can be restored at any time.
+                <strong className="text-light">No data will be lost</strong>: historical marks, attendance percentages, and fee payment audits are permanently preserved and can be restored at any time.
               </p>
             </div>
             <div className="flex gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setArchiveModalStudent(null)}
-                className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-lg text-xs font-semibold"
+                className="flex-1 min-h-[44px] bg-deep hover:bg-surface-2 text-light border border-light/20 rounded-lg text-xs font-semibold"
               >
                 Cancel
               </button>
-              <button
-                type="button"
-                onClick={() => handleArchiveStudent(archiveModalStudent)}
-                className="flex-1 min-h-[44px] bg-ochre hover:bg-ochre/90 text-white rounded-md text-xs font-semibold"
+              <HoldToConfirm
+                onConfirm={() => handleArchiveStudent(archiveModalStudent)}
+                className="flex-1"
               >
-                Archive Student
-              </button>
+                Hold to archive student
+              </HoldToConfirm>
             </div>
           </div>
         </div>
@@ -4693,17 +4856,17 @@ export default function InstituteAdminDashboard() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="archive-batch-modal-title"
-          className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-deep/80 modal-fade flex items-center justify-center p-4"
         >
-          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
-            <div className="w-11 h-11 rounded-md bg-ochre-soft text-ochre-ink flex items-center justify-center border border-ochre/25">
+          <div className="w-full rounded-[10px] border border-light/15 bg-surface-1 max-w-md p-6 space-y-4 shadow-modal">
+            <div className="w-11 h-11 rounded-md bg-surface-2 text-light-muted flex items-center justify-center border border-light-muted/25">
               <Archive className="w-5 h-5" />
             </div>
             <div>
-              <h3 id="archive-batch-modal-title" className="font-serif text-lg font-medium text-ink">
+              <h3 id="archive-batch-modal-title" className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em] text-light">
                 Archive Batch &quot;{archiveModalBatch.name}&quot;?
               </h3>
-              <p className="text-xs text-ink-muted mt-1 leading-relaxed">
+              <p className="text-xs text-light-muted mt-1 leading-relaxed">
                 This cohort will be hidden from teacher dashboards. All past attendance sessions, assessments, and enrolled student histories will remain intact and restorable.
               </p>
             </div>
@@ -4711,17 +4874,16 @@ export default function InstituteAdminDashboard() {
               <button
                 type="button"
                 onClick={() => setArchiveModalBatch(null)}
-                className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-lg text-xs font-semibold"
+                className="flex-1 min-h-[44px] bg-deep hover:bg-surface-2 text-light border border-light/20 rounded-lg text-xs font-semibold"
               >
                 Cancel
               </button>
-              <button
-                type="button"
-                onClick={() => handleArchiveBatch(archiveModalBatch)}
-                className="flex-1 min-h-[44px] bg-ochre hover:bg-ochre/90 text-white rounded-md text-xs font-semibold"
+              <HoldToConfirm
+                onConfirm={() => handleArchiveBatch(archiveModalBatch)}
+                className="flex-1"
               >
-                Archive Batch
-              </button>
+                Hold to archive batch
+              </HoldToConfirm>
             </div>
           </div>
         </div>
@@ -4733,17 +4895,17 @@ export default function InstituteAdminDashboard() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="create-batch-modal-title"
-          className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-deep/80 modal-fade flex items-center justify-center p-4"
         >
-          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
-            <div className="flex items-center justify-between border-b border-rule pb-3">
-              <h3 id="create-batch-modal-title" className="font-serif text-lg font-medium text-ink">
+          <div className="w-full rounded-[10px] border border-light/15 bg-surface-1 max-w-md p-6 space-y-4 shadow-modal">
+            <div className="flex items-center justify-between border-b border-light/10 pb-3">
+              <h3 id="create-batch-modal-title" className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em] text-light">
                 Create New Batch
               </h3>
               <button
                 type="button"
                 onClick={() => setShowNewBatchModal(false)}
-                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-ink-muted hover:text-ink hover:bg-well rounded-md"
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-light-muted hover:text-light hover:bg-surface-2 rounded-md"
                 aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
@@ -4751,7 +4913,7 @@ export default function InstituteAdminDashboard() {
             </div>
             <form onSubmit={handleCreateBatch} className="space-y-3">
               <div>
-                <label htmlFor="new-batch-name" className="block text-xs font-medium text-ink-muted mb-1">
+                <label htmlFor="new-batch-name" className="block text-xs font-medium text-light-muted mb-1">
                   Batch Name
                 </label>
                 <input
@@ -4765,7 +4927,7 @@ export default function InstituteAdminDashboard() {
                 />
               </div>
               <div>
-                <label htmlFor="new-batch-year" className="block text-xs font-medium text-ink-muted mb-1">
+                <label htmlFor="new-batch-year" className="block text-xs font-medium text-light-muted mb-1">
                   Academic Year
                 </label>
                 <input
@@ -4773,22 +4935,23 @@ export default function InstituteAdminDashboard() {
                   type="text"
                   value={newBatchYear}
                   onChange={e => setNewBatchYear(e.target.value)}
-                  className={`${INPUT_CLASS} font-mono`}
+                  className={`${INPUT_CLASS} tnum`}
                 />
               </div>
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowNewBatchModal(false)}
-                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-lg text-xs font-semibold"
+                  className="flex-1 min-h-[44px] bg-deep hover:bg-surface-2 text-light border border-light/20 rounded-lg text-xs font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-semibold"
+                  disabled={creatingBatch}
+                  className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-semibold disabled:opacity-50"
                 >
-                  Create Batch
+                  {creatingBatch ? "Creating..." : "Create Batch"}
                 </button>
               </div>
             </form>
@@ -4823,7 +4986,12 @@ export default function InstituteAdminDashboard() {
         loading={batchMemberLoading}
         search={batchMemberSearch}
         onSearchChange={setBatchMemberSearch}
-        onSearchSubmit={() => loadBatchMembers(batchMembersModal, batchMemberSearch)}
+        onSearchSubmit={(overrideQuery) =>
+          loadBatchMembers(
+            batchMembersModal,
+            typeof overrideQuery === "string" ? overrideQuery : batchMemberSearch
+          )
+        }
         toAdd={batchMemberToAdd}
         onToAddChange={setBatchMemberToAdd}
         onAdd={handleAddBatchMember}
@@ -4838,17 +5006,17 @@ export default function InstituteAdminDashboard() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="enroll-student-modal-title"
-          className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-deep/80 p-4 modal-fade sm:items-center"
         >
-          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
-            <div className="flex items-center justify-between border-b border-rule pb-3">
-              <h3 id="enroll-student-modal-title" className="font-serif text-lg font-medium text-ink">
+          <div className="my-auto max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-[10px] border border-light/15 bg-surface-1 p-6 shadow-modal">
+            <div className="flex items-center justify-between border-b border-light/10 pb-3">
+              <h3 id="enroll-student-modal-title" className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em] text-light">
                 Enroll New Student
               </h3>
               <button
                 type="button"
                 onClick={() => setShowNewStudentModal(false)}
-                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-ink-muted hover:text-ink hover:bg-well rounded-md"
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-light-muted hover:text-light hover:bg-surface-2 rounded-md"
                 aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
@@ -4856,16 +5024,16 @@ export default function InstituteAdminDashboard() {
             </div>
             <form onSubmit={handleCreateStudent} className="space-y-3">
               <div>
-                <span id="new-student-batches-label" className="block text-xs font-medium text-ink-muted mb-1">
+                <span id="new-student-batches-label" className="block text-xs font-medium text-light-muted mb-1">
                   Batches (tick every subject the student attends)
                 </span>
                 <div
                   role="group"
                   aria-labelledby="new-student-batches-label"
-                  className="max-h-40 overflow-y-auto space-y-1 bg-paper p-2.5 rounded-md border border-rule"
+                  className="max-h-40 overflow-y-auto space-y-1 bg-deep p-2.5 rounded-md border border-light/10"
                 >
                   {batches.filter(b => !b.deleted_at).map(b => (
-                    <label key={b.id} className="flex items-center gap-2 text-xs text-ink cursor-pointer min-h-[44px]">
+                    <label key={b.id} className="flex items-center gap-2 text-xs text-light cursor-pointer min-h-[44px]">
                       <input
                         type="checkbox"
                         checked={newStudent.batch_ids.includes(b.id)}
@@ -4875,14 +5043,14 @@ export default function InstituteAdminDashboard() {
                             : newStudent.batch_ids.filter(id => id !== b.id);
                           setNewStudent({ ...newStudent, batch_ids: nextBatchIds, batch_id: nextBatchIds[0] || "" });
                         }}
-                        className="rounded border-rule-strong text-stamp-ink focus:ring-stamp"
+                        className="rounded border-light/20 text-light focus:ring-accent"
                       />
                       <span>{b.name}</span>
                     </label>
                   ))}
                 </div>
                 {!batches.some(b => !b.deleted_at) && (
-                  <p className="text-[11px] text-ochre-ink mt-1">
+                  <p className="text-[11px] text-light-muted mt-1">
                     No batch yet.{" "}
                     <button
                       type="button"
@@ -4896,7 +5064,7 @@ export default function InstituteAdminDashboard() {
                 )}
               </div>
               <div>
-                <label htmlFor="new-student-name" className="block text-xs font-medium text-ink-muted mb-1">
+                <label htmlFor="new-student-name" className="block text-xs font-medium text-light-muted mb-1">
                   Student Full Name
                 </label>
                 <input
@@ -4905,13 +5073,16 @@ export default function InstituteAdminDashboard() {
                   required
                   placeholder="Aarav Sharma"
                   value={newStudent.full_name}
-                  onChange={e => setNewStudent({ ...newStudent, full_name: e.target.value })}
+                  onChange={e => {
+                    setNewStudent({ ...newStudent, full_name: e.target.value, allow_duplicate: false });
+                    setStudentDuplicate(null);
+                  }}
                   className={INPUT_CLASS}
                 />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="new-student-roll" className="block text-xs font-medium text-ink-muted mb-1">
+                  <label htmlFor="new-student-roll" className="block text-xs font-medium text-light-muted mb-1">
                     Roll Number
                   </label>
                   <input
@@ -4920,7 +5091,7 @@ export default function InstituteAdminDashboard() {
                     placeholder="e.g. 101"
                     value={newStudent.roll_no}
                     onChange={e => setNewStudent({ ...newStudent, roll_no: e.target.value })}
-                    className={`${INPUT_CLASS} font-mono tnum`}
+                    className={`${INPUT_CLASS} tnum`}
                   />
                 </div>
                 <div>
@@ -4938,7 +5109,7 @@ export default function InstituteAdminDashboard() {
                 </div>
               </div>
               <div>
-                <label htmlFor="new-student-guardian" className="block text-xs font-medium text-ink-muted mb-1">
+                <label htmlFor="new-student-guardian" className="block text-xs font-medium text-light-muted mb-1">
                   Guardian Name
                 </label>
                 <input
@@ -4952,7 +5123,7 @@ export default function InstituteAdminDashboard() {
               </div>
 
               <div>
-                <label htmlFor="new-student-fee" className="block text-xs font-medium text-ink-muted mb-1">
+                <label htmlFor="new-student-fee" className="block text-xs font-medium text-light-muted mb-1">
                   Monthly Fee (₹) <span className="font-normal">optional</span>
                 </label>
                 <input
@@ -4962,15 +5133,15 @@ export default function InstituteAdminDashboard() {
                   placeholder="2500"
                   value={newStudent.monthly_fee}
                   onChange={e => setNewStudent({ ...newStudent, monthly_fee: e.target.value })}
-                  className={`${INPUT_CLASS} font-mono tnum`}
+                  className={`${INPUT_CLASS} tnum`}
                 />
-                <p className="text-[11px] text-ink-muted mt-1 leading-snug">
+                <p className="text-[11px] text-light-muted mt-1 leading-snug">
                   Prefills this student&apos;s fee invoices later.
                 </p>
               </div>
 
               <div>
-                <label htmlFor="new-student-package" className="block text-xs font-medium text-ink-muted mb-1">
+                <label htmlFor="new-student-package" className="block text-xs font-medium text-light-muted mb-1">
                   Fee Package <span className="font-normal">optional</span>
                 </label>
                 <select
@@ -4986,13 +5157,13 @@ export default function InstituteAdminDashboard() {
                     </option>
                   ))}
                 </select>
-                <p className="text-[11px] text-ink-muted mt-1 leading-snug">
+                <p className="text-[11px] text-light-muted mt-1 leading-snug">
                   Invoices use the package price when one is set. Leave it blank to use this student&apos;s own amount.
                 </p>
               </div>
 
               {guardianLookup && guardianLookup.siblings > 0 && (
-                <div className="p-3 bg-ochre-soft/60 border border-ochre/25 rounded-md text-[11px] text-ochre-ink leading-snug">
+                <div className="p-3 bg-surface-2/60 border border-light-muted/25 rounded-md text-[11px] text-light-muted leading-snug">
                   This guardian already has {guardianLookup.siblings} student
                   {guardianLookup.siblings === 1 ? "" : "s"} enrolled
                   {guardianLookup.students?.length > 0 && (
@@ -5003,14 +5174,14 @@ export default function InstituteAdminDashboard() {
               )}
 
               {studentDuplicate && (
-                <div className="p-3 bg-terracotta-soft border border-terracotta/25 rounded-md text-[11px] text-terracotta-ink space-y-1">
+                <div className="p-3 bg-danger-soft border border-danger/25 rounded-md text-[11px] text-danger space-y-1">
                   <p>{studentDuplicate.error}</p>
                   <label className="flex items-start gap-2 cursor-pointer min-h-[44px] pt-1">
                     <input
                       type="checkbox"
                       checked={newStudent.allow_duplicate}
                       onChange={e => setNewStudent({ ...newStudent, allow_duplicate: e.target.checked })}
-                      className="mt-0.5 rounded border-rule-strong text-stamp-ink focus:ring-stamp"
+                      className="mt-0.5 rounded border-light/20 text-light focus:ring-accent"
                     />
                     <span>Enroll anyway (a different child with the same name)</span>
                   </label>
@@ -5020,7 +5191,7 @@ export default function InstituteAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowNewStudentModal(false)}
-                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-lg text-xs font-semibold"
+                  className="flex-1 min-h-[44px] bg-deep hover:bg-surface-2 text-light border border-light/20 rounded-lg text-xs font-semibold"
                 >
                   Cancel
                 </button>
@@ -5047,17 +5218,17 @@ export default function InstituteAdminDashboard() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="create-teacher-modal-title"
-          className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-deep/80 p-4 modal-fade sm:items-center"
         >
-          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
-            <div className="flex justify-between items-center border-b border-rule pb-3">
-              <h3 id="create-teacher-modal-title" className="font-serif text-lg font-medium text-ink">
+          <div className="my-auto max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-[10px] border border-light/15 bg-surface-1 p-6 shadow-modal">
+            <div className="flex justify-between items-center border-b border-light/10 pb-3">
+              <h3 id="create-teacher-modal-title" className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em] text-light">
                 Create Teacher Account
               </h3>
               <button
                 type="button"
                 onClick={() => setShowNewTeacherModal(false)}
-                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-ink-muted hover:text-ink hover:bg-well rounded-md"
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-light-muted hover:text-light hover:bg-surface-2 rounded-md"
                 aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
@@ -5066,7 +5237,7 @@ export default function InstituteAdminDashboard() {
 
             <form onSubmit={handleCreateTeacher} className="space-y-3">
               <div>
-                <label htmlFor="new-teacher-name" className="block text-xs font-medium text-ink-muted mb-1">
+                <label htmlFor="new-teacher-name" className="block text-xs font-medium text-light-muted mb-1">
                   Full Name
                 </label>
                 <input
@@ -5081,7 +5252,7 @@ export default function InstituteAdminDashboard() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="new-teacher-email" className="block text-xs font-medium text-ink-muted mb-1">
+                  <label htmlFor="new-teacher-email" className="block text-xs font-medium text-light-muted mb-1">
                     Email
                   </label>
                   <input
@@ -5095,7 +5266,7 @@ export default function InstituteAdminDashboard() {
                   />
                 </div>
                 <div>
-                  <label htmlFor="new-teacher-password" className="block text-xs font-medium text-ink-muted mb-1">
+                  <label htmlFor="new-teacher-password" className="block text-xs font-medium text-light-muted mb-1">
                     Password
                   </label>
                   <input
@@ -5111,17 +5282,24 @@ export default function InstituteAdminDashboard() {
                 </div>
               </div>
 
+              <PhoneInputIN
+                id="new-teacher-phone"
+                label="Phone Number (Optional, for WhatsApp invite link)"
+                value={newTeacher.phone}
+                onChange={(digits) => setNewTeacher({ ...newTeacher, phone: digits })}
+              />
+
               <div>
-                <span id="new-teacher-batches-label" className="block text-xs font-medium text-ink-muted mb-1">
+                <span id="new-teacher-batches-label" className="block text-xs font-medium text-light-muted mb-1">
                   Assign Initial Batches
                 </span>
                 <div
                   role="group"
                   aria-labelledby="new-teacher-batches-label"
-                  className="max-h-36 overflow-y-auto space-y-1 bg-paper p-2.5 rounded-md border border-rule"
+                  className="max-h-36 overflow-y-auto space-y-1 bg-deep p-2.5 rounded-md border border-light/10"
                 >
                   {batches.filter(b => !b.deleted_at).map(b => (
-                    <label key={b.id} className="flex items-center gap-2 text-xs text-ink cursor-pointer min-h-[44px]">
+                    <label key={b.id} className="flex items-center gap-2 text-xs text-light cursor-pointer min-h-[44px]">
                       <input
                         type="checkbox"
                         checked={newTeacher.batch_ids.includes(b.id)}
@@ -5132,7 +5310,7 @@ export default function InstituteAdminDashboard() {
                             setNewTeacher({ ...newTeacher, batch_ids: newTeacher.batch_ids.filter(id => id !== b.id) });
                           }
                         }}
-                        className="rounded border-rule-strong text-stamp-ink focus:ring-stamp"
+                        className="rounded border-light/20 text-light focus:ring-accent"
                       />
                       <span>{b.name}</span>
                     </label>
@@ -5144,14 +5322,14 @@ export default function InstituteAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowNewTeacherModal(false)}
-                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-lg text-xs font-semibold"
+                  className="flex-1 min-h-[44px] bg-deep hover:bg-surface-2 text-light border border-light/20 rounded-lg text-xs font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={creatingTeacher}
-                  className="flex-1 min-h-[44px] bg-stamp hover:bg-stamp-hover disabled:opacity-50 text-white rounded-md text-xs font-semibold"
+                  className="flex-1 min-h-[44px] bg-light hover:bg-light/90 disabled:opacity-50 text-deep rounded-md text-xs font-semibold"
                 >
                   {creatingTeacher ? "Creating..." : "Create Teacher"}
                 </button>
@@ -5167,17 +5345,17 @@ export default function InstituteAdminDashboard() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="assign-teacher-modal-title"
-          className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-deep/80 modal-fade flex items-center justify-center p-4"
         >
-          <div className="panel-strong w-full max-w-sm p-6 space-y-4 shadow-sheet-lg">
-            <div className="flex items-center justify-between border-b border-rule pb-3">
-              <h3 id="assign-teacher-modal-title" className="font-serif text-lg font-medium text-ink">
+          <div className="w-full rounded-[10px] border border-light/15 bg-surface-1 max-w-sm p-6 space-y-4 shadow-modal">
+            <div className="flex items-center justify-between border-b border-light/10 pb-3">
+              <h3 id="assign-teacher-modal-title" className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em] text-light">
                 Assign Teacher to {selectedBatchForAssign.name}
               </h3>
               <button
                 type="button"
                 onClick={() => setShowAssignTeacherModal(false)}
-                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-ink-muted hover:text-ink hover:bg-well rounded-md shrink-0"
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-light-muted hover:text-light hover:bg-surface-2 rounded-md shrink-0"
                 aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
@@ -5185,7 +5363,7 @@ export default function InstituteAdminDashboard() {
             </div>
             <form onSubmit={handleAssignTeacher} className="space-y-3">
               <div>
-                <label htmlFor="assign-teacher-select" className="block text-xs font-medium text-ink-muted mb-1">
+                <label htmlFor="assign-teacher-select" className="block text-xs font-medium text-light-muted mb-1">
                   Select Teacher
                 </label>
                 <select
@@ -5205,15 +5383,16 @@ export default function InstituteAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowAssignTeacherModal(false)}
-                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-lg text-xs font-semibold"
+                  className="flex-1 min-h-[44px] bg-deep hover:bg-surface-2 text-light border border-light/20 rounded-lg text-xs font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-semibold"
+                  disabled={assigningTeacher}
+                  className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-semibold disabled:opacity-50"
                 >
-                  Confirm Assign
+                  {assigningTeacher ? "Assigning..." : "Confirm Assign"}
                 </button>
               </div>
             </form>
@@ -5227,17 +5406,17 @@ export default function InstituteAdminDashboard() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="issue-invoice-modal-title"
-          className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-deep/80 p-4 modal-fade sm:items-center"
         >
-          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
-            <div className="flex items-center justify-between border-b border-rule pb-3">
-              <h3 id="issue-invoice-modal-title" className="font-serif text-lg font-medium text-ink">
+          <div className="my-auto max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-[10px] border border-light/15 bg-surface-1 p-6 shadow-modal">
+            <div className="flex items-center justify-between border-b border-light/10 pb-3">
+              <h3 id="issue-invoice-modal-title" className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em] text-light">
                 Issue Fee Invoice
               </h3>
               <button
                 type="button"
                 onClick={() => setShowNewInvoiceModal(false)}
-                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-ink-muted hover:text-ink hover:bg-well rounded-md"
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-light-muted hover:text-light hover:bg-surface-2 rounded-md"
                 aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
@@ -5245,7 +5424,7 @@ export default function InstituteAdminDashboard() {
             </div>
             <form onSubmit={handleCreateInvoice} className="space-y-3">
               <div>
-                <label htmlFor="new-invoice-student" className="block text-xs font-medium text-ink-muted mb-1">
+                <label htmlFor="new-invoice-student" className="block text-xs font-medium text-light-muted mb-1">
                   Student
                 </label>
                 <select
@@ -5261,7 +5440,7 @@ export default function InstituteAdminDashboard() {
                       ? String(studentPackage.amount_paise / 100)
                       : student?.monthly_fee_paise
                         ? String(student.monthly_fee_paise / 100)
-                        : newInvoice.amount_due;
+                        : "";
                     setNewInvoice({
                       ...newInvoice,
                       student_id: e.target.value,
@@ -5280,7 +5459,7 @@ export default function InstituteAdminDashboard() {
                 </select>
               </div>
               <div>
-                <label htmlFor="new-invoice-package" className="block text-xs font-medium text-ink-muted mb-1">
+                <label htmlFor="new-invoice-package" className="block text-xs font-medium text-light-muted mb-1">
                   Fee Package <span className="font-normal">optional</span>
                 </label>
                 <select
@@ -5306,7 +5485,7 @@ export default function InstituteAdminDashboard() {
                 </select>
               </div>
               <div>
-                <label htmlFor="new-invoice-title" className="block text-xs font-medium text-ink-muted mb-1">
+                <label htmlFor="new-invoice-title" className="block text-xs font-medium text-light-muted mb-1">
                   Fee Description
                 </label>
                 <input
@@ -5321,37 +5500,39 @@ export default function InstituteAdminDashboard() {
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="new-invoice-amount" className="block text-xs font-medium text-ink-muted mb-1">
+                  <label htmlFor="new-invoice-amount" className="block text-xs font-medium text-light-muted mb-1">
                     {gstActive ? "Fee amount before GST (₹)" : "Amount due (₹)"}
                   </label>
                   <input
                     id="new-invoice-amount"
                     type="number"
+                    step="0.01"
+                    min="0.01"
                     required
                     placeholder="2500"
                     value={newInvoice.amount_due}
-                    onChange={e => setNewInvoice({ ...newInvoice, amount_due: e.target.value })}
-                    className={`${INPUT_CLASS} font-mono tnum`}
+                    onChange={e => setNewInvoice({ ...newInvoice, package_id: "", amount_due: e.target.value })}
+                    className={`${INPUT_CLASS} tnum`}
                   />
                 </div>
                 {gstActive && Number(newInvoice.amount_due) > 0 && (
-                  <div className="sm:col-span-2 p-3 bg-paper border border-rule rounded-md text-xs space-y-1">
-                    <div className="flex justify-between gap-4 text-ink-muted">
+                  <div className="sm:col-span-2 p-3 bg-deep border border-light/10 rounded-md text-xs space-y-1">
+                    <div className="flex justify-between gap-4 text-light-muted">
                       <span>Fee before GST</span>
-                      <span className="tnum text-ink">{formatCurrency(withGst(newInvoice.amount_due).subtotal)}</span>
+                      <span className="tnum text-light">{formatCurrency(withGst(newInvoice.amount_due).subtotal)}</span>
                     </div>
-                    <div className="flex justify-between gap-4 text-ink-muted">
+                    <div className="flex justify-between gap-4 text-light-muted">
                       <span>GST @ {gstRate}%{institute?.gstin ? ` (${institute.gstin})` : ""}</span>
-                      <span className="tnum text-ink">{formatCurrency(withGst(newInvoice.amount_due).gst)}</span>
+                      <span className="tnum text-light">{formatCurrency(withGst(newInvoice.amount_due).gst)}</span>
                     </div>
-                    <div className="flex justify-between gap-4 font-semibold text-ink border-t border-rule pt-1">
+                    <div className="flex justify-between gap-4 font-semibold text-light border-t border-light/10 pt-1">
                       <span>Invoice total</span>
                       <span className="tnum">{formatCurrency(withGst(newInvoice.amount_due).total)}</span>
                     </div>
                   </div>
                 )}
                 <div>
-                  <label htmlFor="new-invoice-due-date" className="block text-xs font-medium text-ink-muted mb-1">
+                  <label htmlFor="new-invoice-due-date" className="block text-xs font-medium text-light-muted mb-1">
                     Due Date
                   </label>
                   <input
@@ -5368,15 +5549,16 @@ export default function InstituteAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowNewInvoiceModal(false)}
-                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-lg text-xs font-semibold"
+                  className="flex-1 min-h-[44px] bg-deep hover:bg-surface-2 text-light border border-light/20 rounded-lg text-xs font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-semibold"
+                  disabled={creatingInvoice}
+                  className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-semibold disabled:opacity-50"
                 >
-                  Generate Invoice
+                  {creatingInvoice ? "Generating..." : "Generate Invoice"}
                 </button>
               </div>
             </form>
@@ -5390,34 +5572,34 @@ export default function InstituteAdminDashboard() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="record-payment-modal-title"
-          className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-deep/80 p-4 modal-fade sm:items-center"
         >
-          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
-            <div className="flex items-center justify-between border-b border-rule pb-3">
-              <h3 id="record-payment-modal-title" className="font-serif text-lg font-medium text-ink">
+          <div className="my-auto max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-[10px] border border-light/15 bg-surface-1 p-6 shadow-modal">
+            <div className="flex items-center justify-between border-b border-light/10 pb-3">
+              <h3 id="record-payment-modal-title" className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em] text-light">
                 Record Fee Payment
               </h3>
               <button
                 type="button"
                 onClick={() => setShowPaymentModal(false)}
-                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-ink-muted hover:text-ink hover:bg-well rounded-md"
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-light-muted hover:text-light hover:bg-surface-2 rounded-md"
                 aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-3.5 bg-paper rounded-md border border-rule text-xs space-y-1">
+            <div className="p-3.5 bg-deep rounded-md border border-light/10 text-xs space-y-1">
               <div>
-                <span className="text-ink-muted">Invoice:</span>{" "}
-                <span className="font-mono font-semibold text-ink tnum">{selectedInvoiceForPayment.invoice_no}</span>
+                <span className="text-light-muted">Invoice:</span>{" "}
+                <span className="tnum font-semibold text-light tnum">{selectedInvoiceForPayment.invoice_no}</span>
               </div>
               <div>
-                <span className="text-ink-muted">Student:</span>{" "}
-                <span className="font-semibold text-ink">{selectedInvoiceForPayment.student?.full_name}</span>
+                <span className="text-light-muted">Student:</span>{" "}
+                <span className="font-semibold text-light">{selectedInvoiceForPayment.student?.full_name}</span>
               </div>
               <div>
-                <span className="text-ink-muted">Remaining Balance:</span>{" "}
-                <span className="font-semibold text-ochre-ink font-mono tnum">
+                <span className="text-light-muted">Remaining Balance:</span>{" "}
+                <span className="font-semibold text-light-muted tnum">
                   {formatCurrency(Number(selectedInvoiceForPayment.amount_due) - Number(selectedInvoiceForPayment.amount_paid))}
                 </span>
               </div>
@@ -5425,39 +5607,53 @@ export default function InstituteAdminDashboard() {
 
             <form onSubmit={handleRecordPayment} className="space-y-3">
               <div>
-                <label htmlFor="payment-amount" className="block text-xs font-medium text-ink-muted mb-1">
+                <label htmlFor="payment-amount" className="block text-xs font-medium text-light-muted mb-1">
                   Payment Amount (₹)
                 </label>
                 <input
                   id="payment-amount"
                   type="number"
+                  step="0.01"
+                  min="0.01"
                   required
                   value={paymentForm.amount}
                   onChange={e => setPaymentForm({ ...paymentForm, amount: e.target.value })}
-                  className={`${INPUT_CLASS} font-mono tnum`}
+                  className={`${INPUT_CLASS} tnum`}
                 />
               </div>
 
               <div>
-                <label htmlFor="payment-mode" className="block text-xs font-medium text-ink-muted mb-1">
-                  Payment Mode
-                </label>
-                <select
-                  id="payment-mode"
-                  value={paymentForm.payment_mode}
-                  onChange={e => setPaymentForm({ ...paymentForm, payment_mode: e.target.value })}
-                  className={`w-full ${SELECT_CLASS}`}
+                <span className="mb-1.5 block text-xs font-medium text-light-muted">
+                  Payment Type
+                </span>
+                <div
+                  role="group"
+                  aria-label="Payment type"
+                  className="grid grid-cols-2 gap-2 sm:grid-cols-3"
                 >
-                  <option value="cash">Cash</option>
-                  <option value="upi">UPI (GPay / PhonePe / Paytm)</option>
-                  <option value="bank_transfer">Bank Transfer / IMPS / NEFT</option>
-                  <option value="cheque">Cheque</option>
-                  <option value="online">Online Payment Gateway</option>
-                </select>
+                  {PAYMENT_MODE_OPTIONS.map((mode) => {
+                    const selected = paymentForm.payment_mode === mode.value;
+                    return (
+                      <button
+                        key={mode.value}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setPaymentForm({ ...paymentForm, payment_mode: mode.value })}
+                        className={`min-h-[44px] rounded-md border px-3 text-xs font-semibold ${
+                          selected
+                            ? "border-accent/50 bg-accent-soft text-light"
+                            : "border-light/15 bg-deep text-light-muted hover:border-light/30 hover:text-light"
+                        }`}
+                      >
+                        {mode.label}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               <div>
-                <label htmlFor="payment-reference" className="block text-xs font-medium text-ink-muted mb-1">
+                <label htmlFor="payment-reference" className="block text-xs font-medium text-light-muted mb-1">
                   Reference / Transaction # (Optional)
                 </label>
                 <input
@@ -5470,19 +5666,44 @@ export default function InstituteAdminDashboard() {
                 />
               </div>
 
+              <div className="rounded-md border border-light/10 bg-deep p-3.5">
+                <ToggleSquash
+                  checked={Boolean(paymentForm.send_whatsapp)}
+                  disabled={!selectedInvoiceForPayment?.student?.guardian_phone || isQuotaReached}
+                  onChange={() =>
+                    setPaymentForm((prev) => ({ ...prev, send_whatsapp: !prev.send_whatsapp }))
+                  }
+                  label="Send WhatsApp receipt to parent"
+                />
+                <p className="tnum mt-1 text-[11px] text-light-muted">
+                  {!selectedInvoiceForPayment?.student?.guardian_phone
+                    ? "No guardian phone number saved for this student."
+                    : isQuotaReached
+                    ? "Yearly credit allowance reached. Receipt will still be saved for printing."
+                    : `Sends amount, ${formatPaymentModeLabel(paymentForm.payment_mode)}, and receipt number to ${selectedInvoiceForPayment.student.guardian_phone}.`}
+                </p>
+              </div>
+
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setShowPaymentModal(false)}
-                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-lg text-xs font-semibold"
+                  className="btn-secondary flex-1"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-semibold"
+                  disabled={recordingPayment}
+                  className="btn-primary flex-1"
                 >
-                  Confirm Payment
+                  {recordingPayment
+                    ? paymentForm.send_whatsapp
+                      ? "Saving & sending..."
+                      : "Saving..."
+                    : paymentForm.send_whatsapp
+                    ? "Save & Send Receipt"
+                    : "Save Payment"}
                 </button>
               </div>
             </form>
@@ -5496,23 +5717,23 @@ export default function InstituteAdminDashboard() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="bulk-invoice-modal-title"
-          className="fixed inset-0 z-50 bg-ink/50 modal-fade flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-deep/80 p-4 modal-fade sm:items-center"
         >
-          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
-            <div className="flex justify-between items-start border-b border-rule pb-3">
+          <div className="my-auto max-h-[90vh] w-full max-w-md space-y-4 overflow-y-auto rounded-[10px] border border-light/15 bg-surface-1 p-6 shadow-modal">
+            <div className="flex justify-between items-start border-b border-light/10 pb-3">
               <div>
-                <h3 id="bulk-invoice-modal-title" className="font-serif text-lg font-medium text-ink flex items-center gap-2">
-                  <FileSpreadsheet className="w-4 h-4 text-stamp-ink" />
+                <h3 id="bulk-invoice-modal-title" className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em] text-light flex items-center gap-2">
+                  <FileSpreadsheet className="w-4 h-4 text-light" />
                   <span>Bulk Issue Invoices to Batch</span>
                 </h3>
-                <p className="text-xs text-ink-muted mt-0.5">
+                <p className="mt-1 text-sm leading-relaxed text-light-muted">
                   Generates an individual fee invoice for every active student in the selected cohort
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowBulkInvoiceModal(false)}
-                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-ink-muted hover:text-ink hover:bg-well rounded-md shrink-0"
+                className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-light-muted hover:text-light hover:bg-surface-2 rounded-md shrink-0"
                 aria-label="Close modal"
               >
                 <X className="w-4 h-4" />
@@ -5521,7 +5742,7 @@ export default function InstituteAdminDashboard() {
 
             <form onSubmit={handleCreateBulkInvoice} className="space-y-4">
               <div>
-                <label htmlFor="bulk-invoice-batch" className="block text-xs font-medium text-ink-muted mb-1">
+                <label htmlFor="bulk-invoice-batch" className="block text-xs font-medium text-light-muted mb-1">
                   Target Academic Batch
                 </label>
                 <select
@@ -5539,7 +5760,7 @@ export default function InstituteAdminDashboard() {
                   ))}
                 </select>
                 {bulkInvoice.batch_id && (
-                  <div className="mt-1.5 text-xs text-stamp-ink font-medium flex items-center gap-1.5">
+                  <div className="mt-1.5 text-xs text-light font-medium flex items-center gap-1.5">
                     <Users className="w-3.5 h-3.5" />
                     <span>
                       Will generate invoices for{" "}
@@ -5553,7 +5774,7 @@ export default function InstituteAdminDashboard() {
               </div>
 
               <div>
-                <label htmlFor="bulk-invoice-package" className="block text-xs font-medium text-ink-muted mb-1">
+                <label htmlFor="bulk-invoice-package" className="block text-xs font-medium text-light-muted mb-1">
                   Fee Package <span className="font-normal">optional</span>
                 </label>
                 <select
@@ -5577,13 +5798,13 @@ export default function InstituteAdminDashboard() {
                     </option>
                   ))}
                 </select>
-                <p className="text-[11px] text-ink-muted mt-1 leading-snug">
+                <p className="text-[11px] text-light-muted mt-1 leading-snug">
                   Pick one package for the whole batch, or leave it to each student&apos;s own package or saved amount.
                 </p>
               </div>
 
               <div>
-                <label htmlFor="bulk-invoice-title" className="block text-xs font-medium text-ink-muted mb-1">
+                <label htmlFor="bulk-invoice-title" className="block text-xs font-medium text-light-muted mb-1">
                   Fee Description / Title
                 </label>
                 <input
@@ -5599,21 +5820,22 @@ export default function InstituteAdminDashboard() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="bulk-invoice-amount" className="block text-xs font-medium text-ink-muted mb-1">
+                  <label htmlFor="bulk-invoice-amount" className="block text-xs font-medium text-light-muted mb-1">
                     Amount Per Student (₹) <span className="font-normal">optional</span>
                   </label>
                   <input
                     id="bulk-invoice-amount"
                     type="number"
+                    step="0.01"
                     min="0"
                     placeholder="2500"
                     value={bulkInvoice.amount_due}
                     onChange={e => setBulkInvoice({ ...bulkInvoice, amount_due: e.target.value })}
-                    className={`${INPUT_CLASS} font-mono tnum`}
+                    className={`${INPUT_CLASS} tnum`}
                   />
                 </div>
                 <div>
-                  <label htmlFor="bulk-invoice-due-date" className="block text-xs font-medium text-ink-muted mb-1">
+                  <label htmlFor="bulk-invoice-due-date" className="block text-xs font-medium text-light-muted mb-1">
                     Due Date
                   </label>
                   <input
@@ -5627,18 +5849,18 @@ export default function InstituteAdminDashboard() {
                 </div>
               </div>
 
-              <div className="flex gap-2 pt-2 border-t border-rule">
+              <div className="flex gap-2 pt-2 border-t border-light/10">
                 <button
                   type="button"
                   onClick={() => setShowBulkInvoiceModal(false)}
-                  className="flex-1 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong rounded-lg text-xs font-semibold"
+                  className="flex-1 min-h-[44px] bg-deep hover:bg-surface-2 text-light border border-light/20 rounded-lg text-xs font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={creatingBulkInvoice}
-                  className="flex-1 min-h-[44px] bg-stamp hover:bg-stamp-hover disabled:opacity-50 text-white rounded-md text-xs font-semibold"
+                  className="flex-1 min-h-[44px] bg-light hover:bg-light/90 disabled:opacity-50 text-deep rounded-md text-xs font-semibold"
                 >
                   {creatingBulkInvoice ? "Generating..." : "Generate Batch Invoices"}
                 </button>
@@ -5683,6 +5905,12 @@ export default function InstituteAdminDashboard() {
         data={modalDocData}
         institute={institute}
         type={modalDocType}
+        onSendWhatsApp={
+          modalDocType === "receipt" && modalDocData?.student?.guardian_phone
+            ? () => handleSendReceiptWhatsApp(modalDocData)
+            : null
+        }
+        sendingWhatsApp={sendingReceiptId === modalDocData?.id}
       />
 
       {/* Student Profile & History Modal */}
@@ -5704,25 +5932,6 @@ export default function InstituteAdminDashboard() {
         onClose={() => setStudentBatchesFor(null)}
       />
 
-      {/* WhatsApp Announcement Broadcast Modal */}
-      <BroadcastModal
-        isOpen={showBroadcastModal}
-        onClose={() => setShowBroadcastModal(false)}
-        batches={batches.filter(b => !b.deleted_at)}
-        students={students}
-        quotaRemaining={Math.max(0, effectiveLimit - messagesUsedThisMonth)}
-        onBroadcastSent={(sentCount) => {
-          fetchMessageJobs();
-          if (institute && sentCount > 0) {
-            setInstitute({
-              ...institute,
-              messages_sent_this_month: (institute.messages_sent_this_month || 0) + sentCount,
-            });
-          }
-          refreshProfileQuota();
-        }}
-      />
-
       {/* Custom Message Template Phrasing Editor */}
       <TemplateEditorModal
         isOpen={showTemplateEditorModal}
@@ -5736,6 +5945,35 @@ export default function InstituteAdminDashboard() {
         effectiveLimit={effectiveLimit}
         quotaRemaining={Math.max(0, effectiveLimit - messagesUsedThisMonth)}
       />
-    </div>
+
+      <ConfirmDialog
+        open={Boolean(confirmDialog)}
+        title={confirmDialog?.title || ""}
+        description={confirmDialog?.description || ""}
+        confirmLabel={confirmDialog?.confirmLabel || "Confirm"}
+        danger={Boolean(confirmDialog?.danger)}
+        holdToConfirm={Boolean(confirmDialog?.holdToConfirm)}
+        inputLabel={confirmDialog?.inputLabel || ""}
+        inputPlaceholder={confirmDialog?.inputPlaceholder || ""}
+        inputValue={confirmInput}
+        onInputChange={setConfirmInput}
+        busy={confirmBusy}
+        onCancel={() => {
+          if (!confirmBusy) setConfirmDialog(null);
+        }}
+        onConfirm={async () => {
+          if (!confirmDialog?.onConfirm || confirmBusy) return;
+          const action = confirmDialog.onConfirm;
+          const val = confirmInput;
+          setConfirmBusy(true);
+          try {
+            await action(val);
+            setConfirmDialog(null);
+          } finally {
+            setConfirmBusy(false);
+          }
+        }}
+      />
+    </>
   );
 }

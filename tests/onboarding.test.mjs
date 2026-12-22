@@ -82,21 +82,29 @@ test("a date-only trial end runs to the end of that IST day", () => {
 });
 
 test("plan capacity stops roster growth past the tier limit", () => {
-  const ok = checkStudentCapacity({ planTier: "starter", currentCount: 48, adding: 2 });
+  const ok = checkStudentCapacity({ planTier: "starter", currentCount: 98, adding: 2 });
   assert.equal(ok.allowed, true);
   assert.equal(ok.remaining, 2);
 
-  const blocked = checkStudentCapacity({ planTier: "starter", currentCount: 49, adding: 5 });
+  const blocked = checkStudentCapacity({ planTier: "starter", currentCount: 99, adding: 5 });
   assert.equal(blocked.allowed, false);
   assert.equal(blocked.code, "PLAN_LIMIT");
-  assert.match(blocked.error, /50 students/);
+  assert.match(blocked.error, /100 students/);
 
-  const unlimited = checkStudentCapacity({ planTier: "pro", currentCount: 5000, adding: 10 });
-  assert.equal(unlimited.allowed, true);
-  assert.equal(unlimited.limit, null);
+  const proFits = checkStudentCapacity({ planTier: "pro", currentCount: 990, adding: 10 });
+  assert.equal(proFits.allowed, true);
+  assert.equal(proFits.limit, 1000);
+
+  const proFull = checkStudentCapacity({ planTier: "pro", currentCount: 995, adding: 10 });
+  assert.equal(proFull.allowed, false);
+  assert.equal(proFull.code, "PLAN_LIMIT");
+
+  const unlimitedBatches = checkBatchCapacity({ planTier: "pro", currentCount: 50, adding: 1 });
+  assert.equal(unlimitedBatches.allowed, true);
+  assert.equal(unlimitedBatches.limit, null);
 
   assert.equal(
-    checkBatchCapacity({ planTier: "starter", currentCount: 2, adding: 1 }).allowed,
+    checkBatchCapacity({ planTier: "starter", currentCount: 5, adding: 1 }).allowed,
     false
   );
 });
@@ -133,6 +141,60 @@ test("roster rows map aliases, fee and batch, and explain problems", () => {
 
   const nameless = mapRosterRow({ Phone: "9876543210" }, 4);
   assert.match(nameless.issues.join(" "), /Missing student name/);
+});
+
+test("roster rows read student phone, email, date and loose header names", () => {
+  const row = mapRosterRow(
+    {
+      "Student Name": "Aarav Sharma",
+      "Parent Contact No": "09876543210",
+      "Student Mobile": "98111 11111",
+      "Roll Number": "R-101",
+      "Father's Name": "Rakesh Sharma",
+      "Grade": "Class 10",
+      "Monthly Fee (INR)": "2,500",
+      "Student Email": "AARAV@Example.com",
+      "Date of Admission": "01/04/2026",
+    },
+    5
+  );
+  assert.deepEqual(row.issues, []);
+  assert.equal(row.full_name, "Aarav Sharma");
+  assert.equal(row.guardian_phone, "919876543210");
+  assert.equal(row.student_phone, "919811111111");
+  assert.equal(row.roll_no, "R-101");
+  assert.equal(row.guardian_name, "Rakesh Sharma");
+  assert.equal(row.batch_name, "Class 10");
+  assert.equal(row.monthly_fee_paise, 250000);
+  assert.equal(row.email, "aarav@example.com");
+  assert.equal(row.enrollment_date, "2026-04-01");
+});
+
+test("a single Mobile Number column can stand in for the guardian phone", () => {
+  const row = mapRosterRow(
+    { Name: "Diya", "Mobile Number": "+91 98765 43210", Country: "India" },
+    1
+  );
+  assert.deepEqual(row.issues, []);
+  assert.equal(row.guardian_phone, "919876543210");
+  assert.equal(row.student_phone, null);
+});
+
+test("bad student phone, email or date mark the row for a fix", () => {
+  const row = mapRosterRow(
+    {
+      Name: "Diya",
+      "Guardian Phone": "9876543210",
+      "Student Phone": "12345",
+      Email: "not-an-email",
+      "Enrollment Date": "31/02/2026",
+    },
+    2
+  );
+  assert.equal(row.is_valid, false);
+  assert.match(row.issues.join(" "), /Student phone/);
+  assert.match(row.issues.join(" "), /Email/);
+  assert.match(row.issues.join(" "), /Enrollment date/);
 });
 
 test("duplicate rows inside one file are flagged once per pair", () => {

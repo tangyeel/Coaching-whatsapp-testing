@@ -34,13 +34,13 @@ const ACTION_LABEL = {
 
 function ActionBadge({ action }) {
   const styles = {
-    insert: "text-stamp-ink",
-    update: "text-ochre-ink",
-    skip: "text-ink-muted",
-    invalid: "text-terracotta-ink",
+    insert: "text-light",
+    update: "text-light-muted",
+    skip: "text-light-muted",
+    invalid: "text-danger",
   };
   return (
-    <span className={`text-[11px] font-bold uppercase ${styles[action] || "text-ink-muted"}`}>
+    <span className={`text-[11px] font-bold uppercase ${styles[action] || "text-light-muted"}`}>
       {ACTION_LABEL[action] || action}
     </span>
   );
@@ -182,16 +182,39 @@ export default function ExcelStudentImportModal({
       const XLSX = await import("xlsx");
       const sheet = XLSX.utils.aoa_to_sheet([
         ROSTER_TEMPLATE_HEADERS,
-        ["Aarav Sharma", "9876543210", "101", "Rakesh Sharma", "Class 10 Morning", 2500],
-        ["Diya Sharma", "9876543210", "102", "Rakesh Sharma", "Class 10 Morning", 2500],
+        [
+          "Aarav Sharma",
+          "9876543210",
+          "9811111111",
+          "101",
+          "Rakesh Sharma",
+          "Class 10 Morning",
+          2500,
+          "parent@example.com",
+          "2026-04-01",
+        ],
+        [
+          "Diya Sharma",
+          "9876543210",
+          "",
+          "102",
+          "Rakesh Sharma",
+          "Class 10 Morning",
+          2500,
+          "",
+          "2026-04-01",
+        ],
       ]);
       sheet["!cols"] = [
         { wch: 24 },
         { wch: 16 },
-        { wch: 8 },
+        { wch: 16 },
+        { wch: 10 },
         { wch: 22 },
         { wch: 22 },
-        { wch: 12 },
+        { wch: 14 },
+        { wch: 24 },
+        { wch: 16 },
       ];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, sheet, "Students");
@@ -283,16 +306,16 @@ export default function ExcelStudentImportModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 modal-fade"
+      className="fixed inset-0 z-50 bg-deep/80 flex items-center justify-center p-4 modal-fade"
       role="dialog"
       aria-modal="true"
       aria-labelledby="excel-import-title"
     >
-      <div className="panel-strong w-full max-w-3xl overflow-hidden shadow-sheet-lg flex flex-col max-h-[90vh]">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-rule bg-paper">
+      <div className="w-full rounded-[10px] border border-light/15 bg-surface-1 max-w-3xl overflow-hidden shadow-modal flex flex-col max-h-[90vh]">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-light/10 bg-deep">
           <div className="flex items-center gap-2">
-            <FileSpreadsheet className="w-4 h-4 text-stamp-ink" />
-            <h2 id="excel-import-title" className="font-semibold text-sm text-ink">
+            <FileSpreadsheet className="w-4 h-4 text-light" />
+            <h2 id="excel-import-title" className="font-semibold text-sm text-light">
               Import Student Roster
             </h2>
           </div>
@@ -300,7 +323,7 @@ export default function ExcelStudentImportModal({
             type="button"
             onClick={onClose}
             aria-label="Close roster import"
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-well"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-md text-light-muted hover:text-light hover:bg-surface-2"
           >
             <X className="w-4 h-4" />
           </button>
@@ -309,11 +332,11 @@ export default function ExcelStudentImportModal({
         <div className="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1">
           {result ? (
             <div className="space-y-3">
-              <div className="p-4 bg-stamp-soft border border-stamp/25 rounded-md flex items-start gap-2">
-                <CheckCircle2 className="w-5 h-5 text-stamp-ink shrink-0 mt-0.5" />
+              <div className="p-4 bg-accent-soft border border-accent/25 rounded-md flex items-start gap-2">
+                <CheckCircle2 className="w-5 h-5 text-light shrink-0 mt-0.5" />
                 <div>
-                  <div className="text-sm font-semibold text-ink">Roster imported</div>
-                  <p className="text-xs text-ink-muted mt-1 tnum">
+                  <div className="text-sm font-semibold text-light">Roster imported</div>
+                  <p className="text-xs text-light-muted mt-1 tnum">
                     {result.summary.insert} new · {result.summary.update} updated ·{" "}
                     {result.summary.skip} skipped
                     {result.created_batches?.length
@@ -321,7 +344,7 @@ export default function ExcelStudentImportModal({
                       : ""}
                   </p>
                   {result.update_failed > 0 && (
-                    <p className="text-xs text-terracotta-ink mt-1 tnum">
+                    <p className="text-xs text-danger mt-1 tnum">
                       {result.update_failed} existing students could not be refreshed. Re-run the
                       import to retry those rows.
                     </p>
@@ -329,15 +352,15 @@ export default function ExcelStudentImportModal({
                 </div>
               </div>
               {(result.skipped || []).length > 0 && (
-                <div className="border border-rule rounded-md divide-y divide-rule text-xs">
+                <div className="border border-light/10 rounded-md divide-y divide-light/10 text-xs">
                   {result.skipped.slice(0, 12).map((row) => (
                     <div key={row.rowNum} className="px-3 py-2 flex gap-3">
-                      <span className="font-mono text-ink-muted tnum shrink-0">Row {row.rowNum}</span>
-                      <span className="text-ink">{row.reason}</span>
+                      <span className="tnum text-light-muted tnum shrink-0">Row {row.rowNum}</span>
+                      <span className="text-light">{row.reason}</span>
                     </div>
                   ))}
                   {result.skipped.length > 12 && (
-                    <div className="px-3 py-2 text-ink-muted">
+                    <div className="px-3 py-2 text-light-muted">
                       and {result.skipped.length - 12} more rows
                     </div>
                   )}
@@ -350,7 +373,7 @@ export default function ExcelStudentImportModal({
                   resetFileState();
                   setFileName("");
                 }}
-                className="w-full min-h-[44px] bg-paper border border-rule-strong text-ink rounded-md text-xs font-semibold"
+                className="w-full min-h-[44px] bg-deep border border-light/20 text-light rounded-md text-xs font-semibold"
               >
                 Import another file
               </button>
@@ -359,7 +382,7 @@ export default function ExcelStudentImportModal({
             <>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="excel-target-batch" className="block text-xs font-semibold text-ink mb-1">
+                  <label htmlFor="excel-target-batch" className="block text-xs font-semibold text-light mb-1">
                     Default batch
                   </label>
                   <select
@@ -371,7 +394,7 @@ export default function ExcelStudentImportModal({
                         requestPreview(parsedRows, e.target.value, createMissingBatches);
                       }
                     }}
-                    className="w-full panel px-3 min-h-[44px] text-base sm:text-sm text-ink focus:outline-none focus:border-stamp"
+                    className="w-full panel px-3 min-h-[44px] text-base sm:text-sm text-light focus:outline-none focus:border-accent"
                   >
                     <option value="">
                       {hasBatches ? "Use a Batch column instead" : "No batches yet"}
@@ -382,12 +405,12 @@ export default function ExcelStudentImportModal({
                       </option>
                     ))}
                   </select>
-                  <p className="text-[11px] text-ink-muted mt-1 leading-snug">
+                  <p className="text-[11px] text-light-muted mt-1 leading-snug">
                     Used for rows without a Batch column. Rows with a Batch value always win.
                   </p>
                 </div>
 
-                <label className="flex items-start gap-2 text-xs text-ink cursor-pointer min-h-[44px] p-3 border border-rule rounded-md bg-paper">
+                <label className="flex items-start gap-2 text-xs text-light cursor-pointer min-h-[44px] p-3 border border-light/10 rounded-md bg-deep">
                   <input
                     type="checkbox"
                     checked={createMissingBatches}
@@ -397,11 +420,11 @@ export default function ExcelStudentImportModal({
                         requestPreview(parsedRows, targetBatchId, e.target.checked);
                       }
                     }}
-                    className="mt-0.5 rounded border-rule-strong text-stamp-ink focus:ring-stamp"
+                    className="mt-0.5 rounded border-light/20 text-light focus:ring-accent"
                   />
                   <span>
                     Create batches named in the sheet
-                    <span className="block text-[11px] text-ink-muted mt-0.5">
+                    <span className="block text-[11px] text-light-muted mt-0.5">
                       Off means unknown batch names are reported instead of created.
                     </span>
                   </span>
@@ -412,15 +435,16 @@ export default function ExcelStudentImportModal({
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex-1 border border-dashed border-rule-strong hover:border-stamp rounded-lg p-5 text-center bg-paper hover:bg-well/60"
+                  className="flex-1 border border-dashed border-light/20 hover:border-accent rounded-lg p-5 text-center bg-deep hover:bg-surface-2/60"
                 >
-                  <UploadCloud className="w-6 h-6 text-stamp-ink mx-auto mb-1.5" />
-                  <p className="text-xs font-semibold text-ink">
+                  <UploadCloud className="w-6 h-6 text-light mx-auto mb-1.5" />
+                  <p className="text-xs font-semibold text-light">
                     {fileName || "Choose .xlsx, .xls, .csv or .tsv"}
                   </p>
-                  <p className="text-[11px] text-ink-muted mt-1">
-                    All sheets are read. Columns: Name, Guardian Phone, Roll No, Guardian Name, Batch,
-                    Monthly Fee
+                  <p className="text-[11px] text-light-muted mt-1">
+                    All sheets are read. Columns: Name, Guardian Phone, Student Phone, Roll No,
+                    Guardian Name, Batch, Monthly Fee, Email, Enrollment Date. Phone headers like
+                    Mobile, Parent Contact or WhatsApp also work.
                   </p>
                   <input
                     ref={fileInputRef}
@@ -435,17 +459,17 @@ export default function ExcelStudentImportModal({
                   <button
                     type="button"
                     onClick={handleDownloadTemplate}
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 bg-paper border border-rule-strong rounded-md text-xs font-semibold text-ink"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 bg-deep border border-light/20 rounded-md text-xs font-semibold text-light"
                   >
-                    <Download className="w-3.5 h-3.5 text-stamp-ink" />
+                    <Download className="w-3.5 h-3.5 text-light" />
                     Download template
                   </button>
                   <button
                     type="button"
                     onClick={() => setPasteMode((v) => !v)}
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 bg-paper border border-rule-strong rounded-md text-xs font-semibold text-ink"
+                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 bg-deep border border-light/20 rounded-md text-xs font-semibold text-light"
                   >
-                    <ClipboardPaste className="w-3.5 h-3.5 text-stamp-ink" />
+                    <ClipboardPaste className="w-3.5 h-3.5 text-light" />
                     {pasteMode ? "Hide paste box" : "Paste rows"}
                   </button>
                 </div>
@@ -453,7 +477,7 @@ export default function ExcelStudentImportModal({
 
               {pasteMode && (
                 <div className="space-y-2">
-                  <label htmlFor="roster-paste" className="block text-xs font-semibold text-ink">
+                  <label htmlFor="roster-paste" className="block text-xs font-semibold text-light">
                     Paste copied rows (tabs or commas)
                   </label>
                   <textarea
@@ -462,12 +486,12 @@ export default function ExcelStudentImportModal({
                     value={pasteText}
                     onChange={(e) => setPasteText(e.target.value)}
                     placeholder={"Name\tGuardian Phone\tRoll No\tBatch\nAarav Sharma\t9876543210\t101\tClass 10 Morning"}
-                    className="w-full panel px-3 py-2 text-base sm:text-sm font-mono text-ink focus:outline-none focus:border-stamp"
+                    className="w-full panel px-3 py-2 text-base sm:text-sm tnum text-light focus:outline-none focus:border-accent"
                   />
                   <button
                     type="button"
                     onClick={handlePasteParse}
-                    className="min-h-[44px] px-4 bg-ink text-white rounded-md text-xs font-semibold"
+                    className="min-h-[44px] px-4 bg-light text-deep rounded-md text-xs font-semibold"
                   >
                     Read pasted rows
                   </button>
@@ -475,7 +499,7 @@ export default function ExcelStudentImportModal({
               )}
 
               {error && (
-                <div className="p-3 bg-terracotta-soft border border-terracotta/25 rounded-md text-xs text-terracotta-ink flex items-center gap-2">
+                <div className="p-3 bg-danger-soft border border-danger/25 rounded-md text-xs text-danger flex items-center gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0" />
                   <span>{error}</span>
                 </div>
@@ -484,40 +508,40 @@ export default function ExcelStudentImportModal({
               {parsedRows.length > 0 && (
                 <div className="space-y-2">
                   <div className="flex flex-wrap justify-between items-center gap-2 text-xs">
-                    <span className="font-semibold text-ink tnum">
+                    <span className="font-semibold text-light tnum">
                       Preview ({parsedRows.length} rows)
-                      {previewing && <span className="text-ink-muted font-normal"> · checking roster...</span>}
+                      {previewing && <span className="text-light-muted font-normal"> · checking roster...</span>}
                     </span>
                     <div className="flex flex-wrap gap-3 text-[11px] tnum">
                       {summary ? (
                         <>
-                          <span className="text-stamp-ink font-semibold">{summary.insert} new</span>
-                          <span className="text-ochre-ink font-semibold">{summary.update} update</span>
-                          <span className="text-ink-muted font-semibold">{summary.skip} skipped</span>
+                          <span className="text-light font-semibold">{summary.insert} new</span>
+                          <span className="text-light-muted font-semibold">{summary.update} update</span>
+                          <span className="text-light-muted font-semibold">{summary.skip} skipped</span>
                           {summary.batches_to_create > 0 && (
-                            <span className="text-ink-muted">{summary.batches_to_create} batch to create</span>
+                            <span className="text-light-muted">{summary.batches_to_create} batch to create</span>
                           )}
                         </>
                       ) : (
-                        <span className="text-ink-muted">{localInvalid} need attention</span>
+                        <span className="text-light-muted">{localInvalid} need attention</span>
                       )}
                     </div>
                   </div>
 
                   {preview?.plan?.students?.allowed === false && (
-                    <div className="p-3 bg-terracotta-soft border border-terracotta/25 rounded-md text-xs text-terracotta-ink">
+                    <div className="p-3 bg-danger-soft border border-danger/25 rounded-md text-xs text-danger">
                       {preview.plan.students.error}
                     </div>
                   )}
                   {preview?.plan?.batches?.allowed === false && (
-                    <div className="p-3 bg-terracotta-soft border border-terracotta/25 rounded-md text-xs text-terracotta-ink">
+                    <div className="p-3 bg-danger-soft border border-danger/25 rounded-md text-xs text-danger">
                       {preview.plan.batches.error}
                     </div>
                   )}
 
                   {batchSuggestions.length > 0 && (
-                    <div className="p-3 bg-ochre-soft/60 border border-ochre/25 rounded-md space-y-2 text-xs">
-                      <p className="font-semibold text-ochre-ink">
+                    <div className="p-3 bg-surface-2/60 border border-light-muted/25 rounded-md space-y-2 text-xs">
+                      <p className="font-semibold text-light-muted">
                         Batch names that nearly match an existing batch
                       </p>
                       {batchSuggestions.map((item) => (
@@ -525,14 +549,14 @@ export default function ExcelStudentImportModal({
                           key={item.typed}
                           className="flex flex-wrap items-center justify-between gap-2"
                         >
-                          <span className="text-ink">
+                          <span className="text-light">
                             &quot;{item.typed}&quot; is not a batch. Did you mean{" "}
                             <strong>{item.suggestion}</strong>?
                           </span>
                           <button
                             type="button"
                             onClick={() => applyBatchSuggestion(item.typed, item.suggestion)}
-                            className="min-h-[36px] px-2.5 rounded-md bg-sheet border border-rule-strong text-[11px] font-semibold text-ink"
+                            className="min-h-[44px] px-2.5 rounded-md bg-surface-1 border border-light/20 text-[11px] font-semibold text-light"
                           >
                             Use {item.suggestion}
                           </button>
@@ -541,9 +565,9 @@ export default function ExcelStudentImportModal({
                     </div>
                   )}
 
-                  <div className="border border-rule rounded-md overflow-hidden max-h-56 overflow-y-auto text-xs">
-                    <table className="w-full text-left">
-                      <thead className="bg-well text-ink-muted font-semibold sticky top-0 border-b border-rule">
+                  <div className="max-h-56 overflow-auto rounded-md border border-light/10 text-xs">
+                    <table className="w-full min-w-[480px] text-left">
+                      <thead className="bg-surface-2 text-light-muted font-semibold sticky top-0 border-b border-light/10">
                         <tr>
                           <th className="py-2 px-3">#</th>
                           <th className="py-2 px-3">Name</th>
@@ -552,7 +576,7 @@ export default function ExcelStudentImportModal({
                           <th className="py-2 px-3 text-right">Status</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-rule">
+                      <tbody className="divide-y divide-light/10">
                         {parsedRows.map((row) => {
                           const remote = actionByRow.get(row.rowNum);
                           const action = !row.is_valid
@@ -566,23 +590,23 @@ export default function ExcelStudentImportModal({
                           return (
                             <tr
                               key={`${row.sheet}-${row.rowNum}`}
-                              className={ok ? "hover:bg-paper" : "bg-terracotta-soft/30"}
+                              className={ok ? "hover:bg-surface-2" : "bg-danger-soft/30"}
                             >
-                              <td className="py-1.5 px-3 text-ink-muted font-mono tnum">{row.rowNum}</td>
-                              <td className="py-1.5 px-3 font-medium text-ink">
+                              <td className="py-1.5 px-3 text-light-muted tnum tnum">{row.rowNum}</td>
+                              <td className="py-1.5 px-3 font-medium text-light">
                                 {row.full_name || "-"}
                                 {reason && (
-                                  <span className="block text-[11px] font-normal text-terracotta-ink">
+                                  <span className="block text-[11px] font-normal text-danger">
                                     {reason}
                                   </span>
                                 )}
                               </td>
-                              <td className="py-1.5 px-3 font-mono text-ink-muted tnum">
+                              <td className="py-1.5 px-3 tnum text-light-muted tnum">
                                 {row.guardian_phone
                                   ? row.guardian_phone.replace(/^91/, "")
                                   : "-"}
                               </td>
-                              <td className="py-1.5 px-3 text-ink-muted">{row.batch_name || "-"}</td>
+                              <td className="py-1.5 px-3 text-light-muted">{row.batch_name || "-"}</td>
                               <td className="py-1.5 px-3 text-right">
                                 <ActionBadge action={action} />
                               </td>
@@ -599,11 +623,11 @@ export default function ExcelStudentImportModal({
           )}
         </div>
 
-        <div className="flex gap-2.5 p-4 border-t border-rule bg-paper">
+        <div className="flex gap-2.5 p-4 border-t border-light/10 bg-deep">
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 min-h-[44px] bg-sheet border border-rule text-ink rounded-md text-xs font-semibold hover:bg-well"
+            className="flex-1 min-h-[44px] bg-surface-1 border border-light/10 text-light rounded-md text-xs font-semibold hover:bg-surface-2"
           >
             {result ? "Close" : "Cancel"}
           </button>
@@ -612,7 +636,7 @@ export default function ExcelStudentImportModal({
               type="button"
               onClick={handleImport}
               disabled={loading || previewing || !canImport}
-              className="flex-1 min-h-[44px] bg-stamp hover:bg-stamp-hover disabled:opacity-50 text-white rounded-md text-xs font-semibold tnum"
+              className="flex-1 min-h-[44px] bg-light hover:bg-light/90 disabled:opacity-50 text-deep rounded-md text-xs font-semibold tnum"
             >
               {loading
                 ? "Importing roster..."

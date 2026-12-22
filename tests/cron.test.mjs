@@ -130,7 +130,11 @@ test("isCronAuthorized validates Bearer token and query key", () => {
   );
   assert.equal(isCronAuthorized(makeReq("https://app.test/api/cron/daily?key=sec-1"), "sec-1"), true);
   assert.equal(isCronAuthorized(makeReq("https://app.test/api/cron/daily?key=wrong"), "sec-1"), false);
-  assert.equal(isCronAuthorized(makeReq("https://app.test/api/cron/daily"), ""), true);
+  assert.equal(isCronAuthorized(makeReq("https://app.test/api/cron/daily"), ""), false);
+  assert.equal(
+    isCronAuthorized(makeReq("https://app.test/api/cron/daily", { authorization: "Bearer sec-1" }), ""),
+    false
+  );
 });
 
 test("runDailyMaintenanceJob executes quota reset and prune and records heartbeats", async () => {

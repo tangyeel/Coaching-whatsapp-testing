@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { MessageSquare, X, Tag, Undo } from "lucide-react";
 import { toast } from "@/components/Toast";
 import useDialogKeys from "@/components/ui/useDialogKeys";
@@ -11,25 +11,22 @@ export default function TemplateEditorModal({ isOpen, onClose }) {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (isOpen) {
-      loadTemplates();
-    }
-  }, [isOpen]);
-
-  async function loadTemplates() {
+  const loadTemplates = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch("/api/whatsapp/templates/custom");
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
       if (json.success && json.templates) {
         setTemplates(json.templates);
-        const current =
-          json.templates.find((t) => t.key === selectedKey) || json.templates[0];
-        if (current) {
-          setSelectedKey(current.key);
-          setEditedBody(current.currentBody);
-        }
+        setSelectedKey((prevKey) => {
+          const current =
+            json.templates.find((t) => t.key === prevKey) || json.templates[0];
+          if (current) {
+            setEditedBody(current.currentBody);
+            return current.key;
+          }
+          return prevKey;
+        });
       }
     } catch (err) {
       console.error(err);
@@ -37,7 +34,13 @@ export default function TemplateEditorModal({ isOpen, onClose }) {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      loadTemplates();
+    }
+  }, [isOpen, loadTemplates]);
 
   function handleSelectTemplate(key) {
     setSelectedKey(key);
@@ -118,22 +121,22 @@ export default function TemplateEditorModal({ isOpen, onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 modal-fade"
+      className="fixed inset-0 z-50 bg-deep/80 flex items-center justify-center p-4 modal-fade"
       role="dialog"
       aria-modal="true"
       aria-label="Customize WhatsApp Phrasing"
     >
-      <div className="panel-strong w-full max-w-4xl overflow-hidden shadow-sheet-lg max-h-[90vh] flex flex-col">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-rule bg-paper shrink-0">
+      <div className="w-full rounded-[10px] border border-light/15 bg-surface-1 max-w-4xl overflow-hidden shadow-modal max-h-[90vh] flex flex-col">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-light/10 bg-deep shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-md bg-stamp-soft text-stamp-ink flex items-center justify-center border border-stamp/20">
+            <div className="w-9 h-9 rounded-md bg-accent-soft text-light flex items-center justify-center border border-accent/20">
               <MessageSquare className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-sm font-semibold text-ink">
+              <h3 className="text-sm font-semibold text-light">
                 Customize Parent Message Phrasing
               </h3>
-              <p className="text-xs text-ink-muted">
+              <p className="text-xs text-light-muted">
                 Edit automated WhatsApp Utility text with dynamic student fields
               </p>
             </div>
@@ -141,20 +144,20 @@ export default function TemplateEditorModal({ isOpen, onClose }) {
           <button
             onClick={onClose}
             aria-label="Close template editor"
-            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-well"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-md text-light-muted hover:text-light hover:bg-surface-2"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {loading ? (
-          <div className="py-16 text-center space-y-2 text-xs text-ink-muted">
+          <div className="py-16 text-center space-y-2 text-xs text-light-muted">
             Loading institute message templates...
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6 p-6 overflow-y-auto flex-1">
-            <div className="md:col-span-4 space-y-2 md:border-r md:border-rule md:pr-5">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
+            <div className="md:col-span-4 space-y-2 md:border-r md:border-light/10 md:pr-5">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-light-muted block">
                 Template Category
               </span>
               <div className="space-y-1.5">
@@ -162,19 +165,19 @@ export default function TemplateEditorModal({ isOpen, onClose }) {
                   <button
                     key={t.key}
                     onClick={() => handleSelectTemplate(t.key)}
-                    className={`w-full text-left px-3 min-h-[42px] rounded-md  text-xs font-semibold flex items-center justify-between border ${
+                    className={`w-full text-left px-3 min-h-[44px] rounded-md  text-xs font-semibold flex items-center justify-between border ${
                       selectedKey === t.key
-                        ? "bg-stamp text-white border-stamp"
-                        : "bg-paper hover:bg-well text-ink border-rule"
+                        ? "bg-accent text-deep border-accent"
+                        : "bg-deep hover:bg-surface-2 text-light border-light/10"
                     }`}
                   >
                     <span>{t.label}</span>
                     {t.isCustomized && (
                       <span
-                        className={`text-[11px] px-1.5 py-0.5 rounded-md font-mono uppercase ${
+                        className={`text-[11px] px-1.5 py-0.5 rounded-md tnum uppercase ${
                           selectedKey === t.key
-                            ? "bg-white/20 text-white"
-                            : "bg-stamp-soft text-stamp-ink"
+                            ? "bg-deep text-light"
+                            : "bg-accent-soft text-light"
                         }`}
                       >
                         Custom
@@ -190,17 +193,17 @@ export default function TemplateEditorModal({ isOpen, onClose }) {
                 <>
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <h4 className="text-sm font-semibold text-ink">{currentTemplate.label}</h4>
-                      <p className="text-[11px] text-ink-muted">
+                      <h4 className="text-sm font-semibold text-light">{currentTemplate.label}</h4>
+                      <p className="text-[11px] text-light-muted">
                         Key:{" "}
-                        <span className="font-mono text-stamp-ink">{currentTemplate.key}</span>
+                        <span className="tnum text-light">{currentTemplate.key}</span>
                       </p>
                     </div>
 
                     <button
                       type="button"
                       onClick={handleResetToDefault}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink underline"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-light-muted hover:text-light underline"
                     >
                       <Undo className="w-3 h-3" />
                       <span>Reset Default</span>
@@ -208,7 +211,7 @@ export default function TemplateEditorModal({ isOpen, onClose }) {
                   </div>
 
                   <div className="space-y-1.5">
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-light-muted block">
                       Insert Field Placeholder
                     </span>
                     <div className="flex flex-wrap gap-1.5">
@@ -217,9 +220,9 @@ export default function TemplateEditorModal({ isOpen, onClose }) {
                           key={v}
                           type="button"
                           onClick={() => insertVariable(v)}
-                          className="px-2.5 min-h-[32px] rounded bg-paper hover:bg-well text-ink text-xs font-mono border border-rule flex items-center gap-1"
+                          className="px-2.5 min-h-[44px] rounded bg-deep hover:bg-surface-2 text-light text-xs tnum border border-light/10 flex items-center gap-1"
                         >
-                          <Tag className="w-3 h-3 text-stamp-ink" />
+                          <Tag className="w-3 h-3 text-light" />
                           <span>{`{{${v}}}`}</span>
                         </button>
                       ))}
@@ -227,22 +230,22 @@ export default function TemplateEditorModal({ isOpen, onClose }) {
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold text-ink mb-1">
+                    <label className="block text-xs font-semibold text-light mb-1">
                       Template Text
                     </label>
                     <textarea
                       rows={4}
                       value={editedBody}
                       onChange={(e) => setEditedBody(e.target.value)}
-                      className="w-full panel p-3 text-sm font-mono text-ink focus:outline-none focus:border-stamp resize-none leading-relaxed"
+                      className="w-full panel p-3 text-sm tnum text-light focus:outline-none focus:border-accent resize-none leading-relaxed"
                     />
                   </div>
 
-                  <div className="p-4 bg-paper border border-rule rounded-md space-y-1.5">
-                    <div className="text-[11px] font-mono uppercase tracking-wider text-stamp-ink font-semibold">
+                  <div className="p-4 bg-deep border border-light/10 rounded-md space-y-1.5">
+                    <div className="text-[11px] tnum uppercase tracking-wider text-light font-semibold">
                       Sample Simulation Preview
                     </div>
-                    <div className="bg-sheet border border-rule border-l-[3px] border-l-stamp rounded p-3 text-xs text-ink leading-relaxed">
+                    <div className="bg-surface-1 border border-light/10 border-l-[3px] border-l-accent rounded p-3 text-xs text-light leading-relaxed">
                       {previewText}
                     </div>
                   </div>
@@ -252,11 +255,11 @@ export default function TemplateEditorModal({ isOpen, onClose }) {
           </div>
         )}
 
-        <div className="flex items-center justify-end gap-2.5 px-6 py-4 border-t border-rule bg-paper shrink-0">
+        <div className="flex items-center justify-end gap-2.5 px-6 py-4 border-t border-light/10 bg-deep shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 min-h-[42px] text-xs font-semibold text-ink-muted hover:text-ink rounded-md border border-rule bg-sheet"
+            className="px-4 min-h-[44px] text-xs font-semibold text-light-muted hover:text-light rounded-md border border-light/10 bg-surface-1"
           >
             Close
           </button>
@@ -264,7 +267,7 @@ export default function TemplateEditorModal({ isOpen, onClose }) {
             type="button"
             onClick={handleSave}
             disabled={saving || loading}
-            className="px-5 min-h-[42px] bg-stamp hover:bg-stamp-hover disabled:opacity-50 text-white font-semibold text-xs rounded-md"
+            className="px-5 min-h-[44px] bg-light hover:bg-light/90 disabled:opacity-50 text-deep font-semibold text-xs rounded-md"
           >
             {saving ? "Saving..." : "Save Custom Phrasing"}
           </button>

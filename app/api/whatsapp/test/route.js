@@ -138,7 +138,7 @@ export async function POST(request) {
         recipientPhone: testToPhone,
         templateName: "attendance_absent",
         errorCode: dispatchErr.metaCode || dispatchErr.status,
-        message: `${targetInstitute.name}: Connection test failed — ${dispatchErr.message}`,
+        message: `${targetInstitute.name}: Connection test failed - ${dispatchErr.message}`,
       });
       throw dispatchErr;
     }

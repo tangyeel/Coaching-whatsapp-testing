@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { DEFAULT_TEMPLATES } from "@/lib/templates";
+import { isUtilityTemplateKey } from "@/lib/quota.mjs";
 import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
@@ -67,6 +68,13 @@ async function handlePUT(request) {
 
     if (!template_key || !DEFAULT_TEMPLATES[template_key]) {
       return NextResponse.json({ success: false, error: "Invalid template key" }, { status: 400 });
+    }
+
+    if (!isUtilityTemplateKey(template_key)) {
+      return NextResponse.json(
+        { success: false, error: "Announcements are paused. Only utility templates can be edited." },
+        { status: 403 }
+      );
     }
 
     if (!templateBody?.trim()) {

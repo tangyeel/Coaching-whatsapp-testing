@@ -8,7 +8,6 @@ import {
   Award,
   Receipt,
   LogOut,
-  AlertCircle,
   School,
   Printer,
   CheckCircle2,
@@ -16,35 +15,35 @@ import {
 } from "lucide-react";
 import { formatCurrency, formatDate, getContrastInk } from "@/lib/utils";
 import InvoiceReceiptModal from "@/components/InvoiceReceiptModal";
-import ThemeToggle from "@/components/ui/ThemeToggle";
+import LedgerStrip from "@/components/portal/LedgerStrip";
 
 function getAttendanceBadge(status) {
   const normalized = String(status || "").toLowerCase();
   if (normalized === "present") {
     return {
       label: "Present",
-      pill: "bg-stamp-soft text-stamp-ink border-stamp/25",
-      leftBorder: "border-l-stamp",
+      pill: "bg-accent-soft text-light border-accent/25",
+      leftBorder: "border-l-accent",
     };
   }
   if (normalized === "late") {
     return {
       label: "Late",
-      pill: "bg-ochre-soft text-ochre-ink border-ochre/25",
-      leftBorder: "border-l-ochre",
+      pill: "bg-surface-2 text-light-muted border-light-muted/25",
+      leftBorder: "border-l-light-muted",
     };
   }
   if (normalized === "holiday") {
     return {
       label: "Holiday",
-      pill: "bg-well text-ink-muted border-rule-strong",
-      leftBorder: "border-l-rule-strong",
+      pill: "bg-surface-2 text-light-muted border-light/20",
+      leftBorder: "border-l-light/20",
     };
   }
   return {
     label: normalized ? normalized.charAt(0).toUpperCase() + normalized.slice(1) : "Absent",
-    pill: "bg-terracotta-soft text-terracotta-ink border-terracotta/25",
-    leftBorder: "border-l-terracotta",
+    pill: "bg-danger-soft text-danger border-danger/25",
+    leftBorder: "border-l-danger",
   };
 }
 
@@ -53,21 +52,28 @@ function getInvoiceBadge(status) {
   if (normalized === "paid") {
     return {
       label: "Paid",
-      pill: "bg-stamp-soft text-stamp-ink border-stamp/25",
-      leftBorder: "border-l-stamp",
+      pill: "bg-accent-soft text-light border-accent/25",
+      leftBorder: "border-l-accent",
+    };
+  }
+  if (normalized === "cancelled") {
+    return {
+      label: "Cancelled",
+      pill: "bg-surface-2 text-light-muted border-light/15",
+      leftBorder: "border-l-light/25",
     };
   }
   if (normalized === "overdue") {
     return {
       label: "Overdue",
-      pill: "bg-terracotta-soft text-terracotta-ink border-terracotta/25",
-      leftBorder: "border-l-terracotta",
+      pill: "bg-danger-soft text-danger border-danger/25",
+      leftBorder: "border-l-danger",
     };
   }
   return {
     label: normalized === "partial" ? "Partial" : "Due",
-    pill: "bg-ochre-soft text-ochre-ink border-ochre/25",
-    leftBorder: "border-l-ochre",
+    pill: "bg-surface-2 text-light-muted border-light-muted/25",
+    leftBorder: "border-l-light-muted",
   };
 }
 
@@ -120,7 +126,7 @@ export default function StudentPortalPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-paper paper-grain p-4 sm:p-8">
+      <div className="min-h-screen bg-deep p-4 sm:p-8">
         <div className="max-w-6xl mx-auto space-y-6">
           <div className="panel p-6 flex items-center justify-between">
             <div className="flex items-center gap-4">
@@ -152,50 +158,53 @@ export default function StudentPortalPage() {
 
   if (errorMsg || !data) {
     return (
-      <div className="min-h-screen bg-paper paper-grain text-ink flex flex-col items-center justify-center p-4 text-center">
-        <div className="max-w-md w-full panel p-8 space-y-4 ">
-          <div className="w-12 h-12 rounded-md bg-terracotta-soft text-terracotta-ink border border-terracotta/20 flex items-center justify-center mx-auto">
-            <AlertCircle className="w-6 h-6" />
-          </div>
-          <h1 className="font-serif text-2xl font-medium text-ink">Student Record Not Found</h1>
-          <p className="text-sm text-ink-muted leading-relaxed">
+      <div className="flex min-h-screen flex-col items-center justify-center bg-deep px-5 py-16 text-center text-light">
+        <div className="max-w-xl">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-accent">
+            Student records
+          </span>
+          <h1 className="mt-3 text-[34px] font-extrabold leading-[1.05] tracking-[-0.03em] text-light sm:text-[48px]">
+            Student record not found.
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-light-muted sm:text-base">
             {errorMsg || "Unable to retrieve student correspondence details."}
           </p>
           <button
             onClick={handleSignOut}
-            className="mt-2 inline-flex items-center justify-center px-5 min-h-[44px] btn-solid text-xs font-semibold rounded-lg"
+            className="mt-7 inline-flex min-h-[48px] items-center justify-center rounded-md bg-light px-5 text-sm font-semibold text-deep hover:bg-light/90"
           >
-            Sign Out &amp; Return to Login
+            Sign out and return to login
           </button>
         </div>
       </div>
     );
   }
 
-  const { student, attendance, invoices, assessments } = data;
+  const { student, attendance, invoices, payments = [], assessments } = data;
   const institute = student.institute || {};
-  const accentColor = institute.banner_color || "#4F46E5";
+  const accentColor = institute.banner_color || "#21CF44";
   const crestInk = getContrastInk(accentColor);
 
-  // Financial totals in paise
-  const totalBilledPaise = invoices.reduce((acc, i) => acc + Number(i.amount_due || 0), 0);
-  const totalPaidPaise = invoices.reduce((acc, i) => {
+  // Financial totals in paise (exclude cancelled invoices)
+  const billableInvoices = invoices.filter((i) => i.status !== "cancelled");
+  const totalBilledPaise = billableInvoices.reduce((acc, i) => acc + Number(i.amount_due || 0), 0);
+  const totalPaidPaise = billableInvoices.reduce((acc, i) => {
     if (i.status === "paid" && (!i.amount_paid || i.amount_paid === 0)) {
       return acc + Number(i.amount_due || 0);
     }
     return acc + Number(i.amount_paid || 0);
   }, 0);
-  const totalDuePaise = invoices
+  const totalDuePaise = billableInvoices
     .filter((i) => i.status !== "paid")
     .reduce((acc, i) => acc + Math.max(0, Number(i.amount_due || 0) - Number(i.amount_paid || 0)), 0);
-  const unpaidCount = invoices.filter((i) => i.status !== "paid").length;
+  const unpaidCount = billableInvoices.filter((i) => i.status !== "paid").length;
 
   // Assessment aggregate stats
   let totalMaxMarks = 0;
   let totalObtainedMarks = 0;
   let gradedCount = 0;
   assessments.forEach((res) => {
-    if (!res.is_absent && res.assessment?.max_marks) {
+    if (res.assessment?.max_marks) {
       totalMaxMarks += Number(res.assessment.max_marks || 0);
       totalObtainedMarks += Number(res.marks_obtained || 0);
       gradedCount += 1;
@@ -209,24 +218,32 @@ export default function StudentPortalPage() {
     .slice(0, 3);
 
   const openReceiptPreview = (inv) => {
+    const matchedPayment = payments.find((p) => String(p.invoice_id) === String(inv.id));
     const isPaid = inv.status === "paid";
-    const paidAmount = isPaid
+    const showReceipt = Boolean(matchedPayment) || isPaid;
+    const paidAmount = matchedPayment
+      ? Number(matchedPayment.amount || 0)
+      : isPaid
       ? Number(inv.amount_paid || inv.amount_due || 0)
       : Number(inv.amount_paid || 0);
 
     setReceiptModalState({
-      type: isPaid ? "receipt" : "invoice",
+      type: showReceipt && inv.status !== "cancelled" ? "receipt" : "invoice",
       data: {
-        receipt_no: inv.invoice_no,
-        payment_date: inv.created_at || inv.due_date,
-        amount: isPaid ? paidAmount : Number(inv.amount_due || 0),
-        payment_mode: isPaid ? "Verified" : "Pending",
+        receipt_no: matchedPayment?.receipt_no || inv.invoice_no,
+        payment_date: matchedPayment?.payment_date || inv.created_at || inv.due_date,
+        amount: showReceipt ? paidAmount : Number(inv.amount_due || 0),
+        payment_mode: matchedPayment?.payment_mode || (isPaid ? "recorded" : "pending"),
+        reference_no: matchedPayment?.reference_no || null,
+        notes: matchedPayment?.notes || null,
         student: {
           full_name: student.name,
           roll_no: student.roll_no,
+          guardian_name: student.guardian_name || null,
+          batch_names: student.batch_names || [],
           batches: { name: student.batch },
         },
-        invoice: isPaid ? { ...inv, amount_paid: paidAmount } : inv,
+        invoice: isPaid ? { ...inv, amount_paid: Math.max(paidAmount, Number(inv.amount_paid || 0)) } : inv,
       },
     });
   };
@@ -239,61 +256,66 @@ export default function StudentPortalPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-paper paper-grain text-ink flex flex-col print-wrapper">
+    <div className="flex min-h-screen flex-col bg-deep text-light print-wrapper">
+      <div className="sheet-scope mx-auto w-full max-w-6xl flex-1 sm:px-6 sm:py-6 print-wrapper">
+        <div className="overflow-x-clip bg-surface-1 sm:rounded-[10px] sm:border sm:border-black/10 sm:shadow-modal sm:ring-1 sm:ring-white/15 print:border-0 print:bg-transparent print:shadow-none print:ring-0">
       {/* Official Institute Letterhead Header (Hidden in print; printable sheets render their own letterhead) */}
-      <header className="bg-sheet border-b border-rule sticky top-0 z-30 no-print">
+      <header className="no-print sticky top-0 z-30 bg-white">
         <div className="h-1 w-full" style={{ backgroundColor: accentColor }} />
-        <div
-          className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 border-b"
-          style={{ borderColor: accentColor }}
-        >
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3.5 min-w-0">
-              {institute.logo_url ? (
-                <img
-                  src={institute.logo_url}
-                  alt={institute.name || "Institute"}
-                  className="h-11 w-auto max-w-[72px] rounded border border-rule bg-paper object-contain p-1 shrink-0"
-                />
-              ) : (
-                <div
-                  className="h-11 w-11 rounded-md flex items-center justify-center font-serif font-medium text-lg border border-rule shrink-0"
-                  style={{ backgroundColor: accentColor, color: crestInk }}
-                  aria-hidden="true"
-                >
-                  {institute.name?.[0]?.toUpperCase() || <School className="w-5 h-5" />}
-                </div>
-              )}
-
-              <div className="min-w-0">
-                <p className="text-[11px] font-mono uppercase tracking-wider text-ink-muted truncate">
-                  {institute.name || "Parent & Student Portal"}
-                </p>
-                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-                  <h1 className="font-serif text-lg sm:text-xl font-medium text-ink truncate">
-                    {student.name}
-                  </h1>
-                  <span className="text-xs text-ink-muted tnum">
-                    {student.batch}
-                    {student.roll_no ? ` · Roll #${student.roll_no}` : ""}
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <ThemeToggle />
-              <button
-                onClick={handleSignOut}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 min-h-[44px] min-w-[44px] rounded-md border border-rule bg-paper hover:bg-well text-ink text-xs font-semibold shrink-0"
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 border-b border-black/10 px-4 py-3 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            {institute.logo_url ? (
+              <img
+                src={institute.logo_url}
+                alt={institute.name || "Institute"}
+                className="h-10 w-10 shrink-0 rounded-md border border-light/10 bg-white object-contain p-0.5"
+              />
+            ) : (
+              <div
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-light/10 text-base font-extrabold"
+                style={{ backgroundColor: accentColor, color: crestInk }}
+                aria-hidden="true"
               >
-                <LogOut className="w-3.5 h-3.5 text-ink-muted" />
-                <span className="hidden sm:inline">Sign Out</span>
-              </button>
+                {institute.name?.[0]?.toUpperCase() || <School className="h-5 w-5" />}
+              </div>
+            )}
+
+            <div className="min-w-0">
+              <p className="truncate text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
+                {institute.name || "Student record"}
+              </p>
+              <h1 className="truncate text-[28px] font-extrabold leading-tight tracking-[-0.03em] text-light sm:text-[40px]">
+                {student.name}
+              </h1>
+              <p className="tnum truncate text-xs text-light-muted">
+                {student.batch}
+                {student.roll_no ? ` · Roll #${student.roll_no}` : ""}
+              </p>
             </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-md border border-light/10 bg-white px-3 text-xs font-semibold text-light hover:bg-surface-2"
+            >
+              <Printer className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Print</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-md border border-light/10 bg-white px-3 text-xs font-semibold text-light hover:bg-surface-2"
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Sign out</span>
+            </button>
           </div>
         </div>
       </header>
+
+
 
       {/* Main Content */}
       <main
@@ -301,10 +323,21 @@ export default function StudentPortalPage() {
         tabIndex={-1}
         className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 flex-1 print-wrapper"
       >
-        {/* 4-Tab Navigation Strip */}
-        <nav
-          aria-label="Student correspondence sections"
-          className="panel p-1.5 grid grid-cols-2 sm:grid-cols-4 gap-1.5 no-print"
+        {/* Tabs: 2x2 on mobile, 4 across on desktop */}
+        <div
+          role="tablist"
+          aria-label="Student record sections"
+          onKeyDown={(e) => {
+            const idx = tabs.findIndex((t) => t.id === activeTab);
+            if (e.key === "ArrowRight") {
+              e.preventDefault();
+              setActiveTab(tabs[(idx + 1) % tabs.length].id);
+            } else if (e.key === "ArrowLeft") {
+              e.preventDefault();
+              setActiveTab(tabs[(idx - 1 + tabs.length) % tabs.length].id);
+            }
+          }}
+          className="no-print grid grid-cols-2 gap-1 rounded-[10px] border border-light/10 bg-surface-2 p-1 sm:grid-cols-4"
         >
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -313,98 +346,73 @@ export default function StudentPortalPage() {
               <button
                 key={tab.id}
                 type="button"
+                role="tab"
+                aria-selected={isActive}
+                tabIndex={isActive ? 0 : -1}
                 onClick={() => setActiveTab(tab.id)}
-                aria-current={isActive ? "page" : undefined}
-                className={`flex items-center justify-center gap-2 px-3 min-h-[44px] rounded-md text-xs font-semibold ${
+                className={`flex min-h-[48px] items-center justify-center gap-2 rounded-md px-3 text-sm font-semibold ${
                   isActive
-                    ? "bg-stamp text-white shadow-glow"
-                    : "text-ink-muted hover:text-ink hover:bg-paper"
+                    ? "bg-light text-deep"
+                    : "text-light-muted hover:bg-surface-3 hover:text-light"
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>{tab.label}</span>
               </button>
             );
           })}
-        </nav>
+        </div>
 
         {/* TAB 1: OVERVIEW */}
         {activeTab === "overview" && (
-          <div className="space-y-6">
-            {/* 4 Tabular KPI Ledger Cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
-              <div className="panel p-4">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
-                  Attendance Rate
-                </span>
-                <div
-                  className={`text-2xl sm:text-3xl font-bold tnum mt-1.5 ${
-                    attendance.percentage >= 80 ? "text-stamp-ink" : "text-ochre-ink"
-                  }`}
-                >
-                  {attendance.percentage}%
-                </div>
-                <div className="text-xs text-ink-muted mt-1 tnum">
-                  {attendance.present} of {attendance.total} classes
-                </div>
-              </div>
-
-              <div className="panel p-4">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
-                  Fee Balance Due
-                </span>
-                <div
-                  className={`text-2xl sm:text-3xl font-bold tnum mt-1.5 ${
-                    totalDuePaise === 0 ? "text-ink" : "text-terracotta-ink"
-                  }`}
-                >
-                  {formatCurrency(totalDuePaise)}
-                </div>
-                <div className="text-xs text-ink-muted mt-1 tnum">
-                  {totalDuePaise === 0
-                    ? "All invoices settled"
-                    : `${unpaidCount} pending ${unpaidCount === 1 ? "invoice" : "invoices"}`}
-                </div>
-              </div>
-
-              <div className="panel p-4">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
-                  Aggregate Score
-                </span>
-                <div className="text-2xl sm:text-3xl font-bold text-ink tnum mt-1.5">
-                  {gradedCount > 0 ? `${overallScorePct}%` : "-"}
-                </div>
-                <div className="text-xs text-ink-muted mt-1 tnum">
-                  {assessments.length} {assessments.length === 1 ? "assessment" : "assessments"}
-                </div>
-              </div>
-
-              <div className="panel p-4">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
-                  Roll Number
-                </span>
-                <div className="text-2xl sm:text-3xl font-bold font-mono text-ink tnum mt-1.5">
-                  {student.roll_no || "-"}
-                </div>
-                <div className="text-xs text-ink-muted mt-1 truncate">
-                  {student.academic_year || "Active Enrollment"}
-                </div>
-              </div>
-            </div>
+          <div role="tabpanel" aria-label="Overview" className={`space-y-6 ${!receiptModalState ? "printable-area" : ""}`}>
+            {/* Ledger strip: real numbers on hairlines */}
+            <LedgerStrip
+              className="border-light/10"
+              items={[
+                {
+                  label: "Attendance",
+                  value: `${attendance.percentage}%`,
+                  hint: `${attendance.present} of ${attendance.effective_sessions ?? attendance.total} sessions`,
+                },
+                {
+                  label: "Days present",
+                  value: attendance.present,
+                  hint: `${attendance.absent ?? Math.max(0, (attendance.effective_sessions ?? attendance.total) - attendance.present)} absent`,
+                },
+                {
+                  label: "Latest test score",
+                  value:
+                    assessments.length > 0
+                      ? `${assessments[0]?.marks_obtained ?? 0}/${assessments[0]?.assessment?.max_marks || 100}`
+                      : "-",
+                  hint: assessments[0]?.assessment?.title || "No test yet",
+                },
+                {
+                  label: "Fees due",
+                  value: formatCurrency(totalDuePaise),
+                  tone: totalDuePaise > 0 ? "danger" : undefined,
+                  hint:
+                    totalDuePaise === 0
+                      ? "All invoices settled"
+                      : `${unpaidCount} pending ${unpaidCount === 1 ? "invoice" : "invoices"}`,
+                },
+              ]}
+            />
 
             {/* Two-Column Overview Correspondence Summaries */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
               {/* Recent Attendance Snapshot */}
-              <section className="panel p-5 space-y-4">
-                <div className="flex items-center justify-between border-b border-rule pb-3">
+              <section className="border-t border-light/10 pt-5 space-y-4">
+                <div className="flex items-center justify-between border-b border-light/10 pb-3">
                   <div>
-                    <h2 className="font-serif text-lg font-medium text-ink">Recent Attendance</h2>
-                    <p className="text-xs text-ink-muted">Latest logged classroom sessions</p>
+                    <h2 className="text-[22px] font-extrabold tracking-[-0.02em] text-light">Recent Attendance</h2>
+                    <p className="text-xs text-light-muted">Latest logged classroom sessions</p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setActiveTab("attendance")}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-stamp-ink hover:underline min-h-[44px] px-2"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-light hover:underline min-h-[44px] px-2"
                   >
                     <span>Full Log</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -412,7 +420,7 @@ export default function StudentPortalPage() {
                 </div>
 
                 {attendance.recentSessions.length === 0 ? (
-                  <p className="text-xs text-ink-muted py-6 text-center">
+                  <p className="text-xs text-light-muted py-6 text-center">
                     No attendance sessions logged yet.
                   </p>
                 ) : (
@@ -422,20 +430,19 @@ export default function StudentPortalPage() {
                       return (
                         <div
                           key={rec.id || i}
-                          className={`bg-paper border border-rule border-l-[3px] ${badge.leftBorder} rounded-md px-3.5 py-2.5 flex items-center justify-between gap-3`}
+                          className={`bg-surface-2 border border-light/10 border-l-[3px] ${badge.leftBorder} rounded-md px-3.5 py-2.5 flex items-center justify-between gap-3`}
                         >
                           <div>
-                            <div className="text-xs font-semibold text-ink tnum">
-                              {rec.session?.session_date
-                                ? formatDate(rec.session.session_date)
+                            <div className="text-xs font-semibold text-light tnum">
+                              {rec.session?.date || rec.date
+                                ? formatDate(rec.session?.date || rec.date)
                                 : "Recent Session"}
                             </div>
-                            <div className="text-[11px] font-mono text-ink-muted tnum">
-                              {new Date(rec.created_at).toLocaleTimeString([], {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
-                            </div>
+                            {rec.session?.holiday_title || rec.holiday_title ? (
+                              <div className="text-[11px] text-light-muted">
+                                {rec.session?.holiday_title || rec.holiday_title}
+                              </div>
+                            ) : null}
                           </div>
                           <span
                             className={`px-2.5 py-0.5 rounded-md border text-[11px] font-semibold ${badge.pill}`}
@@ -450,18 +457,18 @@ export default function StudentPortalPage() {
               </section>
 
               {/* Fee & Report Card Snapshot */}
-              <section className="panel p-5 space-y-4">
-                <div className="flex items-center justify-between border-b border-rule pb-3">
+              <section className="border-t border-light/10 pt-5 space-y-4">
+                <div className="flex items-center justify-between border-b border-light/10 pb-3">
                   <div>
-                    <h2 className="font-serif text-lg font-medium text-ink">
+                    <h2 className="text-[22px] font-extrabold tracking-[-0.02em] text-light">
                       Academic &amp; Fee Summary
                     </h2>
-                    <p className="text-xs text-ink-muted">Latest test and ledger standing</p>
+                    <p className="text-xs text-light-muted">Latest test and ledger standing</p>
                   </div>
                   <button
                     type="button"
                     onClick={() => setActiveTab("report-card")}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-stamp-ink hover:underline min-h-[44px] px-2"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-light hover:underline min-h-[44px] px-2"
                   >
                     <span>Report Card</span>
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -470,12 +477,12 @@ export default function StudentPortalPage() {
 
                 <div className="space-y-3">
                   {/* Latest Fee Standing */}
-                  <div className="bg-paper border border-rule rounded-md p-3.5 flex items-center justify-between gap-3">
+                  <div className="bg-surface-2 border border-light/10 rounded-md p-3.5 flex items-center justify-between gap-3">
                     <div>
-                      <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
+                      <span className="text-[11px] font-semibold uppercase tracking-wider text-light-muted block">
                         Fee Account Standing
                       </span>
-                      <span className="text-sm font-semibold text-ink tnum block mt-0.5">
+                      <span className="text-sm font-semibold text-light tnum block mt-0.5">
                         {totalDuePaise === 0
                           ? `Paid ${formatCurrency(totalPaidPaise)} in full`
                           : `${formatCurrency(totalDuePaise)} balance pending`}
@@ -484,7 +491,7 @@ export default function StudentPortalPage() {
                     <button
                       type="button"
                       onClick={() => setActiveTab("fees")}
-                      className="inline-flex items-center justify-center px-3 min-h-[44px] rounded-md border border-rule bg-sheet hover:bg-well text-xs font-semibold text-ink shrink-0"
+                      className="inline-flex items-center justify-center px-3 min-h-[44px] rounded-md border border-light/10 bg-surface-1 hover:bg-surface-2 text-xs font-semibold text-light shrink-0"
                     >
                       Receipts
                     </button>
@@ -492,45 +499,37 @@ export default function StudentPortalPage() {
 
                   {/* Latest Assessment */}
                   {assessments.length > 0 ? (
-                    <div className="bg-paper border border-rule rounded-md p-3.5 flex items-center justify-between gap-3">
+                    <div className="bg-surface-2 border border-light/10 rounded-md p-3.5 flex items-center justify-between gap-3">
                       <div className="min-w-0">
-                        <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
+                        <span className="text-[11px] font-semibold uppercase tracking-wider text-light-muted block">
                           Latest Assessment
                         </span>
-                        <span className="text-sm font-semibold text-ink block truncate mt-0.5">
-                          {assessments[0].assessment?.title || "Test"}
+                        <span className="text-sm font-semibold text-light block truncate mt-0.5">
+                          {assessments[0]?.assessment?.title || "Test"}
                         </span>
-                        <span className="text-[11px] text-ink-muted tnum block">
-                          {assessments[0].assessment?.test_date
-                            ? formatDate(assessments[0].assessment.test_date)
+                        <span className="text-[11px] text-light-muted tnum block">
+                          {assessments[0]?.assessment?.date
+                            ? formatDate(assessments[0].assessment.date)
                             : "Recorded"}
                         </span>
                       </div>
                       <div className="text-right shrink-0">
-                        {assessments[0].is_absent ? (
-                          <span className="px-2 py-0.5 rounded-md bg-terracotta-soft text-terracotta-ink text-[11px] font-semibold">
-                            Absent
-                          </span>
-                        ) : (
-                          <>
-                            <div className="text-base font-bold font-mono text-ink tnum">
-                              {assessments[0].marks_obtained || 0} /{" "}
-                              {assessments[0].assessment?.max_marks || 100}
-                            </div>
-                            <div className="text-[11px] font-semibold text-stamp-ink tnum">
-                              {Math.round(
-                                ((assessments[0].marks_obtained || 0) /
-                                  (assessments[0].assessment?.max_marks || 100)) *
-                                  100
-                              )}
-                              %
-                            </div>
-                          </>
-                        )}
+                        <div className="text-base font-bold tnum text-light">
+                          {assessments[0]?.marks_obtained ?? 0} /{" "}
+                          {assessments[0]?.assessment?.max_marks || 100}
+                        </div>
+                        <div className="text-[11px] font-semibold text-light tnum">
+                          {Math.round(
+                            ((Number(assessments[0]?.marks_obtained) || 0) /
+                              (Number(assessments[0]?.assessment?.max_marks) || 100)) *
+                              100
+                          )}
+                          %
+                        </div>
                       </div>
                     </div>
                   ) : (
-                    <div className="bg-paper border border-rule rounded-md p-4 text-xs text-ink-muted text-center">
+                    <div className="bg-surface-2 border border-light/10 rounded-md p-4 text-xs text-light-muted text-center">
                       No assessment marks published yet.
                     </div>
                   )}
@@ -542,53 +541,50 @@ export default function StudentPortalPage() {
 
         {/* TAB 2: ATTENDANCE */}
         {activeTab === "attendance" && (
-          <section className="panel p-5 sm:p-6 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-rule pb-4">
+          <section role="tabpanel" aria-label="Attendance" className={`border-t border-light/10 pt-5 sm:pt-6 space-y-5 ${!receiptModalState ? "printable-area" : ""}`}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-light/10 pb-4">
               <div>
-                <h2 className="font-serif text-xl font-medium text-ink">
+                <h2 className="text-[26px] font-extrabold tracking-[-0.02em] text-light">
                   Classroom Attendance Ledger
                 </h2>
-                <p className="text-xs text-ink-muted mt-0.5 tnum">
-                  {attendance.present} present across {attendance.total} recorded sessions (
+                <p className="text-xs text-light-muted mt-0.5 tnum">
+                  {attendance.present} present across {attendance.effective_sessions ?? attendance.total} recorded sessions (
                   {attendance.percentage}% overall)
                 </p>
               </div>
-              <span className="inline-flex items-center self-start sm:self-auto px-3 py-1 rounded border border-stamp/25 bg-stamp-soft text-stamp-ink text-xs font-semibold tnum">
+              <span className="inline-flex items-center self-start sm:self-auto px-3 py-1 rounded border border-accent/25 bg-accent-soft text-light text-xs font-semibold tnum">
                 {attendance.percentage}% Present
               </span>
             </div>
 
             {attendance.recentSessions.length === 0 ? (
-              <div className="py-12 text-center text-sm text-ink-muted">
+              <div className="py-12 text-center text-sm text-light-muted">
                 No attendance records logged for this student yet.
               </div>
             ) : (
               <>
                 {/* Desktop Hairline Table */}
-                <div className="hidden sm:block border border-rule rounded-md overflow-hidden">
+                <div className="hidden sm:block border border-light/10 rounded-md overflow-hidden">
                   <table className="w-full text-xs text-left">
-                    <thead className="bg-well border-b border-rule text-ink-muted uppercase tracking-wider text-[11px]">
+                    <thead className="bg-surface-2 border-b border-light/10 text-light-muted uppercase tracking-wider text-[11px]">
                       <tr>
                         <th className="py-2.5 px-4 font-semibold">Session Date</th>
-                        <th className="py-2.5 px-4 font-semibold">Recorded Time</th>
+                        <th className="py-2.5 px-4 font-semibold">Notes</th>
                         <th className="py-2.5 px-4 font-semibold text-right">Status</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-rule">
+                    <tbody className="divide-y divide-light/10">
                       {attendance.recentSessions.map((rec, i) => {
                         const badge = getAttendanceBadge(rec.status);
                         return (
-                          <tr key={rec.id || i} className="hover:bg-paper/60">
-                            <td className="py-3 px-4 font-medium text-ink tnum">
-                              {rec.session?.session_date
-                                ? formatDate(rec.session.session_date)
+                          <tr key={rec.id || i} className="hover:bg-surface-2/60">
+                            <td className="py-3 px-4 font-medium text-light tnum">
+                              {rec.session?.date || rec.date
+                                ? formatDate(rec.session?.date || rec.date)
                                 : "Recent Session"}
                             </td>
-                            <td className="py-3 px-4 font-mono text-ink-muted tnum">
-                              {new Date(rec.created_at).toLocaleTimeString([], {
-                                hour: "2-digit",
-                                minute: "2-digit",
-                              })}
+                            <td className="py-3 px-4 text-light-muted">
+                              {rec.session?.holiday_title || rec.holiday_title || "Regular session"}
                             </td>
                             <td className="py-3 px-4 text-right">
                               <span
@@ -611,20 +607,16 @@ export default function StudentPortalPage() {
                     return (
                       <div
                         key={rec.id || i}
-                        className={`bg-paper border border-rule border-l-[3px] ${badge.leftBorder} rounded-md p-3.5 flex items-center justify-between gap-3`}
+                        className={`bg-surface-2 border border-light/10 border-l-[3px] ${badge.leftBorder} rounded-md p-3.5 flex items-center justify-between gap-3`}
                       >
                         <div>
-                          <div className="text-sm font-semibold text-ink tnum">
-                            {rec.session?.session_date
-                              ? formatDate(rec.session.session_date)
+                          <div className="text-sm font-semibold text-light tnum">
+                            {rec.session?.date || rec.date
+                              ? formatDate(rec.session?.date || rec.date)
                               : "Recent Session"}
                           </div>
-                          <div className="text-xs font-mono text-ink-muted tnum mt-0.5">
-                            Logged{" "}
-                            {new Date(rec.created_at).toLocaleTimeString([], {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
+                          <div className="text-xs text-light-muted mt-0.5">
+                            {rec.session?.holiday_title || rec.holiday_title || "Regular session"}
                           </div>
                         </div>
                         <span
@@ -643,14 +635,14 @@ export default function StudentPortalPage() {
 
         {/* TAB 3: REPORT CARD (Printable A4 Stationery + Faculty Margin Note) */}
         {activeTab === "report-card" && (
-          <div className="space-y-4 print-wrapper">
+          <div role="tabpanel" aria-label="Report Card" className="space-y-4 print-wrapper">
             {/* Screen Print Action Bar */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 panel p-4 no-print">
               <div>
-                <h2 className="font-serif text-lg font-medium text-ink">
+                <h2 className="text-[22px] font-extrabold tracking-[-0.02em] text-light">
                   Official Academic Report Card
                 </h2>
-                <p className="text-xs text-ink-muted">
+                <p className="text-xs text-light-muted">
                   Print-isolated A4 correspondence sheet with attendance and assessment scores.
                 </p>
               </div>
@@ -666,7 +658,7 @@ export default function StudentPortalPage() {
 
             {/* Printable Report Card Document */}
             <article
-              className={`panel p-5 sm:p-9 text-ink ${
+              className={`panel p-5 sm:p-9 text-light ${
                 !receiptModalState ? "printable-area" : ""
               }`}
             >
@@ -680,25 +672,25 @@ export default function StudentPortalPage() {
                     <img
                       src={institute.logo_url}
                       alt={institute.name || "Institute"}
-                      className="h-14 w-auto max-w-[96px] object-contain rounded border border-rule p-1 bg-paper"
+                      className="h-14 w-auto max-w-[96px] object-contain rounded border border-light/10 p-1 bg-deep"
                     />
                   ) : (
                     <div
-                      className="h-14 w-14 rounded-md flex items-center justify-center font-serif font-medium text-2xl shrink-0 border border-rule"
+                      className="h-14 w-14 rounded-md flex items-center justify-center font-extrabold tracking-[-0.02em] text-2xl shrink-0 border border-light/10"
                       style={{ backgroundColor: accentColor, color: crestInk }}
                     >
                       {institute.name?.[0]?.toUpperCase() || "I"}
                     </div>
                   )}
                   <div>
-                    <h3 className="font-serif text-2xl font-medium text-ink tracking-tight">
+                    <h3 className="text-2xl font-extrabold tracking-[-0.02em] text-light">
                       {institute.name || "Educational Institute"}
                     </h3>
-                    <p className="text-xs text-ink-muted mt-0.5">
+                    <p className="text-xs text-light-muted mt-0.5">
                       Academic Progress &amp; Assessment Statement
                     </p>
                     {institute.contact_phone && (
-                      <p className="text-xs text-ink-muted tnum mt-0.5">
+                      <p className="text-xs text-light-muted tnum mt-0.5">
                         Contact: {institute.contact_phone}
                       </p>
                     )}
@@ -707,41 +699,41 @@ export default function StudentPortalPage() {
 
                 <div className="sm:text-right shrink-0">
                   <span
-                    className="inline-block px-2.5 py-1 border font-mono text-[11px] font-semibold uppercase tracking-wider rounded bg-paper"
-                    style={{ borderColor: accentColor, color: accentColor }}
+                    className="inline-block px-2.5 py-1 border border-l-[3px] tnum text-[11px] font-semibold uppercase tracking-wider rounded bg-surface-2 text-light"
+                    style={{ borderColor: accentColor }}
                   >
                     Progress Report Card
                   </span>
-                  <div className="text-xs text-ink-muted tnum mt-1.5">
+                  <div className="text-xs text-light-muted tnum mt-1.5">
                     Issued: {formatDate(new Date())}
                   </div>
                 </div>
               </div>
 
               {/* Student Particulars Folio */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-paper p-4 rounded-md border border-rule mb-6 text-xs print-keep">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-surface-2 p-4 rounded-md border border-light/10 mb-6 text-xs print-keep">
                 <div>
-                  <span className="text-ink-subtle block font-semibold uppercase tracking-wider text-[11px]">
+                  <span className="text-light-subtle block font-semibold uppercase tracking-wider text-[11px]">
                     Student Name
                   </span>
-                  <span className="font-serif text-base font-medium text-ink block mt-0.5">
+                  <span className="text-base font-extrabold tracking-[-0.02em] text-light block mt-0.5">
                     {student.name}
                   </span>
                 </div>
                 <div>
-                  <span className="text-ink-subtle block font-semibold uppercase tracking-wider text-[11px]">
+                  <span className="text-light-subtle block font-semibold uppercase tracking-wider text-[11px]">
                     Batch &amp; Roll No
                   </span>
-                  <span className="text-sm font-medium text-ink tnum block mt-0.5">
-                    {student.batch}
+                  <span className="text-sm font-medium text-light tnum block mt-0.5">
+                    {student.batch_names?.length > 0 ? student.batch_names.join(", ") : student.batch}
                     {student.roll_no ? ` · #${student.roll_no}` : ""}
                   </span>
                 </div>
                 <div>
-                  <span className="text-ink-subtle block font-semibold uppercase tracking-wider text-[11px]">
+                  <span className="text-light-subtle block font-semibold uppercase tracking-wider text-[11px]">
                     Academic Session
                   </span>
-                  <span className="text-sm font-mono text-ink tnum block mt-0.5">
+                  <span className="text-sm tnum text-light block mt-0.5">
                     {student.academic_year || "Active Term"}
                   </span>
                 </div>
@@ -749,26 +741,26 @@ export default function StudentPortalPage() {
 
               {/* Aggregate Summary Cards */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6 print-keep">
-                <div className="p-4 bg-paper border border-rule border-l-[3px] border-l-stamp rounded-md flex items-center justify-between">
+                <div className="p-4 bg-surface-2 border border-light/10 border-l-[3px] border-l-accent rounded-md flex items-center justify-between">
                   <div>
-                    <span className="text-[11px] font-semibold text-ink uppercase tracking-wider block">
+                    <span className="text-[11px] font-semibold text-light uppercase tracking-wider block">
                       Attendance Record
                     </span>
-                    <span className="text-xs text-ink-muted mt-0.5 block tnum">
-                      {attendance.present} present of {attendance.total} logged sessions
+                    <span className="text-xs text-light-muted mt-0.5 block tnum">
+                      {attendance.present} present of {attendance.effective_sessions ?? attendance.total} logged sessions
                     </span>
                   </div>
-                  <div className="text-3xl font-bold text-stamp-ink tnum">
+                  <div className="text-3xl font-bold text-light tnum">
                     {attendance.percentage}%
                   </div>
                 </div>
 
-                <div className="p-4 bg-paper border border-rule border-l-[3px] border-l-ink rounded-md flex items-center justify-between">
+                <div className="p-4 bg-surface-2 border border-light/10 border-l-[3px] border-l-light rounded-md flex items-center justify-between">
                   <div>
-                    <span className="text-[11px] font-semibold text-ink uppercase tracking-wider block">
+                    <span className="text-[11px] font-semibold text-light uppercase tracking-wider block">
                       Aggregate Score
                     </span>
-                    <span className="text-xs text-ink-muted mt-0.5 block tnum">
+                    <span className="text-xs text-light-muted mt-0.5 block tnum">
                       {gradedCount > 0
                         ? `${totalObtainedMarks} / ${totalMaxMarks} marks across ${gradedCount} ${
                             gradedCount === 1 ? "test" : "tests"
@@ -776,7 +768,7 @@ export default function StudentPortalPage() {
                         : "Awaiting graded evaluations"}
                     </span>
                   </div>
-                  <div className="text-3xl font-bold text-ink tnum">
+                  <div className="text-3xl font-bold text-light tnum">
                     {gradedCount > 0 ? `${overallScorePct}%` : "-"}
                   </div>
                 </div>
@@ -784,19 +776,19 @@ export default function StudentPortalPage() {
 
               {/* Assessment Score Ledger */}
               <div className="mb-8">
-                <h4 className="text-xs font-semibold text-ink uppercase tracking-wider mb-2.5">
+                <h4 className="text-xs font-semibold text-light uppercase tracking-wider mb-2.5">
                   Examination &amp; Test Ledger
                 </h4>
 
                 {assessments.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-ink-muted border border-rule rounded-md bg-paper">
+                  <div className="py-8 text-center text-xs text-light-muted border border-light/10 rounded-md bg-deep">
                     No examination scorecards recorded yet.
                   </div>
                 ) : (
                   <>
                     {/* Desktop & Print Table */}
-                    <table className="hidden sm:table print:table w-full text-xs text-left border border-rule rounded-md overflow-hidden">
-                      <thead className="bg-well text-ink-muted uppercase text-[11px] font-semibold border-b border-rule">
+                    <table className="hidden sm:table print:table w-full text-xs text-left border border-light/10 rounded-md overflow-hidden">
+                      <thead className="bg-surface-2 text-light-muted uppercase text-[11px] font-semibold border-b border-light/10">
                         <tr>
                           <th className="py-2.5 px-3">Date</th>
                           <th className="py-2.5 px-3">Assessment Title</th>
@@ -805,7 +797,7 @@ export default function StudentPortalPage() {
                           <th className="py-2.5 px-3 text-right">Score</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-rule">
+                      <tbody className="divide-y divide-light/10">
                         {assessments.map((res) => {
                           const max = Number(res.assessment?.max_marks || 100);
                           const obtained = Number(res.marks_obtained || 0);
@@ -813,33 +805,27 @@ export default function StudentPortalPage() {
 
                           return (
                             <tr key={res.id} className="print-keep">
-                              <td className="py-2.5 px-3 text-ink-muted tnum">
-                                {res.assessment?.test_date
-                                  ? formatDate(res.assessment.test_date)
+                              <td className="py-2.5 px-3 text-light-muted tnum">
+                                {res.assessment?.date
+                                  ? formatDate(res.assessment.date)
                                   : "-"}
                               </td>
-                              <td className="py-2.5 px-3 font-semibold text-ink">
+                              <td className="py-2.5 px-3 font-semibold text-light">
                                 {res.assessment?.title || "Assessment"}
                                 {res.remarks && (
-                                  <span className="block font-normal text-[11px] text-ink-muted mt-0.5">
+                                  <span className="block font-normal text-[11px] text-light-muted mt-0.5">
                                     Note: {res.remarks}
                                   </span>
                                 )}
                               </td>
-                              <td className="py-2.5 px-3 text-right tnum text-ink-muted">{max}</td>
-                              <td className="py-2.5 px-3 text-right tnum font-bold text-ink">
-                                {res.is_absent ? "Absent" : obtained}
+                              <td className="py-2.5 px-3 text-right tnum text-light-muted">{max}</td>
+                              <td className="py-2.5 px-3 text-right tnum font-bold text-light">
+                                {obtained}
                               </td>
                               <td className="py-2.5 px-3 text-right">
-                                {res.is_absent ? (
-                                  <span className="px-2 py-0.5 rounded-md bg-terracotta-soft text-terracotta-ink text-[11px] font-semibold">
-                                    Absent
-                                  </span>
-                                ) : (
-                                  <span className="px-2 py-0.5 rounded-md font-mono font-semibold text-[11px] bg-paper border border-rule text-ink tnum">
-                                    {pct}%
-                                  </span>
-                                )}
+                                <span className="px-2 py-0.5 rounded-md tnum font-semibold text-[11px] bg-surface-2 border border-light/10 text-light">
+                                  {pct}%
+                                </span>
                               </td>
                             </tr>
                           );
@@ -853,47 +839,35 @@ export default function StudentPortalPage() {
                         const max = Number(res.assessment?.max_marks || 100);
                         const obtained = Number(res.marks_obtained || 0);
                         const pct = max > 0 ? Math.round((obtained / max) * 100) : 0;
-                        const accentClass = res.is_absent
-                          ? "border-l-terracotta"
-                          : pct >= 75
-                          ? "border-l-stamp"
-                          : "border-l-ochre";
+                        const accentClass = pct >= 75 ? "border-l-accent" : "border-l-light-muted";
 
                         return (
                           <div
                             key={res.id}
-                            className={`bg-paper border border-rule border-l-[3px] ${accentClass} rounded-md p-3.5 space-y-1.5`}
+                            className={`bg-surface-2 border border-light/10 border-l-[3px] ${accentClass} rounded-md p-3.5 space-y-1.5`}
                           >
                             <div className="flex items-start justify-between gap-3">
                               <div>
-                                <div className="text-sm font-semibold text-ink">
+                                <div className="text-sm font-semibold text-light">
                                   {res.assessment?.title || "Assessment"}
                                 </div>
-                                <div className="text-xs text-ink-muted tnum">
-                                  {res.assessment?.test_date
-                                    ? formatDate(res.assessment.test_date)
+                                <div className="text-xs text-light-muted tnum">
+                                  {res.assessment?.date
+                                    ? formatDate(res.assessment.date)
                                     : "Completed"}
                                 </div>
                               </div>
                               <div className="text-right shrink-0">
-                                {res.is_absent ? (
-                                  <span className="px-2 py-0.5 rounded-md bg-terracotta-soft text-terracotta-ink text-xs font-semibold">
-                                    Absent
-                                  </span>
-                                ) : (
-                                  <>
-                                    <div className="font-mono font-bold text-sm text-ink tnum">
-                                      {obtained} / {max}
-                                    </div>
-                                    <div className="text-xs font-semibold text-stamp-ink tnum">
-                                      {pct}%
-                                    </div>
-                                  </>
-                                )}
+                                <div className="tnum font-bold text-sm text-light">
+                                  {obtained} / {max}
+                                </div>
+                                <div className="text-xs font-semibold text-light tnum">
+                                  {pct}%
+                                </div>
                               </div>
                             </div>
                             {res.remarks && (
-                              <p className="text-xs text-ink-muted italic border-t border-rule pt-1.5">
+                              <p className="text-xs text-light-muted  border-t border-light/10 pt-1.5">
                                 {res.remarks}
                               </p>
                             )}
@@ -906,12 +880,12 @@ export default function StudentPortalPage() {
               </div>
 
               {/* Editorial Faculty Margin Note & Signatory */}
-              <div className="border-t border-rule pt-6 grid grid-cols-1 sm:grid-cols-2 gap-8 text-xs text-ink-muted print-keep">
-                <div className="border-l-2 border-stamp pl-4 py-0.5">
-                  <span className="font-semibold text-ink uppercase tracking-wider text-[11px] block mb-1.5">
+              <div className="border-t border-light/10 pt-6 grid grid-cols-1 sm:grid-cols-2 gap-8 text-xs text-light-muted print-keep">
+                <div className="border-l-2 border-accent pl-4 py-0.5">
+                  <span className="font-semibold text-light uppercase tracking-wider text-[11px] block mb-1.5">
                     Faculty Margin Note
                   </span>
-                  <p className="font-serif italic text-sm text-ink leading-relaxed">
+                  <p className="text-sm font-medium text-light leading-relaxed">
                     {recordedRemarks.length > 0
                       ? recordedRemarks.map((r) => r.remarks.trim()).join(" ")
                       : gradedCount === 0
@@ -924,7 +898,7 @@ export default function StudentPortalPage() {
                   </p>
                 </div>
                 <div className="flex flex-col justify-end items-start sm:items-end">
-                  <div className="border-t border-rule-strong pt-2 min-w-[180px] text-center font-medium text-ink">
+                  <div className="border-t border-light/20 pt-2 min-w-[180px] text-center font-medium text-light">
                     Authorized Signatory / Faculty
                   </div>
                 </div>
@@ -935,59 +909,59 @@ export default function StudentPortalPage() {
 
         {/* TAB 4: FEE RECEIPTS (Gusto Callout + Attio Mobile Cards + Printable Modal) */}
         {activeTab === "fees" && (
-          <div className="space-y-5">
+          <div role="tabpanel" aria-label="Fee Receipts" className={`space-y-5 ${!receiptModalState ? "printable-area" : ""}`}>
             {/* Gusto-Inspired Bold Amount Paid / Balance Due Callout */}
             <section className="panel p-5 sm:p-6">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-rule pb-4 mb-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-light/10 pb-4 mb-5">
                 <div>
-                  <h2 className="font-serif text-xl font-medium text-ink">
+                  <h2 className="text-[26px] font-extrabold tracking-[-0.02em] text-light">
                     Tuition Invoices &amp; Fee Ledger
                   </h2>
-                  <p className="text-xs text-ink-muted mt-0.5">
+                  <p className="text-xs text-light-muted mt-0.5">
                     Itemized correspondence ledger with printable official receipts.
                   </p>
                 </div>
                 {totalDuePaise === 0 ? (
-                  <span className="inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1 rounded bg-stamp-soft border border-stamp/25 text-stamp-ink text-xs font-semibold">
+                  <span className="inline-flex items-center gap-1.5 self-start sm:self-auto px-3 py-1 rounded bg-accent-soft border border-accent/25 text-light text-xs font-semibold">
                     <CheckCircle2 className="w-3.5 h-3.5" />
                     <span>Account Settled</span>
                   </span>
                 ) : (
-                  <span className="inline-flex items-center self-start sm:self-auto px-3 py-1 rounded bg-ochre-soft border border-ochre/25 text-ochre-ink text-xs font-semibold tnum">
+                  <span className="inline-flex items-center self-start sm:self-auto px-3 py-1 rounded bg-surface-2 border border-light-muted/25 text-light-muted text-xs font-semibold tnum">
                     {unpaidCount} Pending {unpaidCount === 1 ? "Installment" : "Installments"}
                   </span>
                 )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="bg-paper border border-rule border-l-[3px] border-l-stamp rounded-md p-4">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
+                <div className="bg-deep border border-light/10 border-l-[3px] border-l-accent rounded-md p-4">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-light-muted block">
                     Amount Paid
                   </span>
-                  <div className="text-2xl sm:text-3xl font-bold text-stamp-ink tnum mt-1">
+                  <div className="text-[32px] font-extrabold sm:text-[40px] text-light tnum mt-1">
                     {formatCurrency(totalPaidPaise)}
                   </div>
-                  <span className="text-xs text-ink-muted block mt-1">
+                  <span className="text-xs text-light-muted block mt-1">
                     Credited toward tuition ledger
                   </span>
                 </div>
 
                 <div
-                  className={`bg-paper border border-rule border-l-[3px] ${
-                    totalDuePaise > 0 ? "border-l-terracotta" : "border-l-rule-strong"
+                  className={`bg-deep border border-light/10 border-l-[3px] ${
+                    totalDuePaise > 0 ? "border-l-danger" : "border-l-light/20"
                   } rounded-md p-4`}
                 >
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-light-muted block">
                     Balance Due
                   </span>
                   <div
-                    className={`text-2xl sm:text-3xl font-bold tnum mt-1 ${
-                      totalDuePaise > 0 ? "text-terracotta-ink" : "text-ink"
+                    className={`text-[32px] font-extrabold sm:text-[40px] tnum mt-1 ${
+                      totalDuePaise > 0 ? "text-danger" : "text-light"
                     }`}
                   >
                     {formatCurrency(totalDuePaise)}
                   </div>
-                  <span className="text-xs text-ink-muted block mt-1">
+                  <span className="text-xs text-light-muted block mt-1">
                     {totalDuePaise > 0
                       ? institute.contact_phone
                         ? `Pay via office (${institute.contact_phone})`
@@ -996,36 +970,36 @@ export default function StudentPortalPage() {
                   </span>
                 </div>
 
-                <div className="bg-paper border border-rule rounded-md p-4">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted block">
+                <div className="bg-deep border border-light/10 rounded-md p-4">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-light-muted block">
                     Total Billed
                   </span>
-                  <div className="text-2xl sm:text-3xl font-bold text-ink tnum mt-1">
+                  <div className="text-[32px] font-extrabold sm:text-[40px] text-light tnum mt-1">
                     {formatCurrency(totalBilledPaise)}
                   </div>
-                  <span className="text-xs text-ink-muted block mt-1 tnum">
-                    Across {invoices.length} {invoices.length === 1 ? "invoice" : "invoices"}
+                  <span className="text-xs text-light-muted block mt-1 tnum">
+                    Across {billableInvoices.length} {billableInvoices.length === 1 ? "invoice" : "invoices"}
                   </span>
                 </div>
               </div>
             </section>
 
             {/* Invoices & Receipts List */}
-            <section className="panel p-5 sm:p-6 space-y-4">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
+            <section className="border-t border-light/10 pt-5 sm:pt-6 space-y-4">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-light-muted">
                 Issued Invoices &amp; Receipts
               </h3>
 
               {invoices.length === 0 ? (
-                <div className="py-10 text-center text-sm text-ink-muted">
+                <div className="py-10 text-center text-sm text-light-muted">
                   No fee invoices have been issued for this student yet.
                 </div>
               ) : (
                 <>
                   {/* Desktop Hairline Table */}
-                  <div className="hidden sm:block border border-rule rounded-md overflow-hidden">
+                  <div className="hidden sm:block border border-light/10 rounded-md overflow-hidden">
                     <table className="w-full text-xs text-left">
-                      <thead className="bg-well border-b border-rule text-ink-muted uppercase tracking-wider text-[11px]">
+                      <thead className="bg-surface-2 border-b border-light/10 text-light-muted uppercase tracking-wider text-[11px]">
                         <tr>
                           <th className="py-2.5 px-4 font-semibold">Invoice No.</th>
                           <th className="py-2.5 px-4 font-semibold">Particulars</th>
@@ -1036,7 +1010,7 @@ export default function StudentPortalPage() {
                           <th className="py-2.5 px-4 font-semibold text-right">Document</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-rule">
+                      <tbody className="divide-y divide-light/10">
                         {invoices.map((inv) => {
                           const total = Number(inv.amount_due || 0);
                           const paid =
@@ -1047,18 +1021,18 @@ export default function StudentPortalPage() {
                           const badge = getInvoiceBadge(inv.status);
 
                           return (
-                            <tr key={inv.id} className="hover:bg-paper/60">
-                              <td className="py-3 px-4 font-mono text-ink-muted tnum">
+                            <tr key={inv.id} className="hover:bg-surface-2/60">
+                              <td className="py-3 px-4 tnum text-light-muted tnum">
                                 {inv.invoice_no}
                               </td>
-                              <td className="py-3 px-4 font-semibold text-ink">{inv.title}</td>
-                              <td className="py-3 px-4 text-ink-muted tnum">
+                              <td className="py-3 px-4 font-semibold text-light">{inv.title}</td>
+                              <td className="py-3 px-4 text-light-muted tnum">
                                 {formatDate(inv.due_date)}
                               </td>
-                              <td className="py-3 px-4 text-right font-semibold text-ink tnum">
+                              <td className="py-3 px-4 text-right font-semibold text-light tnum">
                                 {formatCurrency(total)}
                               </td>
-                              <td className="py-3 px-4 text-right font-semibold text-ink tnum">
+                              <td className="py-3 px-4 text-right font-semibold text-light tnum">
                                 {formatCurrency(balance)}
                               </td>
                               <td className="py-3 px-4">
@@ -1072,9 +1046,9 @@ export default function StudentPortalPage() {
                                 <button
                                   type="button"
                                   onClick={() => openReceiptPreview(inv)}
-                                  className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded border border-rule bg-paper hover:bg-well text-ink text-xs font-semibold"
+                                  className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded border border-light/10 bg-deep hover:bg-surface-2 text-light text-xs font-semibold"
                                 >
-                                  <Printer className="w-3.5 h-3.5 text-ink-muted" />
+                                  <Printer className="w-3.5 h-3.5 text-light-muted" />
                                   <span>{inv.status === "paid" ? "Receipt" : "Invoice"}</span>
                                 </button>
                               </td>
@@ -1099,12 +1073,12 @@ export default function StudentPortalPage() {
                       return (
                         <div
                           key={inv.id}
-                          className={`bg-paper border border-rule border-l-[3px] ${badge.leftBorder} rounded-md p-4 space-y-3`}
+                          className={`bg-deep border border-light/10 border-l-[3px] ${badge.leftBorder} rounded-md p-4 space-y-3`}
                         >
                           <div className="flex items-start justify-between gap-3">
                             <div className="min-w-0">
-                              <div className="text-sm font-semibold text-ink">{inv.title}</div>
-                              <div className="text-xs font-mono text-ink-muted mt-0.5 tnum">
+                              <div className="text-sm font-semibold text-light">{inv.title}</div>
+                              <div className="text-xs tnum text-light-muted mt-0.5 tnum">
                                 #{inv.invoice_no} · Due {formatDate(inv.due_date)}
                               </div>
                             </div>
@@ -1115,18 +1089,18 @@ export default function StudentPortalPage() {
                             </span>
                           </div>
 
-                          <div className="flex items-center justify-between pt-2 border-t border-rule text-xs">
+                          <div className="flex items-center justify-between pt-2 border-t border-light/10 text-xs">
                             <div>
-                              <span className="text-ink-muted block">Total Billed</span>
-                              <span className="font-bold text-ink text-sm tnum">
+                              <span className="text-light-muted block">Total Billed</span>
+                              <span className="font-bold text-light text-sm tnum">
                                 {formatCurrency(total)}
                               </span>
                             </div>
                             <div className="text-right">
-                              <span className="text-ink-muted block">Balance Due</span>
+                              <span className="text-light-muted block">Balance Due</span>
                               <span
                                 className={`font-bold text-sm tnum ${
-                                  balance > 0 ? "text-terracotta-ink" : "text-stamp-ink"
+                                  balance > 0 ? "text-danger" : "text-light"
                                 }`}
                               >
                                 {formatCurrency(balance)}
@@ -1137,9 +1111,9 @@ export default function StudentPortalPage() {
                           <button
                             type="button"
                             onClick={() => openReceiptPreview(inv)}
-                            className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md border border-rule bg-sheet hover:bg-well text-ink text-xs font-semibold"
+                            className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md border border-light/10 bg-surface-1 hover:bg-surface-2 text-light text-xs font-semibold"
                           >
-                            <Printer className="w-4 h-4 text-ink-muted" />
+                            <Printer className="w-4 h-4 text-light-muted" />
                             <span>
                               {inv.status === "paid"
                                 ? "View & Print Receipt"
@@ -1156,9 +1130,11 @@ export default function StudentPortalPage() {
           </div>
         )}
       </main>
+        </div>
+      </div>
 
       {/* Quiet Institute-Scoped Footer */}
-      <footer className="py-5 border-t border-rule text-center text-xs text-ink-subtle no-print">
+      <footer className="py-5 text-center text-xs text-light-muted no-print">
         {institute.name ? `${institute.name} · ` : ""}Student &amp; Parent Correspondence Portal
       </footer>
 

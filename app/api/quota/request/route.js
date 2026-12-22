@@ -23,7 +23,7 @@ async function handlePOST(request) {
     const inst = auth.institute;
     const msg = `${inst?.name || "Institute"} requested ${
       requestedMessages > 0 ? `+${requestedMessages.toLocaleString("en-IN")} additional` : "higher"
-    } WhatsApp messages.${notes ? ` Note: "${notes}"` : ""}`;
+    } WhatsApp credits.${notes ? ` Note: "${notes}"` : ""}`;
 
     await recordProviderAlert(admin, {
       instituteId: auth.instituteId,
@@ -44,14 +44,14 @@ async function handlePOST(request) {
     if (operatorEmail) {
       await sendEmail({
         to: operatorEmail,
-        subject: `[Limit Request] ${inst?.name || "Institute"} needs more WhatsApp messages`,
-        html: `<p>${msg}</p><p>Requested by: ${auth.user.email}</p><p>Current usage: ${inst?.effectiveUsed ?? 0} / ${inst?.effectiveLimit ?? 500}</p>`,
+        subject: `[Limit Request] ${inst?.name || "Institute"} needs more WhatsApp credits`,
+        html: `<p>${msg}</p><p>Requested by: ${auth.user.email}</p><p>Current usage: ${inst?.effectiveUsed ?? 0} / ${inst?.effectiveLimit ?? 12000}</p>`,
       });
     }
 
     return NextResponse.json({
       success: true,
-      message: "Your request has been sent to your account manager. They will update your monthly allowance shortly.",
+      message: "Your request has been sent to your account manager. They will update your yearly credit allowance shortly.",
     });
   } catch (err) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });

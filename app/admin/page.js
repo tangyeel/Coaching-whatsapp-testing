@@ -1,31 +1,26 @@
 "use client";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import Navbar from "@/components/Navbar";
-import { formatDate } from "@/lib/utils";
+import { formatDate, getContrastInk, normalizePhone } from "@/lib/utils";
 import { toast } from "@/components/Toast";
-import { PLANS } from "@/lib/plans";
+import { getPlanDetails } from "@/lib/plans";
 import { formatCurrency } from "@/lib/money.mjs";
+import { inferSenderMode } from "@/lib/senderMode.mjs";
 import {
-  advanceBillingMonth,
+  advanceBillingYear,
   resolveEffectiveLimit,
   getEffectiveUsedForCurrentMonth,
 } from "@/lib/quota.mjs";
 import {
-  ShieldCheck,
   Plus,
   School,
-  Users,
   AlertCircle,
   CheckCircle2,
   Search,
   KeyRound,
   Activity,
   Sliders,
-  MessageSquare,
-  TrendingUp,
-  TrendingDown,
   X,
   Copy,
   Check,
@@ -39,20 +34,27 @@ import {
   Phone,
   Mail,
   CreditCard,
-  Calendar,
   MessageCircle,
   RotateCcw,
   Bell,
   Link2,
+  MoreHorizontal,
 } from "lucide-react";
 import useDialogKeys from "@/components/ui/useDialogKeys";
 import PortalSkeleton from "@/components/ui/PortalSkeleton";
+import PortalShell from "@/components/portal/PortalShell";
+import LedgerStrip from "@/components/portal/LedgerStrip";
+import PageHeader from "@/components/ui/PageHeader";
+import HoldToConfirm from "@/components/ui/HoldToConfirm";
+import OnboardInstituteModal from "@/components/admin/OnboardInstituteModal";
+import OriginMenu from "@/components/ui/OriginMenu";
 
 const TABS = [
-  { id: "tenants", label: "Tenants Ledger", icon: School },
-  { id: "payments", label: "Payments & Billing", icon: CreditCard },
+  { id: "tenants", label: "Tenants", icon: School },
+  { id: "payments", label: "Payments", icon: CreditCard },
   { id: "alerts", label: "Alerts", icon: Bell },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
+  { id: "operator", label: "Operator Bot", icon: MessageCircle },
   { id: "demos", label: "Demo Requests", icon: Inbox },
   { id: "audit", label: "Audit Log", icon: FileText },
 ];
@@ -62,61 +64,66 @@ const TENANT_FILTERS = [
   { id: "active", label: "Active" },
   { id: "suspended", label: "Suspended" },
   { id: "dormant", label: "Dormant" },
-  { id: "no_creds", label: "Needs Meta Creds" },
+  { id: "no_creds", label: "Needs Sender" },
 ];
 
 const DEMO_STATUS_META = {
   new: {
     label: "New",
-    badge: "bg-ochre-soft text-ochre-ink border-ochre/20",
-    accent: "border-l-ochre",
+    badge: "bg-surface-2 text-light-muted border-light-muted/20",
+    accent: "border-l-light-muted",
   },
   contacted: {
     label: "Contacted",
-    badge: "bg-well text-ink border-rule-strong",
-    accent: "border-l-ink-muted",
+    badge: "bg-surface-2 text-light border-light/20",
+    accent: "border-l-light-muted",
   },
   converted: {
     label: "Converted",
-    badge: "bg-stamp-soft text-stamp-ink border-stamp/20",
-    accent: "border-l-stamp",
+    badge: "bg-accent-soft text-light border-accent/20",
+    accent: "border-l-accent",
   },
   archived: {
     label: "Archived",
-    badge: "bg-well text-ink-subtle border-rule",
-    accent: "border-l-rule-strong",
+    badge: "bg-surface-2 text-light-subtle border-light/10",
+    accent: "border-l-light/20",
   },
 };
 
-const TODAY_ISO = new Date().toISOString().split("T")[0];
+function todayIso() {
+  return new Date().toISOString().split("T")[0];
+}
 
-const EMPTY_ONBOARD_FORM = {
-  name: "",
-  admin_name: "",
-  email: "",
-  password: "",
-  contact_person: "",
-  contact_email: "",
-  contact_whatsapp: "",
-  contact_phone: "",
-  address: "",
-  operator_notes: "",
-  whatsapp_sender_mode: "shared",
-  whatsapp_provider: "gupshup",
-  gupshup_api_key: "",
-  gupshup_app_name: "",
-  gupshup_app_id: "",
-  gupshup_source_number: "",
-  whatsapp_token: "",
-  phone_number_id: "",
-  invoice_prefix: "INV",
-  receipt_prefix: "REC",
-  plan_tier: "starter",
-  msg_limit_override: "",
-  current_period_start: TODAY_ISO,
-  current_period_end: advanceBillingMonth(TODAY_ISO),
-  auto_renew: true,
-};
+function emptyOnboardForm() {
+  const today = todayIso();
+  return {
+    name: "",
+    admin_name: "",
+    email: "",
+    password: "",
+    contact_person: "",
+    contact_email: "",
+    contact_whatsapp: "",
+    contact_phone: "",
+    address: "",
+    operator_notes: "",
+    whatsapp_sender_mode: "shared",
+    whatsapp_provider: "gupshup",
+    gupshup_api_key: "",
+    gupshup_app_name: "",
+    gupshup_app_id: "",
+    gupshup_source_number: "",
+    whatsapp_token: "",
+    phone_number_id: "",
+    invoice_prefix: "INV",
+    receipt_prefix: "REC",
+    plan_tier: "starter",
+    msg_limit_override: "",
+    current_period_start: today,
+    current_period_end: advanceBillingYear(today),
+    auto_renew: true,
+  };
+}
 
 const EMPTY_DEMO_FORM = {
   institute_name: "",
@@ -132,7 +139,8 @@ function hasWhatsAppCredentials(inst) {
     inst.gupshup_api_key && inst.gupshup_app_name && (inst.gupshup_source_number || inst.phone_number_id)
   );
   const hasMeta = Boolean(inst.whatsapp_token && inst.phone_number_id);
-  return hasGupshup || hasMeta;
+  const senderMode = inferSenderMode(inst);
+  return senderMode === "shared" || hasGupshup || hasMeta;
 }
 
 function formatTimestamp(dateStr) {
@@ -182,9 +190,17 @@ export default function GlobalAdminDashboard() {
   const [demoForm, setDemoForm] = useState(EMPTY_DEMO_FORM);
   const [savingDemo, setSavingDemo] = useState(false);
 
+  // Operator WhatsApp bot numbers
+  const [operatorNumbers, setOperatorNumbers] = useState([]);
+  const [loadingOperator, setLoadingOperator] = useState(false);
+  const [operatorWarning, setOperatorWarning] = useState("");
+  const [operatorForm, setOperatorForm] = useState({ phone: "", label: "" });
+  const [savingOperator, setSavingOperator] = useState(false);
+  const [removingOperatorId, setRemovingOperatorId] = useState(null);
+
   // Onboard New Institute Modal
   const [showOnboardModal, setShowOnboardModal] = useState(false);
-  const [onboardForm, setOnboardForm] = useState(EMPTY_ONBOARD_FORM);
+  const [onboardForm, setOnboardForm] = useState(emptyOnboardForm);
   const [onboarding, setOnboarding] = useState(false);
   const [onboardError, setOnboardError] = useState("");
 
@@ -225,22 +241,26 @@ export default function GlobalAdminDashboard() {
   const [loadingPayments, setLoadingPayments] = useState(false);
   const [paymentInstituteFilter, setPaymentInstituteFilter] = useState("");
   const [showPaymentModal, setShowPaymentModal] = useState(false);
-  const [paymentForm, setPaymentForm] = useState({
-    institute_id: "",
-    plan_tier: "starter",
-    amount_inr: "1499",
-    payment_method: "upi",
-    reference_no: "",
-    status: "paid",
-    billing_period_start: TODAY_ISO,
-    billing_period_end: advanceBillingMonth(TODAY_ISO),
-    msg_limit_override: "",
-    renew_cycle: true,
-    reset_usage: true,
-    auto_renew: true,
-    notes: "",
+  const [paymentForm, setPaymentForm] = useState(() => {
+    const today = todayIso();
+    return {
+      institute_id: "",
+      plan_tier: "starter",
+      amount_inr: "14999",
+      payment_method: "upi",
+      reference_no: "",
+      status: "paid",
+      billing_period_start: today,
+      billing_period_end: advanceBillingYear(today),
+      msg_limit_override: "",
+      renew_cycle: true,
+      reset_usage: true,
+      auto_renew: true,
+      notes: "",
+    };
   });
   const [savingPayment, setSavingPayment] = useState(false);
+  const [markingPaymentId, setMarkingPaymentId] = useState(null);
 
   // Provider Credentials Modal (Gupshup + Meta)
   const [metaModalInst, setMetaModalInst] = useState(null);
@@ -269,7 +289,73 @@ export default function GlobalAdminDashboard() {
   const [copiedId, setCopiedId] = useState(null);
   const [suspendModalInst, setSuspendModalInst] = useState(null);
   const [suspending, setSuspending] = useState(false);
-  const tabRefs = useRef({});
+
+  const fetchOperatorNumbers = useCallback(async () => {
+    setLoadingOperator(true);
+    setOperatorWarning("");
+    try {
+      const res = await fetch("/api/admin/whatsapp-numbers");
+      const json = await res.json();
+      if (json.success) {
+        setOperatorNumbers(json.numbers || []);
+      } else {
+        setOperatorWarning(json.error || "Unable to load operator numbers");
+      }
+    } catch (err) {
+      setOperatorWarning(err.message || "Unable to load operator numbers");
+    } finally {
+      setLoadingOperator(false);
+    }
+  }, []);
+
+  async function handleAddOperatorNumber(e) {
+    e.preventDefault();
+    if (!operatorForm.phone.trim()) {
+      toast.error("Enter a phone number");
+      return;
+    }
+    setSavingOperator(true);
+    try {
+      const res = await fetch("/api/admin/whatsapp-numbers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(operatorForm),
+      });
+      const json = await res.json();
+      if (json.success) {
+        setOperatorForm({ phone: "", label: "" });
+        fetchOperatorNumbers();
+        toast.success("Number added to the verified list");
+      } else {
+        toast.error(json.error || "Could not add the number");
+      }
+    } catch (err) {
+      toast.error(err.message || "Could not add the number");
+    } finally {
+      setSavingOperator(false);
+    }
+  }
+
+  async function handleRemoveOperatorNumber(entry) {
+    if (removingOperatorId) return;
+    setRemovingOperatorId(entry.id);
+    try {
+      const res = await fetch(`/api/admin/whatsapp-numbers?id=${encodeURIComponent(entry.id)}`, {
+        method: "DELETE",
+      });
+      const json = await res.json();
+      if (json.success) {
+        fetchOperatorNumbers();
+        toast.success("Number removed");
+      } else {
+        toast.error(json.error || "Could not remove the number");
+      }
+    } catch (err) {
+      toast.error(err.message || "Could not remove the number");
+    } finally {
+      setRemovingOperatorId(null);
+    }
+  }
 
   const fetchInstitutes = useCallback(async () => {
     try {
@@ -280,9 +366,11 @@ export default function GlobalAdminDashboard() {
         setPlatformStats(json.platform);
       } else if (json.data) {
         setInstitutes(json.data);
+      } else {
+        toast.error(json.error || "Failed to load institutes");
       }
     } catch (err) {
-      console.error(err);
+      toast.error(err.message || "Failed to load institutes");
     }
   }, []);
 
@@ -375,9 +463,11 @@ export default function GlobalAdminDashboard() {
       if (json.success) {
         setAlerts(json.alerts || []);
         setUnresolvedAlertsCount(json.unresolvedCount || 0);
+      } else {
+        toast.error(json.error || "Failed to load alerts");
       }
     } catch (err) {
-      console.error(err);
+      toast.error(err.message || "Failed to load alerts");
     } finally {
       setLoadingAlerts(false);
     }
@@ -389,7 +479,6 @@ export default function GlobalAdminDashboard() {
   useDialogKeys(showPaymentModal, () => setShowPaymentModal(false));
   useDialogKeys(Boolean(inviteResultModal), () => setInviteResultModal(null));
   useDialogKeys(Boolean(metaModalInst), () => setMetaModalInst(null));
-  useDialogKeys(showOnboardModal, () => setShowOnboardModal(false));
   useDialogKeys(showLogDemoModal, () => setShowLogDemoModal(false));
   useDialogKeys(Boolean(suspendModalInst), () => setSuspendModalInst(null));
 
@@ -426,33 +515,12 @@ export default function GlobalAdminDashboard() {
       fetchAuditLogs("");
       fetchPayments("");
       fetchAlerts();
+      fetchOperatorNumbers();
     }
     init();
-  }, [router, fetchInstitutes, fetchAnalytics, fetchDemoRequests, fetchAuditLogs, fetchPayments, fetchAlerts]);
+  }, [router, fetchInstitutes, fetchAnalytics, fetchDemoRequests, fetchAuditLogs, fetchPayments, fetchAlerts, fetchOperatorNumbers]);
 
-  function handleTabListKeyDown(e) {
-    if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
-    e.preventDefault();
-    const focusedIndex = TABS.findIndex((t) => tabRefs.current[t.id] === e.target);
-    const activeIndex = TABS.findIndex((t) => t.id === activeTab);
-    const baseIndex = focusedIndex >= 0 ? focusedIndex : Math.max(0, activeIndex);
-    let nextIndex = baseIndex;
-    if (e.key === "ArrowRight") {
-      nextIndex = (baseIndex + 1) % TABS.length;
-    } else if (e.key === "ArrowLeft") {
-      nextIndex = (baseIndex - 1 + TABS.length) % TABS.length;
-    } else if (e.key === "Home") {
-      nextIndex = 0;
-    } else if (e.key === "End") {
-      nextIndex = TABS.length - 1;
-    }
-    const nextTab = TABS[nextIndex];
-    setActiveTab(nextTab.id);
-    tabRefs.current[nextTab.id]?.focus();
-  }
-
-  async function handleOnboard(e) {
-    e.preventDefault();
+  async function handleOnboardSubmit(form) {
     setOnboarding(true);
     setOnboardError("");
 
@@ -460,44 +528,49 @@ export default function GlobalAdminDashboard() {
       const res = await fetch("/api/admin/institutes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(onboardForm),
+        body: JSON.stringify(form),
       });
 
       const json = await res.json();
       if (json.success) {
         setShowOnboardModal(false);
-        setOnboardForm(EMPTY_ONBOARD_FORM);
+        setOnboardForm(emptyOnboardForm());
         fetchInstitutes();
         fetchAnalytics();
         if (json.inviteLink) {
+          const shareDigits = normalizePhone(form.contact_whatsapp || form.contact_phone || "");
+          const shareText = encodeURIComponent(
+            `Hello, here is your portal setup link for ${json.institute?.name}: ${json.inviteLink}`
+          );
           setInviteResultModal({
             instituteName: json.institute?.name || "Institute",
-            email: onboardForm.email,
+            email: form.email,
             link: json.inviteLink,
-            whatsappShareUrl: `https://wa.me/${String(
-              onboardForm.contact_whatsapp || onboardForm.contact_phone || ""
-            ).replace(/\D/g, "")}?text=${encodeURIComponent(
-              `Hello, here is your portal setup link for ${json.institute?.name}: ${json.inviteLink}`
-            )}`,
+            whatsappShareUrl: shareDigits
+              ? `https://wa.me/${shareDigits}?text=${shareText}`
+              : `https://wa.me/?text=${shareText}`,
           });
         }
         toast.success(json.message || "Institute onboarded successfully.");
-      } else {
-        setOnboardError(json.error || "Onboarding failed");
+        return json;
       }
+      const message = json.error || "Onboarding failed";
+      setOnboardError(message);
+      throw new Error(message);
     } catch (err) {
       setOnboardError(err.message || "An unexpected error occurred");
+      throw err;
     } finally {
       setOnboarding(false);
     }
   }
 
   function openQuotaModal(inst) {
-    const today = new Date().toISOString().split("T")[0];
+    const today = todayIso();
     const start = inst.current_period_start ? String(inst.current_period_start).slice(0, 10) : today;
     const end = inst.current_period_end
       ? String(inst.current_period_end).slice(0, 10)
-      : advanceBillingMonth(start);
+      : advanceBillingYear(start);
 
     setSelectedInstForQuota(inst);
     setQuotaForm({
@@ -506,7 +579,7 @@ export default function GlobalAdminDashboard() {
         inst.msg_limit_override !== null && inst.msg_limit_override !== undefined
           ? String(inst.msg_limit_override)
           : "",
-      messages_sent_this_month: String(inst.messages_sent_this_month ?? 0),
+      messages_sent_this_month: String(getEffectiveUsedForCurrentMonth(inst)),
       current_period_start: start,
       current_period_end: end,
       auto_renew: inst.auto_renew !== false,
@@ -529,18 +602,17 @@ export default function GlobalAdminDashboard() {
     });
   }
 
-  function openPaymentModal(inst = null) {
-    const targetInst = inst || institutes[0] || null;
+  function buildPaymentFormForInstitute(targetInst) {
     const tier = targetInst?.plan_tier || "starter";
-    const defaultPrice = PLANS[tier]?.price_inr ?? 1499;
-    const today = new Date().toISOString().split("T")[0];
+    const defaultPrice = getPlanDetails(tier).price_inr ?? 14999;
+    const today = todayIso();
     const start =
       targetInst?.current_period_end && targetInst.current_period_end >= today
         ? String(targetInst.current_period_end).slice(0, 10)
         : today;
-    const end = advanceBillingMonth(start, targetInst?.billing_anchor_day);
+    const end = advanceBillingYear(start, targetInst?.billing_anchor_day);
 
-    setPaymentForm({
+    return {
       institute_id: targetInst?.id || "",
       plan_tier: tier,
       amount_inr: String(defaultPrice),
@@ -555,9 +627,14 @@ export default function GlobalAdminDashboard() {
           : "",
       renew_cycle: true,
       reset_usage: true,
-      auto_renew: targetInst?.auto_renew !== false,
+      auto_renew: targetInst ? targetInst.auto_renew !== false : true,
       notes: "",
-    });
+    };
+  }
+
+  function openPaymentModal(inst = null) {
+    const targetInst = inst || institutes[0] || null;
+    setPaymentForm(buildPaymentFormForInstitute(targetInst));
     setShowPaymentModal(true);
   }
 
@@ -568,10 +645,17 @@ export default function GlobalAdminDashboard() {
 
     try {
       const payload = action
-        ? { action }
+        ? {
+            plan_tier: quotaForm.plan_tier,
+            msg_limit_override:
+              quotaForm.msg_limit_override === "" ? null : quotaForm.msg_limit_override,
+            ...(action === "renew_now" ? { auto_renew: quotaForm.auto_renew } : {}),
+            action,
+          }
         : {
             plan_tier: quotaForm.plan_tier,
-            msg_limit_override: quotaForm.msg_limit_override === "" ? null : quotaForm.msg_limit_override,
+            msg_limit_override:
+              quotaForm.msg_limit_override === "" ? null : quotaForm.msg_limit_override,
             messages_sent_this_month:
               quotaForm.messages_sent_this_month === ""
                 ? undefined
@@ -664,6 +748,8 @@ export default function GlobalAdminDashboard() {
   }
 
   async function handleUpdatePaymentStatus(payment, nextStatus) {
+    if (markingPaymentId) return;
+    setMarkingPaymentId(payment.id);
     try {
       const res = await fetch("/api/admin/payments", {
         method: "PATCH",
@@ -673,26 +759,37 @@ export default function GlobalAdminDashboard() {
       const json = await res.json();
       if (json.success) {
         fetchPayments(paymentInstituteFilter);
+        fetchAnalytics();
+        fetchInstitutes();
         toast.success(`Payment marked ${nextStatus}.`);
       } else {
         toast.error(json.error || "Update failed");
       }
     } catch (err) {
       toast.error(err.message);
+    } finally {
+      setMarkingPaymentId(null);
     }
   }
 
   function openProviderModal(inst) {
+    const mode = inferSenderMode(inst);
+    const hasMetaOnly = Boolean(
+      (inst.whatsapp_token || inst.phone_number_id) && !inst.gupshup_app_name
+    );
     setMetaModalInst(inst);
     setMetaForm({
-      whatsapp_sender_mode:
-        inst.whatsapp_sender_mode ||
-        (inst.gupshup_app_name || (inst.whatsapp_token && inst.phone_number_id) ? "custom" : "shared"),
-      whatsapp_provider: inst.whatsapp_provider || (inst.phone_number_id && !inst.gupshup_app_name ? "meta" : "gupshup"),
+      whatsapp_sender_mode: mode,
+      whatsapp_provider:
+        mode === "custom"
+          ? inst.whatsapp_provider || (hasMetaOnly ? "meta" : "gupshup")
+          : hasMetaOnly
+          ? "meta"
+          : "gupshup",
       gupshup_api_key: "",
       gupshup_app_name: inst.gupshup_app_name || "",
       gupshup_app_id: inst.gupshup_app_id || "",
-      gupshup_source_number: inst.gupshup_source_number || inst.contact_phone || "",
+      gupshup_source_number: inst.gupshup_source_number || "",
       phone_number_id: inst.phone_number_id || "",
       whatsapp_token: "",
     });
@@ -708,16 +805,18 @@ export default function GlobalAdminDashboard() {
         id: metaModalInst.id,
         whatsapp_sender_mode: metaForm.whatsapp_sender_mode,
         whatsapp_provider: metaForm.whatsapp_provider,
-        gupshup_app_name: metaForm.gupshup_app_name.trim() || null,
-        gupshup_app_id: metaForm.gupshup_app_id.trim() || null,
-        gupshup_source_number: metaForm.gupshup_source_number.trim() || null,
-        phone_number_id: metaForm.phone_number_id.trim() || null,
       };
-      if (metaForm.gupshup_api_key.trim() !== "") {
-        payload.gupshup_api_key = metaForm.gupshup_api_key.trim();
-      }
-      if (metaForm.whatsapp_token.trim() !== "") {
-        payload.whatsapp_token = metaForm.whatsapp_token.trim();
+      if (metaForm.whatsapp_sender_mode === "custom") {
+        payload.gupshup_app_name = metaForm.gupshup_app_name.trim() || null;
+        payload.gupshup_app_id = metaForm.gupshup_app_id.trim() || null;
+        payload.gupshup_source_number = metaForm.gupshup_source_number.trim() || null;
+        payload.phone_number_id = metaForm.phone_number_id.trim() || null;
+        if (metaForm.gupshup_api_key.trim() !== "") {
+          payload.gupshup_api_key = metaForm.gupshup_api_key.trim();
+        }
+        if (metaForm.whatsapp_token.trim() !== "") {
+          payload.whatsapp_token = metaForm.whatsapp_token.trim();
+        }
       }
 
       const res = await fetch("/api/admin/institutes", {
@@ -867,7 +966,7 @@ export default function GlobalAdminDashboard() {
 
   function handleConvertDemoToOnboard(lead) {
     setOnboardForm({
-      ...EMPTY_ONBOARD_FORM,
+      ...emptyOnboardForm(),
       name: lead.institute_name || "",
       admin_name: lead.contact_name || "",
       email: lead.contact_email || "",
@@ -945,7 +1044,7 @@ export default function GlobalAdminDashboard() {
     .filter((i) => i.is_active)
     .reduce((acc, i) => {
       const tier = i.plan_tier || "starter";
-      return acc + (PLANS[tier]?.price_inr || 0);
+      return acc + (getPlanDetails(tier).price_inr || 0);
     }, 0);
 
   const newDemoCount = demoRequests.filter((d) => d.status === "new").length;
@@ -956,320 +1055,159 @@ export default function GlobalAdminDashboard() {
   }
 
   return (
-    <div className="min-h-screen bg-paper text-ink">
-      <Navbar profile={profile} institute={{ name: "Global Admin Platform" }} />
-
-      <main
-        id="main-content"
-        tabIndex={-1}
-        className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6"
-      >
-        {/* Header Bar */}
-        <header className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4 pb-5 border-b border-rule">
-          <div>
-            <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-stamp-ink">
-              <ShieldCheck className="w-3.5 h-3.5 text-stamp-ink" />
-              <span>Global Operator Ledger · Multi-Tenant RLS</span>
-            </div>
-            <h1 className="font-serif text-2xl sm:text-3xl font-medium text-ink tracking-tight mt-1">
-              Platform Institutes &amp; Tenants
-            </h1>
-            <p className="text-xs sm:text-sm text-ink-muted mt-1">
-              Tenant provisioning, WhatsApp quota governance, Meta Phone Number IDs, and demo intake.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={() => {
-                fetchInstitutes();
-                fetchAnalytics();
-                fetchDemoRequests();
-                fetchAuditLogs(auditInstituteFilter);
-                fetchPayments(paymentInstituteFilter);
-                fetchAlerts();
-                toast.info("Platform data refreshed");
-              }}
-              title="Refresh all platform data"
-              className="inline-flex items-center justify-center gap-1.5 px-3 min-w-[44px] min-h-[44px] bg-sheet hover:bg-well border border-rule-strong rounded-lg text-xs font-medium text-ink-muted hover:text-ink"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Refresh</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setOnboardForm(EMPTY_ONBOARD_FORM);
-                setOnboardError("");
-                setShowOnboardModal(true);
-              }}
-              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 min-h-[44px] btn-solid text-xs font-medium rounded-lg border border-stamp"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Onboard Institute</span>
-            </button>
-          </div>
-        </header>
-
-        {/* Platform pulse: the first thing an operator reads */}
-        <section
-          aria-label="Platform pulse"
-          className="relative panel-strong card-iris overflow-hidden px-5 py-5 sm:px-6"
+    <>
+    <PortalShell
+      profile={profile}
+      institute={{ name: "CoachingPulse Control" }}
+      navItems={TABS.map((tab) => ({
+        id: tab.id,
+        label: tab.label,
+        icon: tab.icon,
+        count:
+          tab.id === "tenants"
+            ? institutes.length
+            : tab.id === "alerts"
+            ? unresolvedAlertsCount
+            : tab.id === "demos"
+            ? newDemoCount
+            : undefined,
+        warn: tab.id === "alerts" && unresolvedAlertsCount > 0,
+      }))}
+      primaryIds={["tenants", "payments", "alerts", "analytics"]}
+      mobileIds={["tenants", "payments", "alerts"]}
+      activeTab={activeTab}
+      onTabChange={setActiveTab}
+      statusStrip={`Platform Admin · ${activeTenants} of ${totalTenants} institutes active · ${messagesThisMonth.toLocaleString(
+        "en-IN"
+      )} messages this month`}
+      railFooter={
+        <button
+          type="button"
+          onClick={() => {
+            fetchInstitutes();
+            fetchAnalytics();
+            fetchDemoRequests();
+            fetchAuditLogs(auditInstituteFilter);
+            fetchPayments(paymentInstituteFilter);
+            fetchAlerts();
+            fetchOperatorNumbers();
+            toast.info("Platform data refreshed");
+          }}
+          className="flex min-h-[44px] w-full items-center justify-center rounded-md border border-light/15 px-3 text-xs font-semibold text-light hover:bg-surface-2"
         >
-          <div className="min-w-0 space-y-1.5">
-              <div className="inline-flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-stamp-ink">
-                <span
-                  className="pulse-dot inline-block h-2 w-2 rounded-full bg-stamp"
-                  aria-hidden="true"
-                />
-                Live platform pulse
-              </div>
-              <h2 className="font-serif text-xl sm:text-2xl font-medium text-ink tracking-tight">
-                {activeTenants} of {totalTenants} institutes active
-              </h2>
-              <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
-                {messagesThisMonth.toLocaleString("en-IN")} WhatsApp messages this month
-                {messagesPrevMonth > 0
-                  ? ` (${msgGrowth > 0 ? "+" : ""}${msgGrowth}% vs last month)`
-                  : ""}
-                .{" "}
-                {unresolvedAlertsCount > 0
-                  ? `${unresolvedAlertsCount} delivery alert${unresolvedAlertsCount === 1 ? "" : "s"} need attention.`
-                  : "All delivery alerts are clear."}
-              </p>
-            </div>
-
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveTab("alerts")}
-              className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[34px] px-3 rounded-full bg-sheet border border-rule-strong text-[11px] font-semibold text-ink hover:bg-well"
-            >
-              <Bell
-                className={`w-3.5 h-3.5 ${unresolvedAlertsCount > 0 ? "text-terracotta-ink" : "text-stamp-ink"}`}
-                aria-hidden="true"
-              />
-              Review alerts
-              <span className="font-mono tnum text-ink-muted">{unresolvedAlertsCount}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("demos")}
-              className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[34px] px-3 rounded-full bg-sheet border border-rule-strong text-[11px] font-semibold text-ink hover:bg-well"
-            >
-              <Inbox className="w-3.5 h-3.5 text-ochre-ink" aria-hidden="true" />
-              New demos
-              <span className="font-mono tnum text-ink-muted">{newDemoCount}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setStatusFilter("dormant");
-                setActiveTab("tenants");
-              }}
-              className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[34px] px-3 rounded-full bg-sheet border border-rule-strong text-[11px] font-semibold text-ink hover:bg-well"
-            >
-              <TrendingDown className="w-3.5 h-3.5 text-ink-muted" aria-hidden="true" />
-              Dormant tenants
-              <span className="font-mono tnum text-ink-muted">{dormantTenants}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setStatusFilter("no_creds");
-                setActiveTab("tenants");
-              }}
-              className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[34px] px-3 rounded-full bg-sheet border border-rule-strong text-[11px] font-semibold text-ink hover:bg-well"
-            >
-              <KeyRound className="w-3.5 h-3.5 text-stamp-ink" aria-hidden="true" />
-              Needs WhatsApp creds
-              <span className="font-mono tnum text-ink-muted">{needsCredsTenants}</span>
-            </button>
-          </div>
-        </section>
-
-        {/* Overview KPI Strip */}
-        <section aria-label="Platform Overview" className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-          <div className="p-4 panel col-span-2 sm:col-span-1">
-            <div className="flex items-center justify-between text-ink-muted">
-              <span className="text-[11px] uppercase tracking-wider font-medium">Active MRR</span>
-              <IndianRupee className="w-3.5 h-3.5 text-stamp-ink" />
-            </div>
-            <div className="text-2xl font-semibold text-ink tnum mt-1.5">
-              ₹{totalMRR.toLocaleString("en-IN")}
-            </div>
-            <div className="text-[11px] text-ink-muted mt-1 tnum">
-              Monthly active run-rate
-            </div>
-          </div>
-
-          <div className="p-4 panel">
-            <div className="flex items-center justify-between text-ink-muted">
-              <span className="text-[11px] uppercase tracking-wider font-medium">Institutes</span>
-              <School className="w-3.5 h-3.5 text-ink-muted" />
-            </div>
-            <div className="text-2xl font-semibold text-ink tnum mt-1.5">{totalTenants}</div>
-            <div className="text-[11px] text-stamp-ink mt-1 font-medium tnum">
-              {activeTenants} active · {Math.max(0, totalTenants - activeTenants)} suspended
-            </div>
-          </div>
-
-          <div className="p-4 panel">
-            <div className="flex items-center justify-between text-ink-muted">
-              <span className="text-[11px] uppercase tracking-wider font-medium">Students</span>
-              <Users className="w-3.5 h-3.5 text-ink-muted" />
-            </div>
-            <div className="text-2xl font-semibold text-ink tnum mt-1.5">
-              {totalPlatformStudents.toLocaleString("en-IN")}
-            </div>
-            <div className="text-[11px] text-ink-muted mt-1 tnum">
-              Across {totalPlatformTeachers} active faculty
-            </div>
-          </div>
-
-          <div className="p-4 panel">
-            <div className="flex items-center justify-between text-ink-muted">
-              <span className="text-[11px] uppercase tracking-wider font-medium">WhatsApp (Mo)</span>
-              <MessageSquare className="w-3.5 h-3.5 text-stamp-ink" />
-            </div>
-            <div className="text-2xl font-semibold text-ink tnum mt-1.5">
-              {messagesThisMonth.toLocaleString("en-IN")}
-            </div>
-            <div className="text-[11px] text-ink-muted mt-1 flex items-center gap-1 tnum">
-              {msgGrowth >= 0 ? (
-                <span className="text-stamp-ink inline-flex items-center gap-0.5 font-medium">
-                  <TrendingUp className="w-3 h-3" /> +{msgGrowth}%
-                </span>
-              ) : (
-                <span className="text-terracotta-ink inline-flex items-center gap-0.5 font-medium">
-                  <TrendingDown className="w-3 h-3" /> {msgGrowth}%
-                </span>
-              )}
-              <span>vs {messagesPrevMonth.toLocaleString("en-IN")}</span>
-            </div>
-          </div>
-
-          <div className="p-4 panel col-span-2 lg:col-span-1">
-            <div className="flex items-center justify-between text-ink-muted">
-              <span className="text-[11px] uppercase tracking-wider font-medium">
-                Gupshup Spend / Alerts
-              </span>
-              <Bell
-                className={`w-3.5 h-3.5 ${
-                  unresolvedAlertsCount > 0 ? "text-terracotta-ink" : "text-stamp-ink"
-                }`}
-              />
-            </div>
-            <div className="text-2xl font-semibold text-ink tnum mt-1.5">
-              {formatCurrency(platformStats?.totalEstimatedCostPaise || 0)}
-            </div>
-            <div className="text-[11px] mt-1 font-medium tnum">
-              {unresolvedAlertsCount > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("alerts")}
-                  className="text-terracotta-ink hover:underline"
-                >
-                  {unresolvedAlertsCount} unresolved alert{unresolvedAlertsCount === 1 ? "" : "s"} →
-                </button>
-              ) : (
-                <span className="text-stamp-ink">
-                  {dormantTenants > 0 ? `${dormantTenants} dormant` : "0 active alerts"}
-                </span>
-              )}
-            </div>
-          </div>
-        </section>
-
-        {/* Workspace Navigation Tabs */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div
-            role="tablist"
-            aria-label="Admin Console Views"
-            onKeyDown={handleTabListKeyDown}
-            className="inline-flex items-center gap-1 p-1 bg-well border border-rule rounded-xl overflow-x-auto max-w-full"
-          >
-            {TABS.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  ref={(el) => {
-                    tabRefs.current[tab.id] = el;
-                  }}
-                  id={`admin-tab-${tab.id}`}
-                  role="tab"
-                  aria-selected={isActive}
-                  aria-controls={`admin-tabpanel-${tab.id}`}
-                  tabIndex={isActive ? 0 : -1}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-md text-xs font-medium whitespace-nowrap ${
-                    isActive
-                      ? "bg-stamp text-white shadow-glow"
-                      : "text-ink-muted hover:text-ink hover:bg-paper/60"
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{tab.label}</span>
-                  {tab.id === "tenants" && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono tnum ${
-                        isActive ? "bg-white/20 text-white" : "bg-sheet text-ink-muted border border-rule"
-                      }`}
-                    >
-                      {institutes.length}
-                    </span>
-                  )}
-                  {tab.id === "alerts" && unresolvedAlertsCount > 0 && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono tnum ${
-                        isActive ? "bg-terracotta text-white" : "bg-terracotta-soft text-terracotta-ink"
-                      }`}
-                    >
-                      {unresolvedAlertsCount}
-                    </span>
-                  )}
-                  {tab.id === "demos" && newDemoCount > 0 && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded-md text-[11px] font-mono tnum ${
-                        isActive ? "bg-ochre text-white" : "bg-ochre-soft text-ochre-ink"
-                      }`}
-                    >
-                      {newDemoCount}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
+          Refresh platform data
+        </button>
+      }
+    >
         {/* ============================================================ */}
         {/* TAB 1: TENANTS LEDGER                                        */}
         {/* ============================================================ */}
         {activeTab === "tenants" && (
           <section
             id="admin-tabpanel-tenants"
-            role="tabpanel"
-            aria-labelledby="admin-tab-tenants"
-            className="space-y-4"
+            className="space-y-5"
           >
+            <PageHeader
+              eyebrow="Global operator"
+              title="Tenants"
+              sentence="Every institute, plan, quota, and sender on the platform."
+              actions={
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      fetchInstitutes();
+                      fetchAnalytics();
+                      fetchDemoRequests();
+                      fetchAuditLogs(auditInstituteFilter);
+                      fetchPayments(paymentInstituteFilter);
+                      fetchAlerts();
+                      fetchOperatorNumbers();
+                      toast.info("Platform data refreshed");
+                    }}
+                    className="btn-secondary"
+                  >
+                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                    <span>Refresh</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOnboardForm(emptyOnboardForm());
+                      setOnboardError("");
+                      setShowOnboardModal(true);
+                    }}
+                    className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-md bg-light px-5 text-sm font-semibold text-deep hover:bg-light/90"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    <span>Onboard institute</span>
+                  </button>
+                </>
+              }
+            />
+
+            <section aria-label="Platform ledger" className="space-y-3">
+              <LedgerStrip
+                items={[
+                  {
+                    label: "Active tenants",
+                    value: activeTenants.toLocaleString("en-IN"),
+                    hint: `of ${totalTenants} institutes`,
+                  },
+                  {
+                    label: "Messages this month",
+                    value: messagesThisMonth.toLocaleString("en-IN"),
+                    hint:
+                      messagesPrevMonth > 0
+                        ? `${msgGrowth > 0 ? "+" : ""}${msgGrowth}% vs last month`
+                        : "No last-month data yet",
+                  },
+                  {
+                    label: "Unresolved alerts",
+                    value: unresolvedAlertsCount.toLocaleString("en-IN"),
+                    tone: unresolvedAlertsCount > 0 ? "danger" : undefined,
+                    hint: unresolvedAlertsCount > 0 ? "Needs review" : "All clear",
+                  },
+                  {
+                    label: "New demo requests",
+                    value: newDemoCount.toLocaleString("en-IN"),
+                    hint: `${totalPlatformStudents.toLocaleString("en-IN")} students platform wide`,
+                  },
+                ]}
+              />
+              <div className="flex flex-wrap gap-2">
+                {[
+                  { label: "Review alerts", tab: "alerts" },
+                  { label: "Demo requests", tab: "demos" },
+                  { label: "Payments", tab: "payments" },
+                ].map((link) => (
+                  <button
+                    key={link.tab}
+                    type="button"
+                    onClick={() => setActiveTab(link.tab)}
+                    className="inline-flex min-h-[44px] items-center justify-center rounded-md border border-light/15 bg-surface-1 px-4 text-[13px] font-medium text-light-muted hover:bg-surface-2 hover:text-light"
+                  >
+                    {link.label}
+                  </button>
+                ))}
+              </div>
+            </section>
+
             {/* Search + Status/Tier Filter Toolbar */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 panel p-3">
-              <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1">
-                <div className="relative flex-1 max-w-sm">
-                  <Search className="w-4 h-4 text-ink-subtle absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <div className="panel flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex flex-1 flex-col gap-2.5 sm:flex-row sm:items-center">
+                <div className="relative flex-1 sm:max-w-sm">
+                  <Search
+                    className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-light-muted"
+                    aria-hidden="true"
+                  />
                   <input
                     type="text"
                     aria-label="Filter institutes by name, slug, or admin email"
                     placeholder="Filter by name, slug, or admin email..."
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    className="w-full bg-paper border border-rule-strong rounded-lg pl-9 pr-3 py-2 text-base sm:text-sm min-h-[44px] text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
+                    className="field !pl-10"
                   />
                 </div>
 
@@ -1277,13 +1215,13 @@ export default function GlobalAdminDashboard() {
                   aria-label="Filter by plan tier"
                   value={tierFilter}
                   onChange={(e) => setTierFilter(e.target.value)}
-                  className="bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[44px] text-ink focus:outline-none focus:border-stamp"
+                  className="field sm:w-40"
                 >
-                  <option value="all">All Tiers</option>
+                  <option value="all">All tiers</option>
                   <option value="starter">Starter</option>
                   <option value="growth">Growth</option>
                   <option value="pro">Pro</option>
-                  <option value="enterprise">Enterprise</option>
+                  <option value="enterprise">Enterprise (legacy)</option>
                   <option value="custom">Custom</option>
                 </select>
               </div>
@@ -1296,10 +1234,10 @@ export default function GlobalAdminDashboard() {
                       key={f.id}
                       type="button"
                       onClick={() => setStatusFilter(f.id)}
-                      className={`px-3 min-h-[44px] rounded-md text-xs font-medium border ${
+                      className={`min-h-[44px] rounded-full border px-3.5 text-[13px] font-semibold ${
                         active
-                          ? "bg-stamp text-white border-stamp"
-                          : "bg-paper text-ink-muted border-rule hover:border-rule-strong hover:text-ink"
+                          ? "border-accent bg-accent text-deep"
+                          : "border-light/15 bg-surface-1 text-light-muted hover:border-light/30 hover:text-light"
                       }`}
                     >
                       {f.label}
@@ -1310,23 +1248,31 @@ export default function GlobalAdminDashboard() {
             </div>
 
             {/* Desktop Hairline Ledger Table */}
-            <div className="hidden md:block panel overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead className="bg-well border-b border-rule text-[11px] uppercase tracking-wider font-medium text-ink-muted">
+            <div className="hidden md:block">
+              <div className="overflow-x-auto border-y border-light/10">
+                <table className="w-full min-w-[1140px] table-fixed border-collapse text-left">
+                  <colgroup>
+                    <col className="w-[220px]" />
+                    <col className="w-[240px]" />
+                    <col className="w-[230px]" />
+                    <col className="w-[170px]" />
+                    <col className="w-[110px]" />
+                    <col className="w-[130px]" />
+                  </colgroup>
+                  <thead className="border-b border-light/10 text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
                     <tr>
-                      <th className="py-2.5 px-4">Institute &amp; Slug</th>
-                      <th className="py-2.5 px-4">Director &amp; Access</th>
-                      <th className="py-2.5 px-4">Plan &amp; Monthly Quota</th>
-                      <th className="py-2.5 px-4">WhatsApp API</th>
-                      <th className="py-2.5 px-4 text-center">Status</th>
-                      <th className="py-2.5 px-4 text-right">Actions</th>
+                      <th className="px-3 py-3.5 font-semibold">Institute &amp; slug</th>
+                      <th className="px-3 py-3.5 font-semibold">Director &amp; access</th>
+                      <th className="px-3 py-3.5 font-semibold">Plan &amp; yearly credits</th>
+                      <th className="px-3 py-3.5 font-semibold">WhatsApp API</th>
+                      <th className="px-3 py-3.5 text-center font-semibold">Status</th>
+                      <th className="px-3 py-3.5 text-right font-semibold">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-rule text-sm">
+                  <tbody className="divide-y divide-light/10 text-sm">
                     {filteredInstitutes.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="py-10 text-center text-ink-muted text-xs">
+                        <td colSpan={6} className="px-4 py-12 text-center text-[13px] text-light-muted">
                           {institutes.length === 0
                             ? 'No institutes registered yet. Click "Onboard Institute" to provision the first tenant.'
                             : "No institutes match the current search or filter."}
@@ -1338,8 +1284,7 @@ export default function GlobalAdminDashboard() {
                           inst.gupshup_api_key && inst.gupshup_app_name && (inst.gupshup_source_number || inst.phone_number_id)
                         );
                         const hasMeta = Boolean(inst.whatsapp_token && inst.phone_number_id);
-                        const senderMode =
-                          inst.whatsapp_sender_mode || (hasGupshup || hasMeta ? "custom" : "shared");
+                        const senderMode = inferSenderMode(inst);
                         const hasWhatsApp = senderMode === "shared" || hasGupshup || hasMeta;
                         const activeProviderLabel =
                           senderMode === "shared"
@@ -1362,56 +1307,54 @@ export default function GlobalAdminDashboard() {
 
                         const barColor =
                           usagePct >= 100
-                            ? "bg-terracotta"
+                            ? "bg-danger"
                             : usagePct >= 80
-                            ? "bg-ochre"
-                            : "bg-stamp";
+                            ? "bg-light-muted"
+                            : "bg-accent";
 
                         const isCopied = copiedId === inst.id;
 
                         return (
-                          <tr
-                            key={inst.id}
-                            className="hover:bg-paper/80 transition-colors min-h-[48px]"
-                          >
-                            <td className="py-2.5 px-4 align-middle">
+                          <tr key={inst.id} className="hover:bg-surface-2/70">
+                            <td className="px-3 py-4 align-middle">
                               <div className="flex items-center gap-2.5">
                                 {inst.logo_url ? (
                                   <img
                                     src={inst.logo_url}
                                     alt=""
-                                    className="w-8 h-8 rounded object-contain bg-paper border border-rule p-0.5 shrink-0"
+                                    className="h-9 w-9 shrink-0 rounded-md border border-light/10 bg-deep object-contain p-0.5"
                                   />
                                 ) : (
                                   <div
-                                    className="w-8 h-8 rounded flex items-center justify-center text-xs font-serif font-semibold text-white shrink-0 border border-black/10"
-                                    style={{ backgroundColor: inst.banner_color || "#4F46E5" }}
+                                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-light/15 text-sm font-extrabold"
+                                    style={{
+                                      backgroundColor: inst.banner_color || "#21CF44",
+                                      color: getContrastInk(inst.banner_color || "#21CF44"),
+                                    }}
                                   >
                                     {inst.name?.[0] || "I"}
                                   </div>
                                 )}
                                 <div className="min-w-0">
-                                  <div className="font-medium text-ink text-sm leading-snug truncate max-w-[220px]">
+                                  <div className="max-w-[240px] truncate text-[15px] font-semibold leading-snug text-light">
                                     {inst.name}
                                   </div>
-                                  <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                                    <span className="text-[11px] text-ink-muted font-mono">
-                                      {inst.slug}
-                                    </span>
-                                    <span className="text-[11px] px-1.5 py-0.2 rounded bg-well text-ink-muted border border-rule font-mono tnum">
-                                      {batchCount}b
-                                    </span>
-                                    <span className="text-[11px] px-1.5 py-0.2 rounded bg-well text-ink-muted border border-rule font-mono tnum">
-                                      {studentCount}s
-                                    </span>
+                                  <div className="tnum mt-0.5 truncate text-xs text-light-muted">
+                                    {inst.slug}
+                                  </div>
+                                  <div className="tnum text-xs text-light-muted">
+                                    {batchCount} batches · {studentCount} students
                                   </div>
                                 </div>
                               </div>
                             </td>
 
-                            <td className="py-2.5 px-4 align-middle">
+                            <td className="px-3 py-4 align-middle">
                               <div className="flex items-center gap-1.5">
-                                <span className="text-xs font-mono text-ink truncate max-w-[190px]">
+                                <span
+                                  className="tnum min-w-0 flex-1 truncate text-[13px] text-light"
+                                  title={inst.contact_email || adminProfile?.email || "Unassigned"}
+                                >
                                   {inst.contact_email || adminProfile?.email || "Unassigned"}
                                 </span>
                                 <button
@@ -1419,10 +1362,10 @@ export default function GlobalAdminDashboard() {
                                   onClick={() => handleCopyLoginLink(inst)}
                                   title="Copy Portal Login URL"
                                   aria-label={`Copy Portal Login URL for ${inst.name}`}
-                                  className="min-w-[44px] min-h-[44px] rounded text-ink-muted hover:text-ink hover:bg-well inline-flex items-center justify-center shrink-0"
+                                  className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-md text-light-muted hover:bg-surface-2 hover:text-light"
                                 >
                                   {isCopied ? (
-                                    <Check className="w-3.5 h-3.5 text-stamp-ink" />
+                                    <Check className="w-3.5 h-3.5 text-light" />
                                   ) : (
                                     <Copy className="w-3.5 h-3.5" />
                                   )}
@@ -1433,21 +1376,21 @@ export default function GlobalAdminDashboard() {
                                   disabled={generatingInviteId === inst.id}
                                   title="Generate & Copy 1-Click Admin Password Setup Link"
                                   aria-label={`Generate setup invite link for ${inst.name}`}
-                                  className="min-w-[36px] min-h-[36px] rounded text-stamp-ink hover:bg-stamp-soft inline-flex items-center justify-center shrink-0 disabled:opacity-50"
+                                  className="inline-flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-md text-accent hover:bg-accent-soft disabled:opacity-50"
                                 >
                                   <Link2 className="w-3.5 h-3.5" />
                                 </button>
                               </div>
-                              <div className="flex items-center gap-2 mt-0.5 flex-wrap text-[11px] text-ink-muted">
+                              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-light-muted">
                                 {inst.contact_person && (
-                                  <span className="text-ink font-medium">{inst.contact_person}</span>
+                                  <span className="text-light font-medium">{inst.contact_person}</span>
                                 )}
                                 {(inst.contact_whatsapp || inst.contact_phone) && (
                                   <a
-                                    href={`https://wa.me/${String(inst.contact_whatsapp || inst.contact_phone).replace(/\D/g, "")}`}
+                                    href={`https://wa.me/${normalizePhone(inst.contact_whatsapp || inst.contact_phone)}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="font-mono text-stamp-ink hover:underline inline-flex items-center gap-0.5"
+                                    className="tnum text-light hover:underline inline-flex items-center gap-0.5"
                                     title="Message contact on WhatsApp"
                                   >
                                     <MessageCircle className="w-3 h-3" />
@@ -1455,154 +1398,155 @@ export default function GlobalAdminDashboard() {
                                   </a>
                                 )}
                                 {!inst.contact_whatsapp && !inst.contact_phone && (
-                                  <span className="text-ink-subtle tnum">
+                                  <span className="text-light-subtle tnum">
                                     Since {formatDate(inst.created_at)}
                                   </span>
                                 )}
                               </div>
                             </td>
 
-                            <td className="py-2.5 px-4 min-w-[220px] align-middle">
-                              <div className="flex items-center justify-between text-xs mb-1.5">
-                                <span className="capitalize font-medium text-ink">
-                                  {inst.plan_tier || "starter"}
+                            <td className="min-w-[230px] px-3 py-4 align-middle">
+                              <div className="mb-1.5 flex items-center justify-between gap-3">
+                                <span className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-sm font-semibold capitalize text-light">
+                                    {inst.plan_tier || "starter"}
+                                  </span>
                                   {inst.msg_limit_override !== null &&
                                     inst.msg_limit_override !== undefined && (
-                                      <span className="text-ochre-ink font-normal ml-1 text-[11px]">
-                                        (Custom)
-                                      </span>
+                                      <span className="text-xs text-light-muted">(Custom)</span>
                                     )}
-                                </span>
-                                <span className="font-mono text-[11px] text-ink-muted tnum">
-                                  {used.toLocaleString("en-IN")} /{" "}
-                                  {effectiveLimit === 0 ? "0 (Paused)" : effectiveLimit.toLocaleString("en-IN")}
+                                  <span
+                                    className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                                      inst.billing_status === "stopped" || inst.billing_status === "paused"
+                                        ? "border-danger/25 bg-danger-soft text-danger"
+                                        : inst.billing_status === "trial" || inst.auto_renew === false
+                                        ? "border-light/15 bg-surface-2 text-light-muted"
+                                        : "border-accent/25 bg-accent-soft text-accent"
+                                    }`}
+                                  >
+                                    {inst.billing_status === "stopped"
+                                      ? "Stopped"
+                                      : inst.billing_status === "paused"
+                                      ? "Paused"
+                                      : inst.billing_status === "trial"
+                                      ? "Trial"
+                                      : inst.auto_renew === false
+                                      ? "Manual"
+                                      : "Auto-Renew"}
+                                  </span>
                                 </span>
                               </div>
                               {effectiveLimit > 0 ? (
-                                <div className="w-full bg-well rounded-full h-1.5 overflow-hidden border border-rule">
-                                  <div
-                                    className={`h-full w-full origin-left transition-transform duration-150 ${barColor}`}
-                                    style={{
-                                      transform: `scaleX(${Math.max(0, Math.min(1, usagePct / 100))})`,
-                                    }}
-                                  />
-                                </div>
+                                <>
+                                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-3">
+                                    <div
+                                      className={`h-full w-full origin-left transition-transform duration-150 ${barColor}`}
+                                      style={{
+                                        transform: `scaleX(${Math.max(0, Math.min(1, usagePct / 100))})`,
+                                      }}
+                                    />
+                                  </div>
+                                  <div className="tnum mt-1.5 flex items-center justify-between gap-3 text-xs text-light-muted">
+                                    <span>
+                                      <strong className="font-semibold text-light">
+                                        {used.toLocaleString("en-IN")}
+                                      </strong>{" "}
+                                      / {effectiveLimit.toLocaleString("en-IN")} used
+                                    </span>
+                                    <span>{leftover.toLocaleString("en-IN")} left</span>
+                                  </div>
+                                </>
                               ) : (
-                                <div className="text-[11px] text-terracotta-ink font-medium">
+                                <div className="text-xs font-medium text-danger">
                                   Outbound paused (limit 0)
                                 </div>
                               )}
-                              <div className="flex items-center justify-between gap-2 mt-1.5 text-[11px] text-ink-muted tnum">
-                                <span>
-                                  Leftover: <strong className="text-ink">{leftover.toLocaleString("en-IN")}</strong>
-                                  {inst.current_period_end
-                                    ? ` · Renews ${formatDate(inst.current_period_end)}`
-                                    : ""}
-                                </span>
-                                <span
-                                  className={`px-1.5 py-0.2 rounded font-medium border ${
-                                    inst.billing_status === "stopped" || inst.billing_status === "paused"
-                                      ? "bg-terracotta-soft text-terracotta-ink border-terracotta/20"
-                                      : inst.auto_renew === false
-                                      ? "bg-ochre-soft text-ochre-ink border-ochre/20"
-                                      : "bg-stamp-soft text-stamp-ink border-stamp/20"
-                                  }`}
-                                >
-                                  {inst.billing_status === "stopped"
-                                    ? "Stopped"
-                                    : inst.billing_status === "paused"
-                                    ? "Paused"
-                                    : inst.auto_renew === false
-                                    ? "Manual"
-                                    : "Auto-Renew"}
-                                </span>
-                              </div>
+                              {inst.current_period_end && (
+                                <div className="tnum mt-1 text-xs text-light-muted">
+                                  Renews {formatDate(inst.current_period_end)}
+                                </div>
+                              )}
                             </td>
 
-                            <td className="py-2.5 px-4 align-middle">
+                            <td className="px-3 py-4 align-middle">
                               <button
                                 type="button"
                                 onClick={() => openProviderModal(inst)}
                                 title="Configure Gupshup / Meta WhatsApp Gateway"
-                                className={`inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded text-[11px] font-medium border ${
+                                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-md border px-2.5 text-xs font-semibold ${
                                   hasWhatsApp
-                                    ? "bg-stamp-soft text-stamp-ink border-stamp/20 hover:border-stamp/40"
-                                    : "bg-ochre-soft text-ochre-ink border-ochre/20 hover:border-ochre/40"
+                                    ? "border-accent/20 bg-accent-soft text-light hover:border-accent/40"
+                                    : "border-light/15 bg-surface-2 text-light-muted hover:border-light/30 hover:text-light"
                                 }`}
                               >
-                                <KeyRound className="w-3 h-3" />
+                                <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
                                 <span>{activeProviderLabel}</span>
                               </button>
-                              <div className="text-[11px] font-mono text-ink-subtle mt-0.5 truncate max-w-[120px]">
+                              <div className="tnum mt-1 max-w-[140px] truncate text-xs text-light-muted">
                                 {senderMode === "shared"
                                   ? "shared number"
                                   : inst.gupshup_app_name || inst.phone_number_id || "not set"}
                               </div>
                             </td>
 
-                            <td className="py-2.5 px-4 text-center align-middle">
-                              <div className="inline-flex flex-col items-center gap-1">
+                            <td className="px-3 py-4 text-center align-middle">
+                              <div className="inline-flex flex-col items-center gap-1.5">
                                 <span
-                                  className={`inline-block px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase tracking-wide border ${
+                                  className={`inline-block rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase ${
                                     inst.is_active
-                                      ? "bg-stamp-soft text-stamp-ink border-stamp/20"
-                                      : "bg-terracotta-soft text-terracotta-ink border-terracotta/20"
+                                      ? "border-accent/25 bg-accent-soft text-accent"
+                                      : "border-danger/25 bg-danger-soft text-danger"
                                   }`}
                                 >
                                   {inst.is_active ? "Active" : "Suspended"}
                                 </span>
                                 {inst.isDormant && inst.is_active && (
-                                  <span className="inline-block px-1.5 py-0.2 rounded text-[11px] font-medium bg-ochre-soft text-ochre-ink border border-ochre/20">
+                                  <span className="inline-block px-1.5 py-0.5 rounded text-[11px] font-medium bg-surface-2 text-light-muted border border-light-muted/20">
                                     Dormant
                                   </span>
                                 )}
                               </div>
                             </td>
 
-                            <td className="py-2.5 px-4 text-right align-middle whitespace-nowrap">
-                              <div className="inline-flex items-center justify-end gap-1">
-                                <button
-                                  type="button"
-                                  onClick={() => openQuotaModal(inst)}
-                                  className="px-2.5 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-medium rounded-md inline-flex items-center gap-1"
-                                  title="Adjust limit, cycle dates, auto-renewal"
-                                >
-                                  <Sliders className="w-3 h-3 text-ink-muted" />
-                                  <span>Plan</span>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() => openContactModal(inst)}
-                                  className="px-2.5 min-h-[44px] bg-paper hover:bg-well text-ink border border-rule-strong text-xs font-medium rounded-md inline-flex items-center gap-1"
-                                  title="Institute contact email, WhatsApp & notes"
-                                >
-                                  <Phone className="w-3 h-3 text-ink-muted" />
-                                  <span>Contact</span>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() => openPaymentModal(inst)}
-                                  className="px-2.5 min-h-[44px] bg-paper hover:bg-well text-stamp-ink border border-rule-strong text-xs font-medium rounded-md inline-flex items-center gap-1"
-                                  title="Record subscription payment"
-                                >
-                                  <IndianRupee className="w-3 h-3" />
-                                  <span>Pay</span>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={() => setSuspendModalInst(inst)}
-                                  className={`px-2.5 min-h-[44px] text-xs font-medium rounded-md border ${
-                                    inst.is_active
-                                      ? "bg-terracotta-soft/60 hover:bg-terracotta-soft text-terracotta-ink border-terracotta/20"
-                                      : "bg-stamp-soft hover:bg-stamp-soft/80 text-stamp-ink border-stamp/20"
-                                  }`}
-                                >
-                                  {inst.is_active ? "Suspend" : "Activate"}
-                                </button>
-                              </div>
+                            <td className="px-3 py-4 text-right align-middle">
+                              <OriginMenu
+                                label={`Actions for ${inst.name}`}
+                                align="end"
+                                items={[
+                                  {
+                                    label: "Plan and quota",
+                                    icon: Sliders,
+                                    onSelect: () => openQuotaModal(inst),
+                                  },
+                                  {
+                                    label: "Contact details",
+                                    icon: Phone,
+                                    onSelect: () => openContactModal(inst),
+                                  },
+                                  {
+                                    label: "Record payment",
+                                    icon: IndianRupee,
+                                    onSelect: () => openPaymentModal(inst),
+                                  },
+                                  {
+                                    label: inst.is_active ? "Suspend institute" : "Reactivate institute",
+                                    icon: AlertTriangle,
+                                    danger: inst.is_active,
+                                    separatorBefore: true,
+                                    onSelect: () => setSuspendModalInst(inst),
+                                  },
+                                ]}
+                                trigger={
+                                  <button
+                                    type="button"
+                                    aria-label={`Actions for ${inst.name}`}
+                                    className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md border border-light/15 bg-surface-1 px-3 text-[13px] font-semibold text-light hover:bg-surface-2"
+                                  >
+                                    <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                                    <span>Actions</span>
+                                  </button>
+                                }
+                              />
                             </td>
                           </tr>
                         );
@@ -1616,7 +1560,7 @@ export default function GlobalAdminDashboard() {
             {/* Narrow Viewport Stacked Card Fallback (390px) */}
             <div className="md:hidden space-y-2.5">
               {filteredInstitutes.length === 0 ? (
-                <div className="panel p-6 text-center text-xs text-ink-muted">
+                <div className="panel p-6 text-center text-xs text-light-muted">
                   {institutes.length === 0
                     ? 'No institutes registered yet. Tap "Onboard Institute" to provision one.'
                     : "No institutes match the current search or filter."}
@@ -1627,7 +1571,8 @@ export default function GlobalAdminDashboard() {
                     inst.gupshup_api_key && inst.gupshup_app_name && (inst.gupshup_source_number || inst.phone_number_id)
                   );
                   const hasMeta = Boolean(inst.whatsapp_token && inst.phone_number_id);
-                  const hasWhatsApp = hasGupshup || hasMeta;
+                  const senderMode = inferSenderMode(inst);
+                  const hasWhatsApp = senderMode === "shared" || hasGupshup || hasMeta;
                   const adminProfile = inst.profiles?.find((p) => p.role === "institute_admin");
                   const studentCount = inst.studentCount ?? (inst.students_count?.[0]?.count || 0);
                   const batchCount = inst.batchCount ?? (inst.batches_count?.[0]?.count || 0);
@@ -1639,44 +1584,51 @@ export default function GlobalAdminDashboard() {
                     effectiveLimit > 0 ? Math.min(100, Math.round((used / effectiveLimit) * 100)) : 100;
                   const barColor =
                     usagePct >= 100
-                      ? "bg-terracotta"
+                      ? "bg-danger"
                       : usagePct >= 80
-                      ? "bg-ochre"
-                      : "bg-stamp";
+                      ? "bg-light-muted"
+                      : "bg-accent";
 
                   return (
                     <div
                       key={inst.id}
-                      className={`bg-sheet border border-rule border-l-[3px] rounded-xl p-4 space-y-3 ${
-                        inst.is_active ? "border-l-stamp" : "border-l-terracotta"
+                      className={`bg-surface-1 border border-light/10 border-l-[3px] rounded-[10px] p-4 space-y-3 ${
+                        inst.is_active ? "border-l-accent" : "border-l-danger"
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="font-medium text-ink text-sm truncate">{inst.name}</div>
-                          <div className="text-[11px] font-mono text-ink-muted mt-0.5">
+                          <div className="font-medium text-light text-sm truncate">{inst.name}</div>
+                          <div className="text-[11px] tnum text-light-muted mt-0.5">
                             {inst.slug} · {batchCount}b · {studentCount}s
                           </div>
                         </div>
-                        <span
-                          className={`shrink-0 px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase border ${
-                            inst.is_active
-                              ? "bg-stamp-soft text-stamp-ink border-stamp/20"
-                              : "bg-terracotta-soft text-terracotta-ink border-terracotta/20"
-                          }`}
-                        >
-                          {inst.is_active ? "Active" : "Suspended"}
-                        </span>
+                        <div className="flex shrink-0 flex-col items-end gap-1">
+                          <span
+                            className={`shrink-0 px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase border ${
+                              inst.is_active
+                                ? "bg-accent-soft text-light border-accent/20"
+                                : "bg-danger-soft text-danger border-danger/20"
+                            }`}
+                          >
+                            {inst.is_active ? "Active" : "Suspended"}
+                          </span>
+                          {inst.isDormant && inst.is_active && (
+                            <span className="inline-block px-1.5 py-0.5 rounded text-[11px] font-medium bg-surface-2 text-light-muted border border-light-muted/20">
+                              Dormant
+                            </span>
+                          )}
+                        </div>
                       </div>
 
-                      <div className="flex items-center justify-between gap-2 text-xs bg-paper border border-rule rounded-md px-2.5 py-2">
-                        <span className="font-mono text-ink truncate">
+                      <div className="flex items-center justify-between gap-2 text-xs bg-deep border border-light/10 rounded-md px-2.5 py-2">
+                        <span className="tnum text-light truncate">
                           {adminProfile?.email || "Unassigned"}
                         </span>
                         <button
                           type="button"
                           onClick={() => handleCopyLoginLink(inst)}
-                          className="min-h-[44px] min-w-[44px] px-2 text-xs font-medium text-stamp-ink shrink-0 inline-flex items-center justify-center gap-1"
+                          className="min-h-[44px] min-w-[44px] px-2 text-xs font-medium text-light shrink-0 inline-flex items-center justify-center gap-1"
                         >
                           {copiedId === inst.id ? (
                             <>
@@ -1694,16 +1646,16 @@ export default function GlobalAdminDashboard() {
 
                       <div>
                         <div className="flex items-center justify-between text-xs mb-1">
-                          <span className="capitalize font-medium text-ink">
+                          <span className="capitalize font-medium text-light">
                             {inst.plan_tier || "starter"} tier
                           </span>
-                          <span className="font-mono text-[11px] text-ink-muted tnum">
+                          <span className="tnum text-[11px] text-light-muted tnum">
                             {used.toLocaleString("en-IN")} /{" "}
                             {effectiveLimit === 0 ? "0 (Paused)" : effectiveLimit.toLocaleString("en-IN")}
                           </span>
                         </div>
                         {effectiveLimit > 0 && (
-                          <div className="w-full bg-well rounded-full h-1.5 overflow-hidden border border-rule">
+                          <div className="w-full bg-surface-2 rounded-full h-1.5 overflow-hidden border border-light/10">
                             <div
                               className={`h-full w-full origin-left ${barColor}`}
                               style={{
@@ -1712,9 +1664,9 @@ export default function GlobalAdminDashboard() {
                             />
                           </div>
                         )}
-                        <div className="flex items-center justify-between text-[11px] text-ink-muted mt-1 tnum">
+                        <div className="flex items-center justify-between text-[11px] text-light-muted mt-1 tnum">
                           <span>
-                            Leftover: <strong className="text-ink">{leftover.toLocaleString("en-IN")}</strong>
+                            Leftover: <strong className="text-light">{leftover.toLocaleString("en-IN")}</strong>
                             {inst.current_period_end
                               ? ` · Renews ${formatDate(inst.current_period_end)}`
                               : ""}
@@ -1722,6 +1674,12 @@ export default function GlobalAdminDashboard() {
                           <span>
                             {inst.billing_status === "stopped"
                               ? "Stopped"
+                              : inst.billing_status === "paused"
+                              ? "Paused"
+                              : inst.billing_status === "trial"
+                              ? inst.trial_ends_at
+                                ? `Trial ends ${formatDate(inst.trial_ends_at)}`
+                                : "Trial"
                               : inst.auto_renew === false
                               ? "Manual"
                               : "Auto-Renew"}
@@ -1733,7 +1691,7 @@ export default function GlobalAdminDashboard() {
                         <button
                           type="button"
                           onClick={() => openQuotaModal(inst)}
-                          className="min-h-[44px] px-2 rounded-md text-xs font-medium bg-paper border border-rule-strong text-ink inline-flex items-center justify-center gap-1"
+                          className="min-h-[44px] px-2 rounded-md text-xs font-medium bg-deep border border-light/20 text-light inline-flex items-center justify-center gap-1"
                         >
                           <Sliders className="w-3 h-3" />
                           <span>Plan &amp; Cycle</span>
@@ -1742,7 +1700,7 @@ export default function GlobalAdminDashboard() {
                         <button
                           type="button"
                           onClick={() => openContactModal(inst)}
-                          className="min-h-[44px] px-2 rounded-md text-xs font-medium bg-paper border border-rule-strong text-ink inline-flex items-center justify-center gap-1"
+                          className="min-h-[44px] px-2 rounded-md text-xs font-medium bg-deep border border-light/20 text-light inline-flex items-center justify-center gap-1"
                         >
                           <Phone className="w-3 h-3" />
                           <span>Contact</span>
@@ -1751,7 +1709,7 @@ export default function GlobalAdminDashboard() {
                         <button
                           type="button"
                           onClick={() => openPaymentModal(inst)}
-                          className="min-h-[44px] px-2 rounded-md text-xs font-medium bg-stamp-soft text-stamp-ink border border-stamp/20 inline-flex items-center justify-center gap-1"
+                          className="min-h-[44px] px-2 rounded-md text-xs font-medium bg-accent-soft text-light border border-accent/20 inline-flex items-center justify-center gap-1"
                         >
                           <IndianRupee className="w-3 h-3" />
                           <span>Pay</span>
@@ -1762,18 +1720,27 @@ export default function GlobalAdminDashboard() {
                           onClick={() => openProviderModal(inst)}
                           className={`min-h-[44px] px-2 rounded-md text-xs font-medium border inline-flex items-center justify-center gap-1 ${
                             hasWhatsApp
-                              ? "bg-stamp-soft text-stamp-ink border-stamp/20"
-                              : "bg-ochre-soft text-ochre-ink border-ochre/20"
+                              ? "bg-accent-soft text-light border-accent/20"
+                              : "bg-surface-2 text-light-muted border-light-muted/20"
                           }`}
                         >
                           <KeyRound className="w-3 h-3" />
-                          <span>{hasGupshup ? "Gupshup" : hasMeta ? "Meta" : "Creds"}</span>
+                          <span>
+                            {senderMode === "shared"
+                              ? "CoachingPulse"
+                              : hasGupshup
+                              ? "Gupshup"
+                              : hasMeta
+                              ? "Meta"
+                              : "Creds"}
+                          </span>
                         </button>
 
                         <button
                           type="button"
                           onClick={() => handleGenerateInviteLink(inst, false)}
-                          className="min-h-[44px] px-2 rounded-md text-xs font-medium bg-paper border border-rule-strong text-stamp-ink inline-flex items-center justify-center gap-1"
+                          disabled={generatingInviteId === inst.id}
+                          className="min-h-[44px] px-2 rounded-md text-xs font-medium bg-deep border border-light/20 text-light inline-flex items-center justify-center gap-1 disabled:opacity-50"
                         >
                           <Link2 className="w-3 h-3" />
                           <span>Setup Link</span>
@@ -1784,8 +1751,8 @@ export default function GlobalAdminDashboard() {
                           onClick={() => setSuspendModalInst(inst)}
                           className={`min-h-[44px] px-2 rounded-md text-xs font-medium border ${
                             inst.is_active
-                              ? "bg-terracotta-soft/70 text-terracotta-ink border-terracotta/20"
-                              : "bg-stamp-soft text-stamp-ink border-stamp/20"
+                              ? "bg-danger-soft/70 text-danger border-danger/20"
+                              : "bg-accent-soft text-light border-accent/20"
                           }`}
                         >
                           {inst.is_active ? "Suspend" : "Activate"}
@@ -1805,79 +1772,140 @@ export default function GlobalAdminDashboard() {
         {activeTab === "payments" && (
           <section
             id="admin-tabpanel-payments"
-            role="tabpanel"
-            aria-labelledby="admin-tab-payments"
             className="space-y-4"
           >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="font-serif text-lg font-medium text-ink">
-                  Subscription Payments &amp; Receipts
-                </h2>
-                <p className="text-xs text-ink-muted">
-                  Record UPI, bank transfer, cash, or cheque payments and renew monthly billing cycles
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <select
-                  aria-label="Filter payments by institute"
-                  value={paymentInstituteFilter}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setPaymentInstituteFilter(val);
-                    fetchPayments(val);
-                  }}
-                  className="bg-sheet border border-rule-strong rounded-lg px-3 min-h-[44px] text-base sm:text-xs text-ink focus:outline-none focus:border-stamp"
-                >
-                  <option value="">All Institutes</option>
-                  {institutes.map((inst) => (
-                    <option key={inst.id} value={inst.id}>
-                      {inst.name}
-                    </option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  onClick={() => openPaymentModal(null)}
-                  className="inline-flex items-center gap-1.5 px-4 min-h-[44px] btn-solid rounded-lg text-xs font-medium"
-                >
-                  <Plus className="w-4 h-4" />
-                  <span>Record Payment</span>
-                </button>
-              </div>
+            <PageHeader
+              eyebrow="Payments"
+              title="Subscription payments"
+              sentence="Record UPI, bank transfer, cash, or cheque payments and renew yearly billing cycles."
+              actions={
+                <>
+                  <select
+                    aria-label="Filter payments by institute"
+                    value={paymentInstituteFilter}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setPaymentInstituteFilter(val);
+                      fetchPayments(val);
+                    }}
+                    className="field sm:w-52"
+                  >
+                    <option value="">All Institutes</option>
+                    {institutes.map((inst) => (
+                      <option key={inst.id} value={inst.id}>
+                        {inst.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => openPaymentModal(null)}
+                    className="btn-primary shrink-0"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    <span>Record payment</span>
+                  </button>
+                </>
+              }
+            />
+
+            <LedgerStrip
+              items={[
+                {
+                  label: "Collected this month",
+                  value: formatCurrency(paymentSummary.monthCollectedPaise),
+                },
+                {
+                  label: "Total collected",
+                  value: formatCurrency(paymentSummary.totalCollectedPaise),
+                  hint: "Ledger total",
+                },
+                {
+                  label: "Pending entries",
+                  value: (paymentSummary.pendingCount || 0).toLocaleString("en-IN"),
+                  tone: (paymentSummary.pendingCount || 0) > 0 ? "danger" : "muted",
+                },
+              ]}
+            />
+
+            {/* Mobile stacked payment cards */}
+            <div className="space-y-2.5 md:hidden">
+              {loadingPayments && payments.length === 0 ? (
+                <div className="panel p-6 text-center text-xs text-light-muted">
+                  Loading payment ledger...
+                </div>
+              ) : payments.length === 0 ? (
+                <div className="panel p-6 text-center text-xs text-light-muted">
+                  No payment records yet. Tap &quot;Record payment&quot; to log one.
+                </div>
+              ) : (
+                payments.map((pay) => (
+                  <div
+                    key={pay.id}
+                    className={`rounded-[10px] border border-light/10 border-l-[3px] bg-surface-1 p-4 space-y-2.5 ${
+                      pay.status === "paid"
+                        ? "border-l-accent"
+                        : pay.status === "pending"
+                        ? "border-l-light-muted"
+                        : "border-l-danger"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="truncate text-sm font-semibold text-light">
+                          {pay.institute?.name || instituteNameById[pay.institute_id] || "-"}
+                        </div>
+                        <div className="tnum mt-0.5 text-[11px] text-light-muted">
+                          {formatDate(pay.created_at)} · <span className="capitalize">{pay.plan_tier}</span>
+                        </div>
+                      </div>
+                      <span className="tnum shrink-0 text-base font-extrabold text-light">
+                        {formatCurrency(pay.amount_paise, pay.currency || "INR")}
+                      </span>
+                    </div>
+                    <div className="tnum text-[11px] text-light-muted">
+                      {pay.billing_period_start
+                        ? `${formatDate(pay.billing_period_start)} → ${formatDate(pay.billing_period_end)}`
+                        : `${formatDate(pay.valid_from)} → ${formatDate(pay.valid_until)}`}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-light/10 pt-2.5">
+                      <div className="tnum text-[11px] text-light-muted">
+                        <span className="uppercase text-light">{pay.payment_method || "upi"}</span>
+                        {pay.reference_no ? ` · ${pay.reference_no}` : ""}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold uppercase ${
+                            pay.status === "paid"
+                              ? "border-accent/20 bg-accent-soft text-light"
+                              : pay.status === "pending"
+                              ? "border-light-muted/20 bg-surface-2 text-light-muted"
+                              : "border-danger/20 bg-danger-soft text-danger"
+                          }`}
+                        >
+                          {pay.status}
+                        </span>
+                        {pay.status === "pending" && (
+                          <button
+                            type="button"
+                            disabled={markingPaymentId === pay.id}
+                            onClick={() => handleUpdatePaymentStatus(pay, "paid")}
+                            className="min-h-[36px] rounded border border-accent/30 bg-accent-soft px-3 text-[11px] font-semibold text-light hover:bg-accent hover:text-deep disabled:opacity-50"
+                          >
+                            {markingPaymentId === pay.id ? "Updating..." : "Mark Paid"}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="p-4 panel">
-                <div className="text-[11px] uppercase tracking-wider font-medium text-ink-muted">
-                  Collected This Month
-                </div>
-                <div className="text-2xl font-semibold text-stamp-ink tnum mt-1">
-                  {formatCurrency(paymentSummary.monthCollectedPaise)}
-                </div>
-              </div>
-              <div className="p-4 panel">
-                <div className="text-[11px] uppercase tracking-wider font-medium text-ink-muted">
-                  Total Collected (Ledger)
-                </div>
-                <div className="text-2xl font-semibold text-ink tnum mt-1">
-                  {formatCurrency(paymentSummary.totalCollectedPaise)}
-                </div>
-              </div>
-              <div className="p-4 panel">
-                <div className="text-[11px] uppercase tracking-wider font-medium text-ink-muted">
-                  Pending Entries
-                </div>
-                <div className="text-2xl font-semibold text-ochre-ink tnum mt-1">
-                  {paymentSummary.pendingCount || 0}
-                </div>
-              </div>
-            </div>
-
-            <div className="panel overflow-hidden">
+            <div className="hidden panel overflow-hidden md:block">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
-                  <thead className="bg-well border-b border-rule text-[11px] uppercase tracking-wider font-medium text-ink-muted">
+                  <thead className="border-b border-light/10 text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
                     <tr>
                       <th className="py-2.5 px-4">Date</th>
                       <th className="py-2.5 px-4">Institute</th>
@@ -1887,52 +1915,52 @@ export default function GlobalAdminDashboard() {
                       <th className="py-2.5 px-4 text-center">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-rule text-xs">
+                  <tbody className="divide-y divide-light/10 text-[13px]">
                     {loadingPayments && payments.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="py-8 text-center text-ink-muted">
+                        <td colSpan={6} className="py-8 text-center text-light-muted">
                           Loading payment ledger...
                         </td>
                       </tr>
                     ) : payments.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="py-8 text-center text-ink-muted">
+                        <td colSpan={6} className="py-8 text-center text-light-muted">
                           No payment records yet. Click &quot;Record Payment&quot; to log one.
                         </td>
                       </tr>
                     ) : (
                       payments.map((pay) => (
-                        <tr key={pay.id} className="hover:bg-paper/80">
-                          <td className="py-2.5 px-4 font-mono text-[11px] text-ink-muted tnum whitespace-nowrap">
+                        <tr key={pay.id} className="hover:bg-surface-2/80">
+                          <td className="py-2.5 px-4 tnum text-[11px] text-light-muted tnum whitespace-nowrap">
                             {formatDate(pay.created_at)}
                           </td>
                           <td className="py-2.5 px-4">
-                            <div className="font-medium text-ink">
+                            <div className="font-medium text-light">
                               {pay.institute?.name || instituteNameById[pay.institute_id] || "-"}
                             </div>
                             {pay.notes && (
-                              <div className="text-[11px] text-ink-muted truncate max-w-[220px]">
+                              <div className="text-[11px] text-light-muted truncate max-w-[220px]">
                                 {pay.notes}
                               </div>
                             )}
                           </td>
                           <td className="py-2.5 px-4">
-                            <div className="capitalize font-medium text-ink">{pay.plan_tier}</div>
-                            <div className="text-[11px] text-ink-muted tnum">
+                            <div className="capitalize font-medium text-light">{pay.plan_tier}</div>
+                            <div className="text-[11px] text-light-muted tnum">
                               {pay.billing_period_start
                                 ? `${formatDate(pay.billing_period_start)} → ${formatDate(pay.billing_period_end)}`
                                 : `${formatDate(pay.valid_from)} → ${formatDate(pay.valid_until)}`}
                             </div>
                           </td>
                           <td className="py-2.5 px-4">
-                            <div className="uppercase font-mono text-[11px] text-ink">
+                            <div className="uppercase tnum text-[11px] text-light">
                               {pay.payment_method || "upi"}
                             </div>
-                            <div className="font-mono text-[11px] text-ink-subtle truncate max-w-[160px]">
-                              {pay.reference_no || pay.razorpay_payment_id || "-"}
+                            <div className="tnum text-[11px] text-light-subtle truncate max-w-[160px]">
+                              {pay.reference_no || "-"}
                             </div>
                           </td>
-                          <td className="py-2.5 px-4 text-right font-mono font-semibold text-ink tnum">
+                          <td className="py-2.5 px-4 text-right tnum font-semibold text-light tnum">
                             {formatCurrency(pay.amount_paise, pay.currency || "INR")}
                           </td>
                           <td className="py-2.5 px-4 text-center whitespace-nowrap">
@@ -1940,10 +1968,10 @@ export default function GlobalAdminDashboard() {
                               <span
                                 className={`px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase border ${
                                   pay.status === "paid"
-                                    ? "bg-stamp-soft text-stamp-ink border-stamp/20"
+                                    ? "bg-accent-soft text-light border-accent/20"
                                     : pay.status === "pending"
-                                    ? "bg-ochre-soft text-ochre-ink border-ochre/20"
-                                    : "bg-terracotta-soft text-terracotta-ink border-terracotta/20"
+                                    ? "bg-surface-2 text-light-muted border-light-muted/20"
+                                    : "bg-danger-soft text-danger border-danger/20"
                                 }`}
                               >
                                 {pay.status}
@@ -1951,10 +1979,11 @@ export default function GlobalAdminDashboard() {
                               {pay.status === "pending" && (
                                 <button
                                   type="button"
+                                  disabled={markingPaymentId === pay.id}
                                   onClick={() => handleUpdatePaymentStatus(pay, "paid")}
-                                  className="px-2 py-1 text-[11px] font-medium rounded border border-stamp/30 bg-stamp-soft text-stamp-ink hover:bg-stamp hover:text-white"
+                                  className="min-h-[36px] px-3 text-[11px] font-medium rounded border border-accent/30 bg-accent-soft text-light hover:bg-accent hover:text-deep disabled:opacity-50"
                                 >
-                                  Mark Paid
+                                  {markingPaymentId === pay.id ? "Updating..." : "Mark Paid"}
                                 </button>
                               )}
                             </div>
@@ -1975,47 +2004,42 @@ export default function GlobalAdminDashboard() {
         {activeTab === "alerts" && (
           <section
             id="admin-tabpanel-alerts"
-            role="tabpanel"
-            aria-labelledby="admin-tab-alerts"
             className="space-y-4"
           >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="font-serif text-lg font-medium text-ink">
-                  Gupshup Delivery, Failure &amp; Low-Quota Alerts
-                </h2>
-                <p className="text-xs text-ink-muted">
-                  Real-time API failures, rejected deliveries, 80%/100% usage warnings, and client allowance requests
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={fetchAlerts}
-                  disabled={loadingAlerts}
-                  className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well border border-rule-strong rounded-lg text-xs font-medium text-ink"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${loadingAlerts ? "animate-spin" : ""}`} />
-                  <span>Reload</span>
-                </button>
-                {alerts.length > 0 && (
+            <PageHeader
+              eyebrow="Alerts"
+              title="Delivery and quota alerts"
+              sentence="API failures, rejected deliveries, 80%/100% usage warnings, and client allowance requests."
+              actions={
+                <>
                   <button
                     type="button"
-                    onClick={() => handleResolveAlert(null, true)}
-                    className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] btn-solid rounded-lg text-xs font-medium"
+                    onClick={fetchAlerts}
+                    disabled={loadingAlerts}
+                    className="btn-secondary"
                   >
-                    <Check className="w-3.5 h-3.5" />
-                    <span>Resolve All</span>
+                    <RefreshCw className={`h-4 w-4 ${loadingAlerts ? "animate-spin" : ""}`} aria-hidden="true" />
+                    <span>Reload</span>
                   </button>
-                )}
-              </div>
-            </div>
+                  {alerts.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleResolveAlert(null, true)}
+                      className="btn-primary"
+                    >
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                      <span>Resolve all</span>
+                    </button>
+                  )}
+                </>
+              }
+            />
 
             {alerts.length === 0 ? (
               <div className="panel p-8 text-center space-y-2">
-                <CheckCircle2 className="w-8 h-8 text-stamp-ink mx-auto" />
-                <div className="text-sm font-medium text-ink">No Open Delivery or Quota Alerts</div>
-                <p className="text-xs text-ink-muted">
+                <CheckCircle2 className="w-8 h-8 text-light mx-auto" />
+                <div className="text-sm font-medium text-light">No Open Delivery or Quota Alerts</div>
+                <p className="text-xs text-light-muted">
                   All Gupshup dispatches and institute allowances are running smoothly.
                 </p>
               </div>
@@ -2026,35 +2050,35 @@ export default function GlobalAdminDashboard() {
                     key={al.id}
                     className={`panel p-4 border-l-[3px] flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
                       al.severity === "critical"
-                        ? "border-l-terracotta bg-terracotta-soft/20"
+                        ? "border-l-danger bg-danger-soft/20"
                         : al.severity === "info"
-                        ? "border-l-stamp bg-stamp-soft/20"
-                        : "border-l-ochre bg-ochre-soft/20"
+                        ? "border-l-accent bg-accent-soft/20"
+                        : "border-l-light-muted bg-surface-2/20"
                     }`}
                   >
                     <div className="space-y-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span
-                          className={`px-2 py-0.5 rounded text-[11px] font-mono uppercase font-semibold border ${
+                          className={`px-2 py-0.5 rounded text-[11px] tnum uppercase font-semibold border ${
                             al.severity === "critical"
-                              ? "bg-terracotta-soft text-terracotta-ink border-terracotta/25"
+                              ? "bg-danger-soft text-danger border-danger/25"
                               : al.severity === "info"
-                              ? "bg-stamp-soft text-stamp-ink border-stamp/25"
-                              : "bg-ochre-soft text-ochre-ink border-ochre/25"
+                              ? "bg-accent-soft text-light border-accent/25"
+                              : "bg-surface-2 text-light-muted border-light-muted/25"
                           }`}
                         >
                           {al.alert_type}
                         </span>
-                        <span className="font-medium text-xs text-ink">
+                        <span className="font-medium text-xs text-light">
                           {al.institute?.name || instituteNameById[al.institute_id] || "Platform"}
                         </span>
-                        <span className="text-[11px] font-mono text-ink-subtle tnum">
+                        <span className="text-[11px] tnum text-light-subtle tnum">
                           {formatTimestamp(al.created_at)}
                         </span>
                       </div>
-                      <p className="text-xs text-ink leading-relaxed">{al.message}</p>
+                      <p className="text-xs text-light leading-relaxed">{al.message}</p>
                       {(al.recipient_phone || al.template_name || al.error_code) && (
-                        <div className="text-[11px] font-mono text-ink-muted flex flex-wrap gap-3">
+                        <div className="text-[11px] tnum text-light-muted flex flex-wrap gap-3">
                           {al.template_name && <span>Template: {al.template_name}</span>}
                           {al.recipient_phone && <span>Phone: {al.recipient_phone}</span>}
                           {al.error_code && <span>Code: {al.error_code}</span>}
@@ -2073,7 +2097,7 @@ export default function GlobalAdminDashboard() {
                               const found = institutes.find((i) => i.id === al.institute_id);
                               if (found) openQuotaModal(found);
                             }}
-                            className="px-3 min-h-[40px] bg-paper hover:bg-well border border-rule-strong rounded-md text-xs font-medium text-stamp-ink"
+                            className="px-3 min-h-[44px] bg-deep hover:bg-surface-2 border border-light/20 rounded-md text-xs font-medium text-light"
                           >
                             Adjust Limit
                           </button>
@@ -2081,7 +2105,7 @@ export default function GlobalAdminDashboard() {
                       <button
                         type="button"
                         onClick={() => handleResolveAlert(al.id, false)}
-                        className="px-3 min-h-[40px] bg-paper hover:bg-well border border-rule-strong rounded-md text-xs font-medium text-ink"
+                        className="px-3 min-h-[44px] bg-deep hover:bg-surface-2 border border-light/20 rounded-md text-xs font-medium text-light"
                       >
                         Resolve
                       </button>
@@ -2099,46 +2123,41 @@ export default function GlobalAdminDashboard() {
         {activeTab === "analytics" && (
           <section
             id="admin-tabpanel-analytics"
-            role="tabpanel"
-            aria-labelledby="admin-tab-analytics"
             className="space-y-4"
           >
-            <div className="flex items-center justify-between">
-              <div>
-                <h2 className="font-serif text-lg font-medium text-ink">
-                  Subscription &amp; Activity Breakdown
-                </h2>
-                <p className="text-xs text-ink-muted">
-                  Live metrics from <span className="font-mono">/api/admin/analytics</span>
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={fetchAnalytics}
-                disabled={loadingAnalytics}
-                className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well border border-rule-strong rounded-lg text-xs font-medium text-ink"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${loadingAnalytics ? "animate-spin" : ""}`} />
-                <span>Reload</span>
-              </button>
-            </div>
+            <PageHeader
+              eyebrow="Analytics"
+              title="Analytics"
+              sentence="Subscription distribution, zero-dispatch watchlist, and estimated unit economics."
+              actions={
+                <button
+                  type="button"
+                  onClick={fetchAnalytics}
+                  disabled={loadingAnalytics}
+                  className="btn-secondary"
+                >
+                  <RefreshCw className={`h-4 w-4 ${loadingAnalytics ? "animate-spin" : ""}`} aria-hidden="true" />
+                  <span>Reload</span>
+                </button>
+              }
+            />
 
             {loadingAnalytics && !analytics ? (
-              <div className="panel p-8 text-center text-xs text-ink-muted">
+              <div className="panel p-8 text-center text-xs text-light-muted">
                 Loading analytics ledger...
               </div>
             ) : analytics ? (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 {/* Plan Tier Distribution */}
                 <div className="panel p-5 space-y-4">
-                  <div className="flex items-center justify-between border-b border-rule pb-3">
+                  <div className="flex items-center justify-between border-b border-light/10 pb-3">
                     <div>
-                      <h3 className="text-sm font-medium text-ink">Active Plan Distribution</h3>
-                      <p className="text-xs text-ink-muted">
-                        Monthly run-rate: <span className="font-mono font-semibold text-ink tnum">₹{(analytics.mrrINR || 0).toLocaleString("en-IN")}</span>
+                      <h3 className="text-sm font-medium text-light">Active Plan Distribution</h3>
+                      <p className="text-xs text-light-muted">
+                        Yearly run-rate: <span className="tnum font-semibold text-light tnum">₹{(analytics.mrrINR || 0).toLocaleString("en-IN")}</span>
                       </p>
                     </div>
-                    <span className="text-xs font-mono text-ink-muted tnum">
+                    <span className="text-xs tnum text-light-muted tnum">
                       {analytics.activeInstitutes || 0} active
                     </span>
                   </div>
@@ -2147,25 +2166,25 @@ export default function GlobalAdminDashboard() {
                     {Object.entries(analytics.planCounts || {}).map(([tier, count]) => {
                       const totalActive = Math.max(1, analytics.activeInstitutes || 1);
                       const pct = Math.round((count / totalActive) * 100);
-                      const tierPrice = PLANS[tier]?.price_inr || 0;
+                      const tierPrice = getPlanDetails(tier).price_inr || 0;
                       return (
                         <div key={tier} className="space-y-1">
                           <div className="flex items-center justify-between text-xs">
-                            <span className="capitalize font-medium text-ink">
+                            <span className="capitalize font-medium text-light">
                               {tier}
                               {tierPrice > 0 && (
-                                <span className="text-ink-muted font-normal ml-1.5 tnum">
-                                  (₹{tierPrice.toLocaleString("en-IN")}/mo)
+                                <span className="text-light-muted font-normal ml-1.5 tnum">
+                                  (₹{tierPrice.toLocaleString("en-IN")}/yr)
                                 </span>
                               )}
                             </span>
-                            <span className="font-mono text-ink-muted tnum">
+                            <span className="tnum text-light-muted tnum">
                               {count} ({pct}%)
                             </span>
                           </div>
-                          <div className="w-full bg-well border border-rule rounded-full h-1.5 overflow-hidden">
+                          <div className="w-full bg-surface-2 border border-light/10 rounded-full h-1.5 overflow-hidden">
                             <div
-                              className="h-full w-full origin-left bg-stamp transition-transform duration-150"
+                              className="h-full w-full origin-left bg-accent transition-transform duration-150"
                               style={{ transform: `scaleX(${Math.max(0, Math.min(1, pct / 100))})` }}
                             />
                           </div>
@@ -2177,36 +2196,36 @@ export default function GlobalAdminDashboard() {
 
                 {/* Zero-Message / Dormant Watchlist */}
                 <div className="panel p-5 space-y-4">
-                  <div className="flex items-center justify-between border-b border-rule pb-3">
+                  <div className="flex items-center justify-between border-b border-light/10 pb-3">
                     <div>
-                      <h3 className="text-sm font-medium text-ink">Zero-Dispatch Watchlist</h3>
-                      <p className="text-xs text-ink-muted">
-                        Active institutes with 0 WhatsApp messages sent this month
+                      <h3 className="text-sm font-medium text-light">Zero-Dispatch Watchlist</h3>
+                      <p className="text-xs text-light-muted">
+                        Active institutes with 0 WhatsApp credits used this cycle
                       </p>
                     </div>
-                    <span className="px-2 py-0.5 rounded-md bg-ochre-soft text-ochre-ink border border-ochre/20 text-xs font-mono tnum">
+                    <span className="px-2 py-0.5 rounded-md bg-surface-2 text-light-muted border border-light-muted/20 text-xs tnum tnum">
                       {analytics.dormantCount || 0} flagged
                     </span>
                   </div>
 
                   {!analytics.dormantInstitutes || analytics.dormantInstitutes.length === 0 ? (
-                    <div className="py-6 text-center text-xs text-stamp-ink font-medium">
-                      Every active institute has sent dispatches this month.
+                    <div className="py-6 text-center text-xs text-light font-medium">
+                      Every active institute has used credits this cycle.
                     </div>
                   ) : (
-                    <div className="divide-y divide-rule">
+                    <div className="divide-y divide-light/10">
                       {analytics.dormantInstitutes.map((inst) => (
                         <div
                           key={inst.id}
                           className="py-2.5 flex items-center justify-between gap-3 text-xs"
                         >
                           <div className="min-w-0">
-                            <div className="font-medium text-ink truncate">{inst.name}</div>
-                            <div className="font-mono text-[11px] text-ink-muted">
+                            <div className="font-medium text-light truncate">{inst.name}</div>
+                            <div className="tnum text-[11px] text-light-muted">
                               {inst.slug} · {inst.tier || "starter"}
                             </div>
                           </div>
-                          <span className="text-[11px] text-ink-subtle font-mono tnum shrink-0">
+                          <span className="text-[11px] text-light-subtle tnum tnum shrink-0">
                             Joined {formatDate(inst.created_at)}
                           </span>
                         </div>
@@ -2217,40 +2236,77 @@ export default function GlobalAdminDashboard() {
 
                 {/* Per-Institute Revenue vs Gupshup Cost & Net Margin */}
                 <div className="panel p-5 space-y-4 lg:col-span-2">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-rule pb-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-light/10 pb-3">
                     <div>
-                      <h3 className="text-sm font-medium text-ink">
+                      <h3 className="text-sm font-medium text-light">
                         Institute Economics: Revenue vs. Est. Gupshup Cost
                       </h3>
-                      <p className="text-xs text-ink-muted">
+                      <p className="text-xs text-light-muted">
                         Monthly collected subscription revenue minus estimated WhatsApp template spend
                       </p>
                     </div>
-                    <div className="flex flex-wrap items-center gap-4 text-xs font-mono tnum">
+                    <div className="flex flex-wrap items-center gap-4 text-xs tnum tnum">
                       <span>
                         Rev:{" "}
-                        <strong className="text-ink">
+                        <strong className="text-light">
                           {formatCurrency(analytics.totalRevenueThisMonthPaise || 0)}
                         </strong>
                       </span>
                       <span>
                         Est. Cost:{" "}
-                        <strong className="text-terracotta-ink">
+                        <strong className="text-danger">
                           {formatCurrency(analytics.totalCostPaise || 0)}
                         </strong>
                       </span>
                       <span>
                         Net Margin:{" "}
-                        <strong className="text-stamp-ink">
+                        <strong className="text-light">
                           {formatCurrency(analytics.netMarginPaise || 0)}
                         </strong>
                       </span>
                     </div>
                   </div>
 
-                  <div className="overflow-x-auto">
+                  {/* Mobile Economics Cards */}
+                  <div className="space-y-2.5 md:hidden">
+                    {(analytics.perInstituteEconomics || []).map((row) => (
+                      <div
+                        key={row.id}
+                        className="rounded-[10px] border border-light/10 bg-deep p-3.5 space-y-2 text-xs"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="truncate font-semibold text-light">{row.name}</div>
+                            <div className="capitalize text-[11px] text-light-muted">
+                              {row.plan_tier} · {row.provider}
+                            </div>
+                          </div>
+                          <span
+                            className={`tnum shrink-0 font-bold ${
+                              row.netMarginPaise >= 0 ? "text-light" : "text-danger"
+                            }`}
+                          >
+                            {formatCurrency(row.netMarginPaise)}
+                          </span>
+                        </div>
+                        <div className="tnum text-[11px] text-light-muted">
+                          {row.used.toLocaleString("en-IN")} / {row.limit.toLocaleString("en-IN")} used ({row.remaining.toLocaleString("en-IN")} left)
+                        </div>
+                        <div className="flex items-center justify-between border-t border-light/10 pt-2 text-[11px] tnum">
+                          <span className="text-light-muted">
+                            Rev: <strong className="text-light">{formatCurrency(row.revenueThisMonthPaise)}</strong>
+                          </span>
+                          <span className="text-light-muted">
+                            Cost: <strong className="text-danger">{formatCurrency(row.estimatedCostPaise)}</strong>
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="hidden overflow-x-auto md:block">
                     <table className="w-full text-left border-collapse text-xs">
-                      <thead className="bg-well border-b border-rule text-[11px] uppercase tracking-wider font-medium text-ink-muted">
+                      <thead className="border-b border-light/10 text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
                         <tr>
                           <th className="py-2 px-3">Institute</th>
                           <th className="py-2 px-3">Plan &amp; Gateway</th>
@@ -2260,26 +2316,26 @@ export default function GlobalAdminDashboard() {
                           <th className="py-2 px-3 text-right">Net Margin</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-rule">
+                      <tbody className="divide-y divide-light/10 text-[13px]">
                         {(analytics.perInstituteEconomics || []).map((row) => (
-                          <tr key={row.id} className="hover:bg-paper/80">
-                            <td className="py-2 px-3 font-medium text-ink">{row.name}</td>
-                            <td className="py-2 px-3 capitalize text-ink-muted">
+                          <tr key={row.id} className="hover:bg-surface-2/70">
+                            <td className="py-2 px-3 font-medium text-light">{row.name}</td>
+                            <td className="py-2 px-3 capitalize text-light-muted">
                               {row.plan_tier} · {row.provider}
                             </td>
-                            <td className="py-2 px-3 text-right font-mono tnum text-ink-muted">
+                            <td className="py-2 px-3 text-right tnum tnum text-light-muted">
                               {row.used.toLocaleString("en-IN")} / {row.limit.toLocaleString("en-IN")}{" "}
-                              <span className="text-ink">({row.remaining.toLocaleString("en-IN")} left)</span>
+                              <span className="text-light">({row.remaining.toLocaleString("en-IN")} left)</span>
                             </td>
-                            <td className="py-2 px-3 text-right font-mono tnum text-ink">
+                            <td className="py-2 px-3 text-right tnum tnum text-light">
                               {formatCurrency(row.revenueThisMonthPaise)}
                             </td>
-                            <td className="py-2 px-3 text-right font-mono tnum text-terracotta-ink">
+                            <td className="py-2 px-3 text-right tnum tnum text-danger">
                               {formatCurrency(row.estimatedCostPaise)}
                             </td>
                             <td
-                              className={`py-2 px-3 text-right font-mono font-semibold tnum ${
-                                row.netMarginPaise >= 0 ? "text-stamp-ink" : "text-terracotta-ink"
+                              className={`py-2 px-3 text-right tnum font-semibold tnum ${
+                                row.netMarginPaise >= 0 ? "text-light" : "text-danger"
                               }`}
                             >
                               {formatCurrency(row.netMarginPaise)}
@@ -2293,12 +2349,12 @@ export default function GlobalAdminDashboard() {
 
                 {/* Recent Audit Events Snapshot */}
                 <div className="panel p-5 space-y-3 lg:col-span-2">
-                  <div className="flex items-center justify-between border-b border-rule pb-3">
-                    <h3 className="text-sm font-medium text-ink">Recent Platform Events</h3>
+                  <div className="flex items-center justify-between border-b border-light/10 pb-3">
+                    <h3 className="text-sm font-medium text-light">Recent Platform Events</h3>
                     <button
                       type="button"
                       onClick={() => setActiveTab("audit")}
-                      className="min-h-[44px] px-2 text-xs font-medium text-stamp-ink hover:underline inline-flex items-center gap-1"
+                      className="min-h-[44px] px-2 text-xs font-medium text-light hover:underline inline-flex items-center gap-1"
                     >
                       <span>Open Full Audit Log</span>
                       <ArrowUpRight className="w-3.5 h-3.5" />
@@ -2306,28 +2362,28 @@ export default function GlobalAdminDashboard() {
                   </div>
 
                   {!analytics.recentAuditEvents || analytics.recentAuditEvents.length === 0 ? (
-                    <div className="py-4 text-xs text-ink-muted">
+                    <div className="py-4 text-xs text-light-muted">
                       No recent audit events logged yet.
                     </div>
                   ) : (
-                    <div className="divide-y divide-rule">
+                    <div className="divide-y divide-light/10">
                       {analytics.recentAuditEvents.map((ev) => (
                         <div
                           key={ev.id}
                           className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs"
                         >
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="font-mono text-[11px] px-1.5 py-0.5 rounded-md bg-well border border-rule text-ink shrink-0">
+                            <span className="tnum text-[11px] px-1.5 py-0.5 rounded-md bg-surface-2 border border-light/10 text-light shrink-0">
                               {ev.action}
                             </span>
-                            <span className="text-ink truncate">
+                            <span className="text-light truncate">
                               {ev.entity_name || ev.entity_type || "System event"}
                             </span>
-                            <span className="text-ink-muted font-mono text-[11px] truncate">
+                            <span className="text-light-muted tnum text-[11px] truncate">
                               by {ev.actor_email}
                             </span>
                           </div>
-                          <span className="text-[11px] font-mono text-ink-subtle tnum shrink-0">
+                          <span className="text-[11px] tnum text-light-subtle tnum shrink-0">
                             {formatTimestamp(ev.created_at)}
                           </span>
                         </div>
@@ -2337,7 +2393,7 @@ export default function GlobalAdminDashboard() {
                 </div>
               </div>
             ) : (
-              <div className="panel p-6 text-xs text-ink-muted">
+              <div className="panel p-6 text-xs text-light-muted">
                 Analytics data unavailable.
               </div>
             )}
@@ -2347,46 +2403,177 @@ export default function GlobalAdminDashboard() {
         {/* ============================================================ */}
         {/* TAB 3: DEMO REQUESTS QUEUE                                   */}
         {/* ============================================================ */}
-        {activeTab === "demos" && (
+        {activeTab === "operator" && (
           <section
-            id="admin-tabpanel-demos"
-            role="tabpanel"
-            aria-labelledby="admin-tab-demos"
+            id="admin-tabpanel-operator"
             className="space-y-4"
           >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="font-serif text-lg font-medium text-ink">Walkthrough &amp; Demo Queue</h2>
-                <p className="text-xs text-ink-muted">
-                  Inbound leads from the landing page walkthrough form and manual operator intake.
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
+            <PageHeader
+              eyebrow="Operator bot"
+              title="Operator WhatsApp bot"
+              sentence="Verified numbers get a menu-driven status and metrics bot on the shared CoachingPulse number."
+              actions={
                 <button
                   type="button"
-                  onClick={fetchDemoRequests}
-                  disabled={loadingDemos}
-                  className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well border border-rule-strong rounded-lg text-xs font-medium text-ink"
+                  onClick={fetchOperatorNumbers}
+                  disabled={loadingOperator}
+                  className="btn-secondary"
                 >
-                  <RefreshCw className={`w-3.5 h-3.5 ${loadingDemos ? "animate-spin" : ""}`} />
+                  <RefreshCw className={`h-4 w-4 ${loadingOperator ? "animate-spin" : ""}`} aria-hidden="true" />
                   <span>Reload</span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDemoForm(EMPTY_DEMO_FORM);
-                    setShowLogDemoModal(true);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 min-h-[44px] btn-solid rounded-lg text-xs font-medium"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Log Demo Lead</span>
-                </button>
+              }
+            />
+
+            {operatorWarning && (
+              <div className="p-3 bg-surface-2 border border-light-muted/25 rounded-lg text-xs text-light-muted flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{operatorWarning}</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div className="panel p-4 sm:p-5 space-y-3">
+                <div>
+                  <h3 className="font-medium text-sm text-light">Verified numbers</h3>
+                  <p className="text-xs text-light-muted">
+                    Only these numbers can reach the admin bot. Other numbers keep the parent help reply.
+                  </p>
+                </div>
+                <form onSubmit={handleAddOperatorNumber} className="space-y-3">
+                  <div>
+                    <label htmlFor="operator-phone" className="block text-xs font-medium text-light mb-1">
+                      Phone number
+                    </label>
+                    <input
+                      id="operator-phone"
+                      type="tel"
+                      inputMode="tel"
+                      placeholder="9876543210 or +91 98765 43210"
+                      value={operatorForm.phone}
+                      onChange={(e) => setOperatorForm({ ...operatorForm, phone: e.target.value })}
+                      className="field w-full"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="operator-label" className="block text-xs font-medium text-light mb-1">
+                      Name (optional)
+                    </label>
+                    <input
+                      id="operator-label"
+                      type="text"
+                      placeholder="Founder, support, etc."
+                      value={operatorForm.label}
+                      onChange={(e) => setOperatorForm({ ...operatorForm, label: e.target.value })}
+                      className="field w-full"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={savingOperator}
+                    className="w-full min-h-[44px] btn-solid rounded-lg text-xs font-medium disabled:opacity-50"
+                  >
+                    {savingOperator ? "Adding..." : "Add number"}
+                  </button>
+                </form>
+              </div>
+
+              <div className="panel p-4 sm:p-5 space-y-2">
+                <h3 className="font-medium text-sm text-light">Bot menu</h3>
+                <p className="text-xs text-light-muted">
+                  Text the shared number from a verified phone. Reply with a number or keyword.
+                </p>
+                <ul className="text-xs text-light space-y-1.5">
+                  <li><span className="tnum font-semibold">1 STATUS</span>: API status, webhook secrets, cron heartbeats, open alerts</li>
+                  <li><span className="tnum font-semibold">2 METRICS</span>: client totals, students, credits used this year</li>
+                  <li><span className="tnum font-semibold">3 CLIENTS</span>: every client with plan and quota usage</li>
+                  <li><span className="tnum font-semibold">4 QUOTA</span>: clients near or over limit, paused or suspended</li>
+                  <li><span className="tnum font-semibold">5 MESSAGES</span>: monthly sends, jobs, today count, estimated cost</li>
+                  <li><span className="tnum font-semibold">6 HELP</span>: show the menu again</li>
+                </ul>
               </div>
             </div>
 
+            <div className="panel overflow-hidden">
+              <div className="px-4 py-3 border-b border-light/10 bg-surface-2/60 flex items-center justify-between">
+                <span className="text-xs font-semibold text-light">Verified list</span>
+                <span className="text-xs tnum text-light-muted tnum">{operatorNumbers.length} numbers</span>
+              </div>
+              {loadingOperator && operatorNumbers.length === 0 ? (
+                <div className="p-8 text-center text-xs text-light-muted">Loading verified numbers...</div>
+              ) : operatorNumbers.length === 0 ? (
+                <div className="p-8 text-center text-xs text-light-muted">
+                  No verified numbers yet. Add one above to enable the admin bot on WhatsApp.
+                </div>
+              ) : (
+                <div className="divide-y divide-light/10">
+                  {operatorNumbers.map((entry) => (
+                    <div key={entry.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-surface-2/60">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="tnum text-sm text-light tnum">+91 {entry.phone}</span>
+                          {entry.label && (
+                            <span className="px-2 py-0.5 rounded-md bg-surface-2 border border-light/10 text-[11px] font-medium text-light">
+                              {entry.label}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-light-muted mt-1">
+                          Added {formatTimestamp(entry.created_at)}
+                        </div>
+                      </div>
+                      <HoldToConfirm
+                        onConfirm={() => handleRemoveOperatorNumber(entry)}
+                        disabled={removingOperatorId === entry.id}
+                        className="shrink-0 px-3 text-xs"
+                      >
+                        {removingOperatorId === entry.id ? "Removing..." : "Hold to remove"}
+                      </HoldToConfirm>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+        )}
+
+        {activeTab === "demos" && (
+          <section
+            id="admin-tabpanel-demos"
+            className="space-y-4"
+          >
+            <PageHeader
+              eyebrow="Demo requests"
+              title="Demo queue"
+              sentence="Inbound leads from the landing page walkthrough form and manual operator intake."
+              actions={
+                <>
+                  <button
+                    type="button"
+                    onClick={fetchDemoRequests}
+                    disabled={loadingDemos}
+                    className="btn-secondary"
+                  >
+                    <RefreshCw className={`h-4 w-4 ${loadingDemos ? "animate-spin" : ""}`} aria-hidden="true" />
+                    <span>Reload</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDemoForm(EMPTY_DEMO_FORM);
+                      setShowLogDemoModal(true);
+                    }}
+                    className="btn-primary"
+                  >
+                    <Plus className="h-4 w-4" aria-hidden="true" />
+                    <span>Log demo lead</span>
+                  </button>
+                </>
+              }
+            />
+
             {demoWarning && (
-              <div className="p-3 bg-ochre-soft border border-ochre/25 rounded-lg text-xs text-ochre-ink flex items-center gap-2">
+              <div className="p-3 bg-surface-2 border border-light-muted/25 rounded-lg text-xs text-light-muted flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>Demo queue notice: {demoWarning}</span>
               </div>
@@ -2394,23 +2581,23 @@ export default function GlobalAdminDashboard() {
 
             <div className="panel overflow-hidden">
               {loadingDemos && demoRequests.length === 0 ? (
-                <div className="p-8 text-center text-xs text-ink-muted">Loading demo requests...</div>
+                <div className="p-8 text-center text-xs text-light-muted">Loading demo requests...</div>
               ) : demoRequests.length === 0 ? (
-                <div className="p-8 text-center text-xs text-ink-muted">
+                <div className="p-8 text-center text-xs text-light-muted">
                   No walkthrough requests found yet. Use &quot;Log Demo Lead&quot; or wait for inbound requests from the landing page.
                 </div>
               ) : (
-                <div className="divide-y divide-rule">
+                <div className="divide-y divide-light/10">
                   {demoRequests.map((lead) => {
                     const meta = DEMO_STATUS_META[lead.status] || DEMO_STATUS_META.new;
                     return (
                       <div
                         key={lead.id}
-                        className={`p-4 border-l-[3px] ${meta.accent} flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-paper/60`}
+                        className={`p-4 border-l-[3px] ${meta.accent} flex flex-col lg:flex-row lg:items-center justify-between gap-4 hover:bg-surface-2/60`}
                       >
                         <div className="space-y-1 min-w-0">
                           <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-medium text-sm text-ink">
+                            <span className="font-medium text-sm text-light">
                               {lead.institute_name}
                             </span>
                             <span
@@ -2419,18 +2606,18 @@ export default function GlobalAdminDashboard() {
                               {meta.label}
                             </span>
                             {lead.student_count_estimate && (
-                              <span className="px-2 py-0.5 rounded-md bg-well border border-rule text-[11px] font-mono text-ink-muted tnum">
+                              <span className="px-2 py-0.5 rounded-md bg-surface-2 border border-light/10 text-[11px] tnum text-light-muted tnum">
                                 {lead.student_count_estimate} students
                               </span>
                             )}
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted">
-                            <span className="font-medium text-ink">{lead.contact_name}</span>
+                          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-light-muted">
+                            <span className="font-medium text-light">{lead.contact_name}</span>
                             <button
                               type="button"
                               onClick={() => handleCopyText(lead.contact_phone, "phone")}
-                              className="min-h-[44px] inline-flex items-center gap-1 font-mono hover:text-ink"
+                              className="min-h-[44px] inline-flex items-center gap-1 tnum hover:text-light"
                             >
                               <Phone className="w-3 h-3" />
                               <span>{lead.contact_phone}</span>
@@ -2439,19 +2626,19 @@ export default function GlobalAdminDashboard() {
                               <button
                                 type="button"
                                 onClick={() => handleCopyText(lead.contact_email, "email")}
-                                className="min-h-[44px] inline-flex items-center gap-1 font-mono hover:text-ink"
+                                className="min-h-[44px] inline-flex items-center gap-1 tnum hover:text-light"
                               >
                                 <Mail className="w-3 h-3" />
                                 <span>{lead.contact_email}</span>
                               </button>
                             )}
-                            <span className="font-mono text-[11px] text-ink-subtle tnum">
+                            <span className="tnum text-[11px] text-light-subtle tnum">
                               {formatTimestamp(lead.created_at)}
                             </span>
                           </div>
 
                           {lead.notes && (
-                            <p className="text-xs text-ink-muted bg-paper border border-rule rounded px-2.5 py-1.5 mt-1">
+                            <p className="text-xs text-light-muted bg-deep border border-light/10 rounded px-2.5 py-1.5 mt-1">
                               {lead.notes}
                             </p>
                           )}
@@ -2462,7 +2649,7 @@ export default function GlobalAdminDashboard() {
                             aria-label={`Status for ${lead.institute_name}`}
                             value={lead.status || "new"}
                             onChange={(e) => handleUpdateDemoStatus(lead, e.target.value)}
-                            className="bg-paper border border-rule-strong rounded-lg px-2.5 min-h-[44px] text-xs font-medium text-ink focus:outline-none focus:border-stamp"
+                            className="field sm:w-auto"
                           >
                             <option value="new">New</option>
                             <option value="contacted">Contacted</option>
@@ -2473,7 +2660,7 @@ export default function GlobalAdminDashboard() {
                           <button
                             type="button"
                             onClick={() => handleConvertDemoToOnboard(lead)}
-                            className="px-3 min-h-[44px] bg-stamp-soft hover:bg-stamp hover:text-white text-stamp-ink border border-stamp/25 rounded-md text-xs font-medium"
+                            className="px-3 min-h-[44px] bg-accent-soft hover:bg-accent hover:text-deep text-light border border-accent/25 rounded-md text-xs font-medium"
                           >
                             Provision Tenant
                           </button>
@@ -2493,60 +2680,102 @@ export default function GlobalAdminDashboard() {
         {activeTab === "audit" && (
           <section
             id="admin-tabpanel-audit"
-            role="tabpanel"
-            aria-labelledby="admin-tab-audit"
             className="space-y-4"
           >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h2 className="font-serif text-lg font-medium text-ink">Platform Audit Trail</h2>
-                <p className="text-xs text-ink-muted">
-                  Recent administrative actions recorded via <span className="font-mono">/api/admin/audit</span>
-                </p>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <select
-                  aria-label="Filter audit logs by institute"
-                  value={auditInstituteFilter}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setAuditInstituteFilter(val);
-                    fetchAuditLogs(val);
-                  }}
-                  className="bg-sheet border border-rule-strong rounded-lg px-3 min-h-[44px] text-base sm:text-xs text-ink focus:outline-none focus:border-stamp"
-                >
-                  <option value="">All Institutes</option>
-                  {institutes.map((inst) => (
-                    <option key={inst.id} value={inst.id}>
-                      {inst.name}
-                    </option>
-                  ))}
-                </select>
-
-                <button
-                  type="button"
-                  onClick={() => fetchAuditLogs(auditInstituteFilter)}
-                  disabled={loadingAudit}
-                  className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-sheet hover:bg-well border border-rule-strong rounded-lg text-xs font-medium text-ink"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${loadingAudit ? "animate-spin" : ""}`} />
-                  <span>Reload</span>
-                </button>
-              </div>
-            </div>
+            <PageHeader
+              eyebrow="Audit log"
+              title="Audit trail"
+              sentence="Recent administrative actions across tenants and platform settings."
+              actions={
+                <>
+                  <select
+                    aria-label="Filter audit logs by institute"
+                    value={auditInstituteFilter}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setAuditInstituteFilter(val);
+                      fetchAuditLogs(val);
+                    }}
+                    className="field sm:w-52"
+                  >
+                    <option value="">All Institutes</option>
+                    {institutes.map((inst) => (
+                      <option key={inst.id} value={inst.id}>
+                        {inst.name}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => fetchAuditLogs(auditInstituteFilter)}
+                    disabled={loadingAudit}
+                    className="btn-secondary shrink-0"
+                  >
+                    <RefreshCw className={`h-4 w-4 ${loadingAudit ? "animate-spin" : ""}`} aria-hidden="true" />
+                    <span>Reload</span>
+                  </button>
+                </>
+              }
+            />
 
             {auditWarning && (
-              <div className="p-3 bg-ochre-soft border border-ochre/25 rounded-lg text-xs text-ochre-ink flex items-center gap-2">
+              <div className="p-3 bg-surface-2 border border-light-muted/25 rounded-lg text-xs text-light-muted flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>Audit log notice: {auditWarning}</span>
               </div>
             )}
 
-            <div className="panel overflow-hidden">
+            {/* Mobile Audit Log Cards */}
+            <div className="space-y-2.5 md:hidden">
+              {loadingAudit && auditLogs.length === 0 ? (
+                <div className="panel p-6 text-center text-xs text-light-muted">
+                  Loading audit records...
+                </div>
+              ) : auditLogs.length === 0 ? (
+                <div className="panel p-6 text-center text-xs text-light-muted">
+                  No audit log entries found for this filter.
+                </div>
+              ) : (
+                auditLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="rounded-[10px] border border-light/10 bg-surface-1 p-4 space-y-2 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-block rounded-md border border-light/10 bg-surface-2 px-2 py-0.5 tnum text-[11px] text-light">
+                        {log.action}
+                      </span>
+                      <span className="tnum shrink-0 text-[11px] text-light-muted">
+                        {formatTimestamp(log.created_at)}
+                      </span>
+                    </div>
+                    <div>
+                      <div className="font-semibold text-light">
+                        {log.entity_name || log.entity_type || "-"}
+                      </div>
+                      {log.entity_id ? (
+                        <div className="tnum truncate text-[11px] text-light-subtle">
+                          {log.entity_id}
+                        </div>
+                      ) : null}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-light/10 pt-2 text-[11px] text-light-muted">
+                      <span className="tnum truncate">{log.actor_email || "-"}</span>
+                      <span className="shrink-0">
+                        {log.institute_id
+                          ? instituteNameById[log.institute_id] || log.institute_id
+                          : "Platform"}
+                      </span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="hidden panel overflow-hidden md:block">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
-                  <thead className="bg-well border-b border-rule text-[11px] uppercase tracking-wider font-medium text-ink-muted">
+                  <thead className="border-b border-light/10 text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
                     <tr>
                       <th className="py-2.5 px-4">Timestamp</th>
                       <th className="py-2.5 px-4">Action</th>
@@ -2555,47 +2784,47 @@ export default function GlobalAdminDashboard() {
                       <th className="py-2.5 px-4">Institute</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-rule text-xs">
+                  <tbody className="divide-y divide-light/10 text-[13px]">
                     {loadingAudit && auditLogs.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="py-8 text-center text-ink-muted">
+                        <td colSpan={5} className="py-8 text-center text-light-muted">
                           Loading audit records...
                         </td>
                       </tr>
                     ) : auditLogs.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="py-8 text-center text-ink-muted">
+                        <td colSpan={5} className="py-8 text-center text-light-muted">
                           No audit log entries found for this filter.
                         </td>
                       </tr>
                     ) : (
                       auditLogs.map((log) => (
-                        <tr key={log.id} className="hover:bg-paper/80 min-h-[40px]">
-                          <td className="py-2.5 px-4 font-mono text-[11px] text-ink-muted tnum whitespace-nowrap">
+                        <tr key={log.id} className="hover:bg-surface-2/80 min-h-[44px]">
+                          <td className="py-2.5 px-4 tnum text-[11px] text-light-muted tnum whitespace-nowrap">
                             {formatTimestamp(log.created_at)}
                           </td>
                           <td className="py-2.5 px-4">
-                            <span className="inline-block px-2 py-0.5 rounded-md bg-well border border-rule font-mono text-[11px] text-ink">
+                            <span className="inline-block px-2 py-0.5 rounded-md bg-surface-2 border border-light/10 tnum text-[11px] text-light">
                               {log.action}
                             </span>
                           </td>
                           <td className="py-2.5 px-4">
-                            <div className="font-medium text-ink">
+                            <div className="font-medium text-light">
                               {log.entity_name || log.entity_type || "-"}
                             </div>
                             {log.entity_id && (
-                              <div className="font-mono text-[11px] text-ink-subtle">
+                              <div className="tnum text-[11px] text-light-subtle">
                                 {log.entity_id}
                               </div>
                             )}
                           </td>
-                          <td className="py-2.5 px-4 font-mono text-[11px] text-ink-muted">
+                          <td className="py-2.5 px-4 tnum text-[11px] text-light-muted">
                             {log.actor_email || "-"}
                           </td>
-                          <td className="py-2.5 px-4 text-ink-muted">
+                          <td className="py-2.5 px-4 text-light-muted">
                             {log.institute_id
                               ? instituteNameById[log.institute_id] || (
-                                  <span className="font-mono text-[11px]">{log.institute_id}</span>
+                                  <span className="tnum text-[11px]">{log.institute_id}</span>
                                 )
                               : "Platform"}
                           </td>
@@ -2608,7 +2837,7 @@ export default function GlobalAdminDashboard() {
             </div>
           </section>
         )}
-      </main>
+    </PortalShell>
 
       {/* --- MODAL: EDIT PLAN, LIMIT & CUSTOM MONTHLY BILLING CYCLE --- */}
       {showQuotaModal && selectedInstForQuota && (
@@ -2616,21 +2845,21 @@ export default function GlobalAdminDashboard() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="quota-modal-title"
-          className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 overflow-y-auto modal-fade"
+          className="fixed inset-0 z-50 bg-deep/80 flex items-start sm:items-center justify-center p-4 overflow-y-auto modal-fade"
         >
-          <div className="panel-strong w-full max-w-lg p-6 space-y-4 my-8 shadow-sheet-lg">
-            <div className="flex justify-between items-start border-b border-rule pb-3">
+          <div className="w-full rounded-[10px] border border-light/15 bg-surface-1 max-w-lg p-6 space-y-4 my-auto max-h-[90vh] overflow-y-auto shadow-modal">
+            <div className="flex justify-between items-start border-b border-light/10 pb-3">
               <div>
-                <h3 id="quota-modal-title" className="font-serif font-medium text-lg text-ink">
-                  Plan, Message Limit &amp; Monthly Cycle
+                <h3 id="quota-modal-title" className="text-[22px] font-extrabold tracking-[-0.02em] text-light">
+                  Plan, Credit Limit &amp; Yearly Cycle
                 </h3>
-                <p className="text-xs text-ink-muted mt-0.5">{selectedInstForQuota.name}</p>
+                <p className="text-xs text-light-muted mt-0.5">{selectedInstForQuota.name}</p>
               </div>
               <button
                 type="button"
                 aria-label="Close modal"
                 onClick={() => setShowQuotaModal(false)}
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-well"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md text-light-muted hover:text-light hover:bg-surface-2"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2639,23 +2868,23 @@ export default function GlobalAdminDashboard() {
             <form onSubmit={(e) => handleSaveQuota(e, null)} className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">Plan Tier</label>
+                  <label className="block text-xs font-medium text-light mb-1">Plan Tier</label>
                   <select
                     value={quotaForm.plan_tier}
                     onChange={(e) => setQuotaForm({ ...quotaForm, plan_tier: e.target.value })}
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                    className="field"
                   >
-                    <option value="starter">Starter (500/mo)</option>
-                    <option value="growth">Growth (2,000/mo)</option>
-                    <option value="pro">Pro (5,000/mo)</option>
-                    <option value="enterprise">Enterprise (15,000/mo)</option>
+                    <option value="starter">Starter (12,000 credits/year)</option>
+                    <option value="growth">Growth (36,000 credits/year)</option>
+                    <option value="pro">Pro (100,000 credits/year)</option>
+                    <option value="enterprise">Enterprise legacy (100,000 credits/year)</option>
                     <option value="custom">Custom Deal</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">
-                    Custom Message Limit (Any Plan)
+                  <label className="block text-xs font-medium text-light mb-1">
+                    Custom Credit Limit (Any Plan)
                   </label>
                   <input
                     type="number"
@@ -2665,17 +2894,17 @@ export default function GlobalAdminDashboard() {
                     onChange={(e) =>
                       setQuotaForm({ ...quotaForm, msg_limit_override: e.target.value })
                     }
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono tnum text-ink focus:outline-none focus:border-stamp"
+                    className="field tnum"
                   />
                 </div>
               </div>
-              <p className="text-[11px] text-ink-muted -mt-2">
+              <p className="text-[11px] text-light-muted -mt-2">
                 Overrides plan limit regardless of tier (e.g. set 1,200 on Starter or 0 to pause).
               </p>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-rule">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 border-t border-light/10">
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">
+                  <label className="block text-xs font-medium text-light mb-1">
                     Used Messages This Cycle
                   </label>
                   <div className="flex gap-1.5">
@@ -2686,12 +2915,12 @@ export default function GlobalAdminDashboard() {
                       onChange={(e) =>
                         setQuotaForm({ ...quotaForm, messages_sent_this_month: e.target.value })
                       }
-                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono tnum text-ink focus:outline-none focus:border-stamp"
+                      className="field tnum"
                     />
                     <button
                       type="button"
                       onClick={() => setQuotaForm({ ...quotaForm, messages_sent_this_month: "0" })}
-                      className="px-3 min-h-[42px] bg-well hover:bg-rule text-ink rounded-lg text-xs font-medium border border-rule-strong shrink-0"
+                      className="px-3 min-h-[44px] bg-surface-2 hover:bg-surface-3 text-light rounded-lg text-xs font-medium border border-light/20 shrink-0"
                       title="Reset counter to 0"
                     >
                       Zero
@@ -2700,13 +2929,13 @@ export default function GlobalAdminDashboard() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">
+                  <label className="block text-xs font-medium text-light mb-1">
                     Subscription Status
                   </label>
                   <select
                     value={quotaForm.billing_status}
                     onChange={(e) => setQuotaForm({ ...quotaForm, billing_status: e.target.value })}
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                    className="field"
                   >
                     <option value="active">Active (Sending Allowed)</option>
                     <option value="trial">Trial</option>
@@ -2716,8 +2945,8 @@ export default function GlobalAdminDashboard() {
                 </div>
               </div>
 
-              <div className="pt-1 border-t border-rule">
-                <label htmlFor="quota-trial-end" className="block text-xs font-medium text-ink mb-1">
+              <div className="pt-1 border-t border-light/10">
+                <label htmlFor="quota-trial-end" className="block text-xs font-medium text-light mb-1">
                   Trial ends on (optional)
                 </label>
                 <input
@@ -2725,9 +2954,9 @@ export default function GlobalAdminDashboard() {
                   type="date"
                   value={quotaForm.trial_ends_at}
                   onChange={(e) => setQuotaForm({ ...quotaForm, trial_ends_at: e.target.value })}
-                  className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono tnum text-ink focus:outline-none focus:border-stamp"
+                  className="field tnum"
                 />
-                <p className="text-[11px] text-ink-muted mt-1">
+                <p className="text-[11px] text-light-muted mt-1">
                   Trials are manual. Leave blank for no trial; after this date roster writes and
                   WhatsApp alerts pause until the plan is upgraded.
                 </p>
@@ -2735,7 +2964,7 @@ export default function GlobalAdminDashboard() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">
+                  <label className="block text-xs font-medium text-light mb-1">
                     Cycle Start Date
                   </label>
                   <input
@@ -2744,12 +2973,12 @@ export default function GlobalAdminDashboard() {
                     onChange={(e) =>
                       setQuotaForm({ ...quotaForm, current_period_start: e.target.value })
                     }
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                    className="field tnum"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">
-                    Next Monthly Renewal Date
+                  <label className="block text-xs font-medium text-light mb-1">
+                    Next Yearly Renewal Date
                   </label>
                   <div className="flex gap-1.5">
                     <input
@@ -2758,33 +2987,33 @@ export default function GlobalAdminDashboard() {
                       onChange={(e) =>
                         setQuotaForm({ ...quotaForm, current_period_end: e.target.value })
                       }
-                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                      className="field tnum"
                     />
                     <button
                       type="button"
                       onClick={() => {
                         const base = quotaForm.current_period_end || quotaForm.current_period_start;
-                        const next = advanceBillingMonth(base);
+                        const next = advanceBillingYear(base);
                         if (next) setQuotaForm({ ...quotaForm, current_period_end: next });
                       }}
-                      className="px-2.5 min-h-[42px] bg-well hover:bg-rule text-ink rounded-lg text-[11px] font-medium border border-rule-strong shrink-0"
-                      title="Extend renewal date by 1 month"
+                      className="px-2.5 min-h-[44px] bg-surface-2 hover:bg-surface-3 text-light rounded-lg text-[11px] font-medium border border-light/20 shrink-0"
+                      title="Extend renewal date by 1 year"
                     >
-                      +1 Mo
+                      +1 Yr
                     </button>
                   </div>
                 </div>
               </div>
 
-              <label className="flex items-center gap-2.5 p-3 rounded-lg bg-well border border-rule cursor-pointer">
+              <label className="flex items-center gap-2.5 p-3 rounded-lg bg-surface-2 border border-light/10 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={quotaForm.auto_renew}
                   onChange={(e) => setQuotaForm({ ...quotaForm, auto_renew: e.target.checked })}
-                  className="w-4 h-4 rounded border-rule-strong text-stamp"
+                  className="w-4 h-4 rounded border-light/20 accent-accent"
                 />
-                <span className="text-xs text-ink">
-                  <strong className="font-semibold">Continue month-wise automatically</strong> until I
+                <span className="text-xs text-light">
+                  <strong className="font-semibold">Continue year-wise automatically</strong> until I
                   manually stop this subscription
                 </span>
               </label>
@@ -2793,7 +3022,7 @@ export default function GlobalAdminDashboard() {
                 const previewLimit =
                   quotaForm.msg_limit_override !== "" && !isNaN(Number(quotaForm.msg_limit_override))
                     ? Math.max(0, parseInt(quotaForm.msg_limit_override, 10))
-                    : PLANS[quotaForm.plan_tier]?.quota ?? 500;
+                    : getPlanDetails(quotaForm.plan_tier).credits ?? 12000;
                 const previewUsed = Math.max(
                   0,
                   parseInt(quotaForm.messages_sent_this_month || "0", 10) || 0
@@ -2803,26 +3032,26 @@ export default function GlobalAdminDashboard() {
                   previewLimit > 0 ? Math.min(100, Math.round((previewUsed / previewLimit) * 100)) : 100;
 
                 return (
-                  <div className="p-3 rounded-lg bg-stamp-soft/50 border border-stamp/20 text-xs flex flex-wrap items-center justify-between gap-2 font-mono tnum">
+                  <div className="p-3 rounded-lg bg-accent-soft/50 border border-accent/20 text-xs flex flex-wrap items-center justify-between gap-2 tnum tnum">
                     <span>
-                      New Limit: <strong className="text-ink">{previewLimit.toLocaleString("en-IN")}</strong>
+                      New Limit: <strong className="text-light">{previewLimit.toLocaleString("en-IN")}</strong>
                     </span>
                     <span>
-                      Used: <strong className="text-ink">{previewUsed.toLocaleString("en-IN")}</strong> ({previewPct}%)
+                      Used: <strong className="text-light">{previewUsed.toLocaleString("en-IN")}</strong> ({previewPct}%)
                     </span>
-                    <span className="text-stamp-ink font-semibold">
-                      Leftover: {previewLeftover.toLocaleString("en-IN")} msgs
+                    <span className="text-light font-semibold">
+                      Leftover: {previewLeftover.toLocaleString("en-IN")} credits
                     </span>
                   </div>
                 );
               })()}
 
-              <div className="flex flex-wrap gap-2 pt-2 border-t border-rule">
+              <div className="flex flex-wrap gap-2 pt-2 border-t border-light/10">
                 <button
                   type="button"
                   disabled={savingQuota}
                   onClick={() => handleSaveQuota(null, "renew_now")}
-                  className="px-3 min-h-[42px] bg-stamp-soft hover:bg-stamp hover:text-white text-stamp-ink border border-stamp/25 rounded-lg text-xs font-medium inline-flex items-center gap-1.5"
+                  className="px-3 min-h-[44px] bg-accent-soft hover:bg-accent hover:text-deep text-light border border-accent/25 rounded-lg text-xs font-medium inline-flex items-center gap-1.5"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>Renew +1 Month &amp; Reset</span>
@@ -2833,7 +3062,7 @@ export default function GlobalAdminDashboard() {
                     type="button"
                     disabled={savingQuota}
                     onClick={() => handleSaveQuota(null, "resume_subscription")}
-                    className="px-3 min-h-[42px] bg-stamp-soft text-stamp-ink border border-stamp/25 rounded-lg text-xs font-medium"
+                    className="px-3 min-h-[44px] bg-accent-soft text-light border border-accent/25 rounded-lg text-xs font-medium"
                   >
                     Resume Subscription
                   </button>
@@ -2842,7 +3071,7 @@ export default function GlobalAdminDashboard() {
                     type="button"
                     disabled={savingQuota}
                     onClick={() => handleSaveQuota(null, "stop_subscription")}
-                    className="px-3 min-h-[42px] bg-terracotta-soft hover:bg-terracotta hover:text-white text-terracotta-ink border border-terracotta/25 rounded-lg text-xs font-medium"
+                    className="px-3 min-h-[44px] bg-danger-soft hover:bg-danger/20 text-danger border border-danger/25 rounded-lg text-xs font-medium"
                   >
                     Stop Subscription
                   </button>
@@ -2852,14 +3081,14 @@ export default function GlobalAdminDashboard() {
                   <button
                     type="button"
                     onClick={() => setShowQuotaModal(false)}
-                    className="px-4 min-h-[42px] bg-well hover:bg-rule text-ink rounded-lg text-xs font-medium border border-rule-strong"
+                    className="px-4 min-h-[44px] bg-surface-2 hover:bg-surface-3 text-light rounded-lg text-xs font-medium border border-light/20"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={savingQuota}
-                    className="px-5 min-h-[42px] btn-solid rounded-lg text-xs font-medium disabled:opacity-50"
+                    className="px-5 min-h-[44px] btn-solid rounded-lg text-xs font-medium disabled:opacity-50"
                   >
                     {savingQuota ? "Saving..." : "Save Changes"}
                   </button>
@@ -2876,21 +3105,21 @@ export default function GlobalAdminDashboard() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="contact-modal-title"
-          className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 overflow-y-auto modal-fade"
+          className="fixed inset-0 z-50 bg-deep/80 flex items-start sm:items-center justify-center p-4 overflow-y-auto modal-fade"
         >
-          <div className="panel-strong w-full max-w-md p-6 space-y-4 my-8 shadow-sheet-lg">
-            <div className="flex justify-between items-start border-b border-rule pb-3">
+          <div className="w-full rounded-[10px] border border-light/15 bg-surface-1 max-w-md p-6 space-y-4 my-auto max-h-[90vh] overflow-y-auto shadow-modal">
+            <div className="flex justify-between items-start border-b border-light/10 pb-3">
               <div>
-                <h3 id="contact-modal-title" className="font-serif font-medium text-lg text-ink">
+                <h3 id="contact-modal-title" className="text-[22px] font-extrabold tracking-[-0.02em] text-light">
                   Institute Contact Details
                 </h3>
-                <p className="text-xs text-ink-muted mt-0.5">{contactModalInst.name}</p>
+                <p className="text-xs text-light-muted mt-0.5">{contactModalInst.name}</p>
               </div>
               <button
                 type="button"
                 aria-label="Close modal"
                 onClick={() => setContactModalInst(null)}
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-well"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md text-light-muted hover:text-light hover:bg-surface-2"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -2898,7 +3127,7 @@ export default function GlobalAdminDashboard() {
 
             <form onSubmit={handleSaveContact} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-medium text-ink mb-1">
+                <label className="block text-xs font-medium text-light mb-1">
                   Owner / Contact Person
                 </label>
                 <input
@@ -2908,12 +3137,12 @@ export default function GlobalAdminDashboard() {
                   onChange={(e) =>
                     setContactForm({ ...contactForm, contact_person: e.target.value })
                   }
-                  className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                  className="field"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-ink mb-1">
+                <label className="block text-xs font-medium text-light mb-1">
                   Contact / Billing Email
                 </label>
                 <input
@@ -2923,13 +3152,13 @@ export default function GlobalAdminDashboard() {
                   onChange={(e) =>
                     setContactForm({ ...contactForm, contact_email: e.target.value })
                   }
-                  className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                  className="field"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">
+                  <label className="block text-xs font-medium text-light mb-1">
                     Owner WhatsApp Number
                   </label>
                   <input
@@ -2939,11 +3168,11 @@ export default function GlobalAdminDashboard() {
                     onChange={(e) =>
                       setContactForm({ ...contactForm, contact_whatsapp: e.target.value })
                     }
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                    className="field tnum"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">
+                  <label className="block text-xs font-medium text-light mb-1">
                     Office / Call Phone
                   </label>
                   <input
@@ -2953,24 +3182,24 @@ export default function GlobalAdminDashboard() {
                     onChange={(e) =>
                       setContactForm({ ...contactForm, contact_phone: e.target.value })
                     }
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                    className="field tnum"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-ink mb-1">Address / City</label>
+                <label className="block text-xs font-medium text-light mb-1">Address / City</label>
                 <input
                   type="text"
                   placeholder="Pune, Maharashtra"
                   value={contactForm.address}
                   onChange={(e) => setContactForm({ ...contactForm, address: e.target.value })}
-                  className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                  className="field"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-ink mb-1">
+                <label className="block text-xs font-medium text-light mb-1">
                   Operator Notes (Private)
                 </label>
                 <textarea
@@ -2980,7 +3209,7 @@ export default function GlobalAdminDashboard() {
                   onChange={(e) =>
                     setContactForm({ ...contactForm, operator_notes: e.target.value })
                   }
-                  className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-stamp"
+                  className="field"
                 />
               </div>
 
@@ -2988,7 +3217,7 @@ export default function GlobalAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setContactModalInst(null)}
-                  className="flex-1 min-h-[44px] bg-well hover:bg-rule text-ink rounded-lg text-xs font-medium border border-rule-strong"
+                  className="flex-1 min-h-[44px] bg-surface-2 hover:bg-surface-3 text-light rounded-lg text-xs font-medium border border-light/20"
                 >
                   Cancel
                 </button>
@@ -3011,18 +3240,18 @@ export default function GlobalAdminDashboard() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="record-payment-modal-title"
-          className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 overflow-y-auto modal-fade"
+          className="fixed inset-0 z-50 bg-deep/80 flex items-start sm:items-center justify-center p-4 overflow-y-auto modal-fade"
         >
-          <div className="panel-strong w-full max-w-lg p-6 space-y-4 my-8 shadow-sheet-lg">
-            <div className="flex justify-between items-start border-b border-rule pb-3">
+          <div className="w-full rounded-[10px] border border-light/15 bg-surface-1 max-w-lg p-6 space-y-4 my-auto max-h-[90vh] overflow-y-auto shadow-modal">
+            <div className="flex justify-between items-start border-b border-light/10 pb-3">
               <div>
                 <h3
                   id="record-payment-modal-title"
-                  className="font-serif font-medium text-lg text-ink"
+                  className="text-[22px] font-extrabold tracking-[-0.02em] text-light"
                 >
                   Record Subscription Payment
                 </h3>
-                <p className="text-xs text-ink-muted mt-0.5">
+                <p className="text-xs text-light-muted mt-0.5">
                   Log UPI / Bank / Cash / Cheque payment and optionally extend the institute cycle
                 </p>
               </div>
@@ -3030,7 +3259,7 @@ export default function GlobalAdminDashboard() {
                 type="button"
                 aria-label="Close modal"
                 onClick={() => setShowPaymentModal(false)}
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-well"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md text-light-muted hover:text-light hover:bg-surface-2"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -3038,21 +3267,15 @@ export default function GlobalAdminDashboard() {
 
             <form onSubmit={handleRecordPayment} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-medium text-ink mb-1">Institute</label>
+                <label className="block text-xs font-medium text-light mb-1">Institute</label>
                 <select
                   required
                   value={paymentForm.institute_id}
                   onChange={(e) => {
-                    const inst = institutes.find((i) => i.id === e.target.value);
-                    const tier = inst?.plan_tier || paymentForm.plan_tier;
-                    setPaymentForm({
-                      ...paymentForm,
-                      institute_id: e.target.value,
-                      plan_tier: tier,
-                      amount_inr: String(PLANS[tier]?.price_inr ?? paymentForm.amount_inr),
-                    });
+                    const inst = institutes.find((i) => i.id === e.target.value) || null;
+                    setPaymentForm(buildPaymentFormForInstitute(inst));
                   }}
-                  className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                  className="field"
                 >
                   <option value="">Select institute...</option>
                   {institutes.map((inst) => (
@@ -3065,7 +3288,7 @@ export default function GlobalAdminDashboard() {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">Plan Tier</label>
+                  <label className="block text-xs font-medium text-light mb-1">Plan Tier</label>
                   <select
                     value={paymentForm.plan_tier}
                     onChange={(e) => {
@@ -3074,23 +3297,23 @@ export default function GlobalAdminDashboard() {
                         ...paymentForm,
                         plan_tier: tier,
                         amount_inr:
-                          PLANS[tier]?.price_inr !== undefined
-                            ? String(PLANS[tier].price_inr)
+                          getPlanDetails(tier).price_inr !== undefined
+                            ? String(getPlanDetails(tier).price_inr)
                             : paymentForm.amount_inr,
                       });
                     }}
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                    className="field"
                   >
                     <option value="starter">Starter</option>
                     <option value="growth">Growth</option>
                     <option value="pro">Pro</option>
-                    <option value="enterprise">Enterprise</option>
+                    <option value="enterprise">Enterprise (legacy)</option>
                     <option value="custom">Custom</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">Amount (₹)</label>
+                  <label className="block text-xs font-medium text-light mb-1">Amount (₹)</label>
                   <input
                     type="number"
                     min={0}
@@ -3098,16 +3321,16 @@ export default function GlobalAdminDashboard() {
                     required
                     value={paymentForm.amount_inr}
                     onChange={(e) => setPaymentForm({ ...paymentForm, amount_inr: e.target.value })}
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono tnum text-ink focus:outline-none focus:border-stamp"
+                    className="field tnum"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">Status</label>
+                  <label className="block text-xs font-medium text-light mb-1">Status</label>
                   <select
                     value={paymentForm.status}
                     onChange={(e) => setPaymentForm({ ...paymentForm, status: e.target.value })}
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                    className="field"
                   >
                     <option value="paid">Paid</option>
                     <option value="pending">Pending</option>
@@ -3118,13 +3341,13 @@ export default function GlobalAdminDashboard() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">Payment Method</label>
+                  <label className="block text-xs font-medium text-light mb-1">Payment Method</label>
                   <select
                     value={paymentForm.payment_method}
                     onChange={(e) =>
                       setPaymentForm({ ...paymentForm, payment_method: e.target.value })
                     }
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                    className="field"
                   >
                     <option value="upi">UPI / GPay / PhonePe</option>
                     <option value="bank_transfer">Bank Transfer / NEFT / IMPS</option>
@@ -3135,7 +3358,7 @@ export default function GlobalAdminDashboard() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">
+                  <label className="block text-xs font-medium text-light mb-1">
                     UTR / Transaction Ref
                   </label>
                   <input
@@ -3143,14 +3366,14 @@ export default function GlobalAdminDashboard() {
                     placeholder="UPI ref or receipt #"
                     value={paymentForm.reference_no}
                     onChange={(e) => setPaymentForm({ ...paymentForm, reference_no: e.target.value })}
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                    className="field tnum"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">Period Start</label>
+                  <label className="block text-xs font-medium text-light mb-1">Period Start</label>
                   <input
                     type="date"
                     value={paymentForm.billing_period_start}
@@ -3159,25 +3382,25 @@ export default function GlobalAdminDashboard() {
                       setPaymentForm({
                         ...paymentForm,
                         billing_period_start: s,
-                        billing_period_end: advanceBillingMonth(s) || paymentForm.billing_period_end,
+                        billing_period_end: advanceBillingYear(s) || paymentForm.billing_period_end,
                       });
                     }}
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                    className="field tnum"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">Period End</label>
+                  <label className="block text-xs font-medium text-light mb-1">Period End</label>
                   <input
                     type="date"
                     value={paymentForm.billing_period_end}
                     onChange={(e) =>
                       setPaymentForm({ ...paymentForm, billing_period_end: e.target.value })
                     }
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                    className="field tnum"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">
+                  <label className="block text-xs font-medium text-light mb-1">
                     Limit Override (Opt)
                   </label>
                   <input
@@ -3188,55 +3411,75 @@ export default function GlobalAdminDashboard() {
                     onChange={(e) =>
                       setPaymentForm({ ...paymentForm, msg_limit_override: e.target.value })
                     }
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono tnum text-ink focus:outline-none focus:border-stamp"
+                    className="field tnum"
                   />
                 </div>
               </div>
 
-              <div className="space-y-2 p-3 rounded-lg bg-well border border-rule text-xs">
-                <label className="flex items-center gap-2 cursor-pointer">
+              <div className="space-y-2 p-3 rounded-lg bg-surface-2 border border-light/10 text-xs">
+                <label
+                  className={`flex items-center gap-2 ${
+                    paymentForm.status !== "paid" ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
+                  }`}
+                >
                   <input
                     type="checkbox"
+                    disabled={paymentForm.status !== "paid"}
                     checked={paymentForm.renew_cycle}
                     onChange={(e) =>
                       setPaymentForm({ ...paymentForm, renew_cycle: e.target.checked })
                     }
-                    className="w-4 h-4 rounded border-rule-strong text-stamp"
+                    className="w-4 h-4 rounded border-light/20 accent-accent"
                   />
                   <span>Activate / extend institute cycle to these dates</span>
                 </label>
-                <label className="flex items-center gap-2 cursor-pointer">
+                <label
+                  className={`flex items-center gap-2 ${
+                    paymentForm.status !== "paid" ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
+                  }`}
+                >
                   <input
                     type="checkbox"
+                    disabled={paymentForm.status !== "paid"}
                     checked={paymentForm.reset_usage}
                     onChange={(e) =>
                       setPaymentForm({ ...paymentForm, reset_usage: e.target.checked })
                     }
-                    className="w-4 h-4 rounded border-rule-strong text-stamp"
+                    className="w-4 h-4 rounded border-light/20 accent-accent"
                   />
-                  <span>Reset monthly WhatsApp usage counter to 0</span>
+                  <span>Reset yearly credit usage counter to 0</span>
                 </label>
-                <label className="flex items-center gap-2 cursor-pointer">
+                <label
+                  className={`flex items-center gap-2 ${
+                    paymentForm.status !== "paid" ? "opacity-50 cursor-not-allowed" : "cursor-pointer"
+                  }`}
+                >
                   <input
                     type="checkbox"
+                    disabled={paymentForm.status !== "paid"}
                     checked={paymentForm.auto_renew}
                     onChange={(e) =>
                       setPaymentForm({ ...paymentForm, auto_renew: e.target.checked })
                     }
-                    className="w-4 h-4 rounded border-rule-strong text-stamp"
+                    className="w-4 h-4 rounded border-light/20 accent-accent"
                   />
                   <span>Keep auto-renewing every month until manually stopped</span>
                 </label>
+                {paymentForm.status !== "paid" && (
+                  <p className="text-[11px] text-light-muted pt-0.5">
+                    Cycle renewal, usage reset, and auto-renew apply only when status is Paid.
+                  </p>
+                )}
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-ink mb-1">Notes</label>
+                <label className="block text-xs font-medium text-light mb-1">Notes</label>
                 <input
                   type="text"
                   placeholder="Optional payment note..."
                   value={paymentForm.notes}
                   onChange={(e) => setPaymentForm({ ...paymentForm, notes: e.target.value })}
-                  className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                  className="field"
                 />
               </div>
 
@@ -3244,7 +3487,7 @@ export default function GlobalAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowPaymentModal(false)}
-                  className="flex-1 min-h-[44px] bg-well hover:bg-rule text-ink rounded-lg text-xs font-medium border border-rule-strong"
+                  className="flex-1 min-h-[44px] bg-surface-2 hover:bg-surface-3 text-light rounded-lg text-xs font-medium border border-light/20"
                 >
                   Cancel
                 </button>
@@ -3267,21 +3510,21 @@ export default function GlobalAdminDashboard() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="meta-modal-title"
-          className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 overflow-y-auto modal-fade"
+          className="fixed inset-0 z-50 bg-deep/80 flex items-start sm:items-center justify-center p-4 overflow-y-auto modal-fade"
         >
-          <div className="panel-strong w-full max-w-md p-6 space-y-4 my-8 shadow-sheet-lg">
-            <div className="flex justify-between items-start border-b border-rule pb-3">
+          <div className="w-full rounded-[10px] border border-light/15 bg-surface-1 max-w-md p-6 space-y-4 my-auto max-h-[90vh] overflow-y-auto shadow-modal">
+            <div className="flex justify-between items-start border-b border-light/10 pb-3">
               <div>
-                <h3 id="meta-modal-title" className="font-serif font-medium text-lg text-ink">
+                <h3 id="meta-modal-title" className="text-[22px] font-extrabold tracking-[-0.02em] text-light">
                   WhatsApp Sender
                 </h3>
-                <p className="text-xs text-ink-muted mt-0.5">{metaModalInst.name}</p>
+                <p className="text-xs text-light-muted mt-0.5">{metaModalInst.name}</p>
               </div>
               <button
                 type="button"
                 aria-label="Close modal"
                 onClick={() => setMetaModalInst(null)}
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-well"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md text-light-muted hover:text-light hover:bg-surface-2"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -3289,7 +3532,7 @@ export default function GlobalAdminDashboard() {
 
             <form onSubmit={handleSaveMetaCredentials} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-medium text-ink mb-1">
+                <label className="block text-xs font-medium text-light mb-1">
                   WhatsApp sending name
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -3299,8 +3542,8 @@ export default function GlobalAdminDashboard() {
                     onClick={() => setMetaForm({ ...metaForm, whatsapp_sender_mode: "shared" })}
                     className={`text-left px-3 py-2.5 min-h-[44px] rounded-lg border text-xs ${
                       metaForm.whatsapp_sender_mode === "shared"
-                        ? "bg-stamp-soft text-stamp-ink border-stamp/40"
-                        : "bg-paper text-ink border-rule-strong hover:border-stamp/40"
+                        ? "bg-accent-soft text-light border-accent/40"
+                        : "bg-deep text-light-muted border-light/15 hover:border-light/30"
                     }`}
                   >
                     <span className="block font-medium">CoachingPulse (shared)</span>
@@ -3314,8 +3557,8 @@ export default function GlobalAdminDashboard() {
                     onClick={() => setMetaForm({ ...metaForm, whatsapp_sender_mode: "custom" })}
                     className={`text-left px-3 py-2.5 min-h-[44px] rounded-lg border text-xs ${
                       metaForm.whatsapp_sender_mode === "custom"
-                        ? "bg-ochre-soft text-ochre-ink border-ochre/40"
-                        : "bg-paper text-ink border-rule-strong hover:border-ochre/40"
+                        ? "bg-accent-soft text-light border-accent/40"
+                        : "bg-deep text-light-muted border-light/15 hover:border-light/30"
                     }`}
                   >
                     <span className="block font-medium">Own name via Gupshup</span>
@@ -3329,7 +3572,7 @@ export default function GlobalAdminDashboard() {
               {metaForm.whatsapp_sender_mode === "custom" ? (
                 <>
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">
+                  <label className="block text-xs font-medium text-light mb-1">
                     Own number provider
                   </label>
                 <select
@@ -3337,7 +3580,7 @@ export default function GlobalAdminDashboard() {
                   onChange={(e) =>
                     setMetaForm({ ...metaForm, whatsapp_provider: e.target.value })
                   }
-                  className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                  className="field"
                 >
                   <option value="gupshup">Gupshup App (Recommended)</option>
                   <option value="meta">Meta Cloud API (Direct)</option>
@@ -3348,7 +3591,7 @@ export default function GlobalAdminDashboard() {
                 <>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-medium text-ink mb-1">
+                      <label className="block text-xs font-medium text-light mb-1">
                         Gupshup App Name
                       </label>
                       <input
@@ -3358,11 +3601,11 @@ export default function GlobalAdminDashboard() {
                         onChange={(e) =>
                           setMetaForm({ ...metaForm, gupshup_app_name: e.target.value })
                         }
-                        className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                        className="field tnum"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-ink mb-1">
+                      <label className="block text-xs font-medium text-light mb-1">
                         Gupshup App ID (Opt)
                       </label>
                       <input
@@ -3372,13 +3615,13 @@ export default function GlobalAdminDashboard() {
                         onChange={(e) =>
                           setMetaForm({ ...metaForm, gupshup_app_id: e.target.value })
                         }
-                        className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                        className="field tnum"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-ink mb-1">
+                    <label className="block text-xs font-medium text-light mb-1">
                       Source WhatsApp Number (with 91)
                     </label>
                     <input
@@ -3388,12 +3631,12 @@ export default function GlobalAdminDashboard() {
                       onChange={(e) =>
                         setMetaForm({ ...metaForm, gupshup_source_number: e.target.value })
                       }
-                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                      className="field tnum"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-ink mb-1">
+                    <label className="block text-xs font-medium text-light mb-1">
                       Gupshup API Key
                     </label>
                     <input
@@ -3407,14 +3650,14 @@ export default function GlobalAdminDashboard() {
                       onChange={(e) =>
                         setMetaForm({ ...metaForm, gupshup_api_key: e.target.value })
                       }
-                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                      className="field tnum"
                     />
                   </div>
                 </>
               ) : (
                 <>
                   <div>
-                    <label className="block text-xs font-medium text-ink mb-1">
+                    <label className="block text-xs font-medium text-light mb-1">
                       Meta Phone Number ID
                     </label>
                     <input
@@ -3424,12 +3667,12 @@ export default function GlobalAdminDashboard() {
                       onChange={(e) =>
                         setMetaForm({ ...metaForm, phone_number_id: e.target.value })
                       }
-                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                      className="field tnum"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-ink mb-1">
+                    <label className="block text-xs font-medium text-light mb-1">
                       Permanent Meta Access Token
                     </label>
                     <input
@@ -3443,24 +3686,24 @@ export default function GlobalAdminDashboard() {
                       onChange={(e) =>
                         setMetaForm({ ...metaForm, whatsapp_token: e.target.value })
                       }
-                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                      className="field tnum"
                     />
                   </div>
                 </>
               )}
                 </>
               ) : (
-                <div className="p-3 rounded-lg bg-well border border-rule text-[11px] text-ink-muted">
+                <div className="p-3 rounded-lg bg-surface-2 border border-light/10 text-[11px] text-light-muted">
                   Sends from the shared CoachingPulse number. Credentials live in the server
                   environment, so there is nothing to paste for this institute. Switch to
                   the Own name via Gupshup option whenever the school wants its own number.
                 </div>
               )}
 
-              <div className="p-3 rounded-lg bg-well border border-rule text-[11px] space-y-1">
-                <div className="font-medium text-ink">Webhook URL (set inside Gupshup App Settings):</div>
+              <div className="p-3 rounded-lg bg-surface-2 border border-light/10 text-[11px] space-y-1">
+                <div className="font-medium text-light">Webhook URL (set inside Gupshup App Settings):</div>
                 <div className="flex items-center justify-between gap-2">
-                  <code className="font-mono text-stamp-ink truncate">
+                  <code className="tnum text-light truncate">
                     {typeof window !== "undefined"
                       ? `${window.location.origin}/api/whatsapp/webhook`
                       : "/api/whatsapp/webhook"}
@@ -3473,7 +3716,7 @@ export default function GlobalAdminDashboard() {
                         "Webhook URL"
                       )
                     }
-                    className="px-2 py-1 rounded bg-paper border border-rule-strong text-ink font-medium shrink-0"
+                    className="px-2 py-1 rounded bg-deep border border-light/20 text-light font-medium shrink-0"
                   >
                     Copy
                   </button>
@@ -3484,7 +3727,7 @@ export default function GlobalAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setMetaModalInst(null)}
-                  className="flex-1 min-h-[44px] bg-well hover:bg-rule text-ink rounded-lg text-xs font-medium border border-rule-strong"
+                  className="flex-1 min-h-[44px] bg-surface-2 hover:bg-surface-3 text-light rounded-lg text-xs font-medium border border-light/20"
                 >
                   Cancel
                 </button>
@@ -3507,15 +3750,15 @@ export default function GlobalAdminDashboard() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="invite-result-title"
-          className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 modal-fade"
+          className="fixed inset-0 z-50 bg-deep/80 flex items-start sm:items-center justify-center p-4 overflow-y-auto modal-fade"
         >
-          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
-            <div className="flex justify-between items-start border-b border-rule pb-3">
+          <div className="w-full rounded-[10px] border border-light/15 bg-surface-1 max-w-md p-6 space-y-4 my-auto max-h-[90vh] overflow-y-auto shadow-modal">
+            <div className="flex justify-between items-start border-b border-light/10 pb-3">
               <div>
-                <h3 id="invite-result-title" className="font-serif font-medium text-lg text-ink">
+                <h3 id="invite-result-title" className="text-[22px] font-extrabold tracking-[-0.02em] text-light">
                   Admin Setup Link Ready
                 </h3>
-                <p className="text-xs text-ink-muted mt-0.5">
+                <p className="text-xs text-light-muted mt-0.5">
                   {inviteResultModal.instituteName} · {inviteResultModal.email}
                 </p>
               </div>
@@ -3523,13 +3766,13 @@ export default function GlobalAdminDashboard() {
                 type="button"
                 aria-label="Close modal"
                 onClick={() => setInviteResultModal(null)}
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-well"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md text-light-muted hover:text-light hover:bg-surface-2"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-3 bg-paper border border-rule rounded-lg font-mono text-[11px] break-all text-ink max-h-28 overflow-y-auto">
+            <div className="p-3 bg-deep border border-light/10 rounded-lg tnum text-[11px] break-all text-light max-h-28 overflow-y-auto">
               {inviteResultModal.link}
             </div>
 
@@ -3537,7 +3780,7 @@ export default function GlobalAdminDashboard() {
               <button
                 type="button"
                 onClick={() => handleCopyText(inviteResultModal.link, "Setup Link")}
-                className="min-h-[44px] px-3 bg-well hover:bg-rule text-ink rounded-lg text-xs font-medium border border-rule-strong inline-flex items-center justify-center gap-1.5"
+                className="min-h-[44px] px-3 bg-surface-2 hover:bg-surface-3 text-light rounded-lg text-xs font-medium border border-light/20 inline-flex items-center justify-center gap-1.5"
               >
                 <Copy className="w-3.5 h-3.5" />
                 <span>Copy Link</span>
@@ -3557,444 +3800,14 @@ export default function GlobalAdminDashboard() {
         </div>
       )}
 
-      {/* --- MODAL: ONBOARD NEW INSTITUTE --- */}
-      {showOnboardModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="onboard-modal-title"
-          className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 overflow-y-auto modal-fade"
-        >
-          <div className="panel-strong w-full max-w-lg p-6 space-y-4 my-8 shadow-sheet-lg">
-            <div className="flex justify-between items-start border-b border-rule pb-3">
-              <div>
-                <h3 id="onboard-modal-title" className="font-serif font-medium text-lg text-ink">
-                  Onboard Coaching Institute
-                </h3>
-                <p className="text-xs text-ink-muted mt-0.5">
-                  Automated tenant provisioning with isolated RLS partition and default batch
-                </p>
-              </div>
-              <button
-                type="button"
-                aria-label="Close modal"
-                onClick={() => setShowOnboardModal(false)}
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-well"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {onboardError && (
-              <div className="p-3 bg-terracotta-soft border border-terracotta/25 rounded-lg text-xs text-terracotta-ink flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{onboardError}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleOnboard} className="space-y-4">
-              <div className="space-y-3">
-                <h4 className="text-[11px] font-mono uppercase tracking-wider text-stamp-ink">
-                  Institute Details
-                </h4>
-                <div>
-                  <label className="block text-xs font-medium text-ink mb-1">Institute Name</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="e.g. Sankalp Science Academy"
-                    value={onboardForm.name}
-                    onChange={(e) => setOnboardForm({ ...onboardForm, name: e.target.value })}
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-ink mb-1">Plan Tier</label>
-                    <select
-                      value={onboardForm.plan_tier}
-                      onChange={(e) => setOnboardForm({ ...onboardForm, plan_tier: e.target.value })}
-                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
-                    >
-                      <option value="starter">Starter (500 msgs)</option>
-                      <option value="growth">Growth (2,000 msgs)</option>
-                      <option value="pro">Pro (5,000 msgs)</option>
-                      <option value="enterprise">Enterprise (15,000 msgs)</option>
-                      <option value="custom">Custom Deal</option>
-                    </select>
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-ink mb-1">
-                      Custom Limit (Optional)
-                    </label>
-                    <input
-                      type="number"
-                      placeholder="Blank for default"
-                      value={onboardForm.msg_limit_override}
-                      onChange={(e) =>
-                        setOnboardForm({ ...onboardForm, msg_limit_override: e.target.value })
-                      }
-                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono tnum text-ink focus:outline-none focus:border-stamp"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-ink mb-1">
-                      Owner / Contact Person
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Rajesh Sharma"
-                      value={onboardForm.contact_person}
-                      onChange={(e) =>
-                        setOnboardForm({ ...onboardForm, contact_person: e.target.value })
-                      }
-                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-ink mb-1">
-                      Contact WhatsApp Number
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="+91 9876543210"
-                      value={onboardForm.contact_whatsapp}
-                      onChange={(e) =>
-                        setOnboardForm({ ...onboardForm, contact_whatsapp: e.target.value })
-                      }
-                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-ink mb-1">
-                      Contact Email (Optional)
-                    </label>
-                    <input
-                      type="email"
-                      placeholder="Defaults to admin email"
-                      value={onboardForm.contact_email}
-                      onChange={(e) =>
-                        setOnboardForm({ ...onboardForm, contact_email: e.target.value })
-                      }
-                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-ink mb-1">
-                      Cycle Start → Renewal
-                    </label>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <input
-                        type="date"
-                        value={onboardForm.current_period_start}
-                        onChange={(e) => {
-                          const s = e.target.value;
-                          setOnboardForm({
-                            ...onboardForm,
-                            current_period_start: s,
-                            current_period_end: advanceBillingMonth(s) || onboardForm.current_period_end,
-                          });
-                        }}
-                        className="w-full bg-paper border border-rule-strong rounded-lg px-2 py-2 text-xs min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
-                      />
-                      <input
-                        type="date"
-                        value={onboardForm.current_period_end}
-                        onChange={(e) =>
-                          setOnboardForm({ ...onboardForm, current_period_end: e.target.value })
-                        }
-                        className="w-full bg-paper border border-rule-strong rounded-lg px-2 py-2 text-xs min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-ink mb-1">Office Phone</label>
-                    <input
-                      type="text"
-                      placeholder="+91 9876543210"
-                      value={onboardForm.contact_phone}
-                      onChange={(e) =>
-                        setOnboardForm({ ...onboardForm, contact_phone: e.target.value })
-                      }
-                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-ink mb-1">
-                      Campus City / Address
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="e.g. Pune, MH"
-                      value={onboardForm.address}
-                      onChange={(e) => setOnboardForm({ ...onboardForm, address: e.target.value })}
-                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-ink mb-1">Invoice Prefix</label>
-                    <input
-                      type="text"
-                      placeholder="INV"
-                      value={onboardForm.invoice_prefix}
-                      onChange={(e) =>
-                        setOnboardForm({ ...onboardForm, invoice_prefix: e.target.value })
-                      }
-                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono uppercase text-ink focus:outline-none focus:border-stamp"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-ink mb-1">Receipt Prefix</label>
-                    <input
-                      type="text"
-                      placeholder="REC"
-                      value={onboardForm.receipt_prefix}
-                      onChange={(e) =>
-                        setOnboardForm({ ...onboardForm, receipt_prefix: e.target.value })
-                      }
-                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono uppercase text-ink focus:outline-none focus:border-stamp"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-3 border-t border-rule pt-3">
-                <h4 className="text-[11px] font-mono uppercase tracking-wider text-stamp-ink">
-                  Director Account Credentials
-                </h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-ink mb-1">Admin Full Name</label>
-                    <input
-                      type="text"
-                      required
-                      placeholder="Rajesh Sharma"
-                      value={onboardForm.admin_name}
-                      onChange={(e) =>
-                        setOnboardForm({ ...onboardForm, admin_name: e.target.value })
-                      }
-                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-medium text-ink mb-1">Admin Email</label>
-                    <input
-                      type="email"
-                      required
-                      placeholder="director@institute.in"
-                      value={onboardForm.email}
-                      onChange={(e) => setOnboardForm({ ...onboardForm, email: e.target.value })}
-                      className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-ink mb-1">
-                    Temporary Password
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    placeholder="Min. 6 characters"
-                    value={onboardForm.password}
-                    onChange={(e) => setOnboardForm({ ...onboardForm, password: e.target.value })}
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
-                  />
-                  <p className="text-[11px] text-ink-muted mt-1">
-                    The director will be prompted to set a permanent password on first sign-in.
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-3 border-t border-rule pt-3">
-                <div className="flex justify-between items-center">
-                  <h4 className="text-[11px] font-mono uppercase tracking-wider text-ochre-ink">
-                    WhatsApp Sender
-                  </h4>
-                  <span className="text-[11px] text-ink-subtle">Hidden from institute</span>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-medium text-ink mb-1">
-                    WhatsApp sending name
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      aria-pressed={onboardForm.whatsapp_sender_mode === "shared"}
-                      onClick={() => setOnboardForm({ ...onboardForm, whatsapp_sender_mode: "shared" })}
-                      className={`text-left px-3 py-2.5 min-h-[44px] rounded-lg border text-xs ${
-                        onboardForm.whatsapp_sender_mode === "shared"
-                          ? "bg-stamp-soft text-stamp-ink border-stamp/40"
-                          : "bg-paper text-ink border-rule-strong hover:border-stamp/40"
-                      }`}
-                    >
-                      <span className="block font-medium">CoachingPulse (shared)</span>
-                      <span className="block text-[11px] mt-0.5 opacity-80">
-                        One verified number, nothing to set up per institute
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={onboardForm.whatsapp_sender_mode === "custom"}
-                      onClick={() => setOnboardForm({ ...onboardForm, whatsapp_sender_mode: "custom" })}
-                      className={`text-left px-3 py-2.5 min-h-[44px] rounded-lg border text-xs ${
-                        onboardForm.whatsapp_sender_mode === "custom"
-                          ? "bg-ochre-soft text-ochre-ink border-ochre/40"
-                          : "bg-paper text-ink border-rule-strong hover:border-ochre/40"
-                      }`}
-                    >
-                      <span className="block font-medium">Own name via Gupshup</span>
-                      <span className="block text-[11px] mt-0.5 opacity-80">
-                        Own number and display name
-                      </span>
-                    </button>
-                  </div>
-                </div>
-
-                {onboardForm.whatsapp_sender_mode === "custom" ? (
-                  <>
-                <div>
-                  <label className="block text-xs font-medium text-ink mb-1">
-                    Own number provider
-                  </label>
-                  <select
-                    value={onboardForm.whatsapp_provider}
-                    onChange={(e) =>
-                      setOnboardForm({ ...onboardForm, whatsapp_provider: e.target.value })
-                    }
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
-                  >
-                    <option value="gupshup">Gupshup App (Dedicated per institute)</option>
-                    <option value="meta">Meta Cloud API (Direct)</option>
-                  </select>
-                </div>
-
-                {onboardForm.whatsapp_provider === "gupshup" ? (
-                  <>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-xs font-medium text-ink mb-1">
-                          Gupshup App Name
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="coachingpulse_apex"
-                          value={onboardForm.gupshup_app_name}
-                          onChange={(e) =>
-                            setOnboardForm({ ...onboardForm, gupshup_app_name: e.target.value })
-                          }
-                          className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-medium text-ink mb-1">
-                          Source WhatsApp Number
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="919876543210"
-                          value={onboardForm.gupshup_source_number}
-                          onChange={(e) =>
-                            setOnboardForm({
-                              ...onboardForm,
-                              gupshup_source_number: e.target.value,
-                            })
-                          }
-                          className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
-                        />
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-ink mb-1">
-                        Gupshup API Key
-                      </label>
-                      <input
-                        type="password"
-                        placeholder="sk_..."
-                        value={onboardForm.gupshup_api_key}
-                        onChange={(e) =>
-                          setOnboardForm({ ...onboardForm, gupshup_api_key: e.target.value })
-                        }
-                        className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
-                      />
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div>
-                      <label className="block text-xs font-medium text-ink mb-1">
-                        Permanent Meta Access Token
-                      </label>
-                      <input
-                        type="password"
-                        placeholder="EAAB..."
-                        value={onboardForm.whatsapp_token}
-                        onChange={(e) =>
-                          setOnboardForm({ ...onboardForm, whatsapp_token: e.target.value })
-                        }
-                        className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-ink mb-1">Phone Number ID</label>
-                      <input
-                        type="text"
-                        placeholder="1092837465..."
-                        value={onboardForm.phone_number_id}
-                        onChange={(e) =>
-                          setOnboardForm({ ...onboardForm, phone_number_id: e.target.value })
-                        }
-                        className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
-                      />
-                    </div>
-                  </>
-                )}
-                  </>
-                ) : (
-                  <div className="p-3 rounded-lg bg-well border border-rule text-[11px] text-ink-muted">
-                    Sends from the shared CoachingPulse number using the server credentials
-                    (META_WHATSAPP_TOKEN and META_PHONE_NUMBER_ID). Nothing to fill in here, and
-                    the institute can be switched to its own number later.
-                  </div>
-                )}
-              </div>
-
-              <div className="flex gap-2 pt-3 border-t border-rule">
-                <button
-                  type="button"
-                  onClick={() => setShowOnboardModal(false)}
-                  className="flex-1 min-h-[44px] bg-well hover:bg-rule text-ink rounded-lg text-xs font-medium border border-rule-strong"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={onboarding}
-                  className="flex-1 min-h-[44px] btn-solid rounded-lg text-xs font-medium disabled:opacity-50"
-                >
-                  {onboarding ? "Provisioning..." : "Provision Institute"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <OnboardInstituteModal
+        isOpen={showOnboardModal}
+        onClose={() => setShowOnboardModal(false)}
+        initialForm={onboardForm}
+        submitting={onboarding}
+        error={onboardError}
+        onSubmit={handleOnboardSubmit}
+      />
 
       {/* --- MODAL: LOG DEMO LEAD --- */}
       {showLogDemoModal && (
@@ -4002,23 +3815,23 @@ export default function GlobalAdminDashboard() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="log-demo-modal-title"
-          className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 modal-fade"
+          className="fixed inset-0 z-50 bg-deep/80 flex items-start sm:items-center justify-center p-4 overflow-y-auto modal-fade"
         >
-          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
-            <div className="flex justify-between items-start border-b border-rule pb-3">
+          <div className="w-full rounded-[10px] border border-light/15 bg-surface-1 max-w-md p-6 space-y-4 my-auto max-h-[90vh] overflow-y-auto shadow-modal">
+            <div className="flex justify-between items-start border-b border-light/10 pb-3">
               <div>
-                <h3 id="log-demo-modal-title" className="font-serif font-medium text-lg text-ink">
+                <h3 id="log-demo-modal-title" className="text-[22px] font-extrabold tracking-[-0.02em] text-light">
                   Log Walkthrough Lead
                 </h3>
-                <p className="text-xs text-ink-muted mt-0.5">
-                  Records an inbound lead via <span className="font-mono">/api/demo-requests</span>
+                <p className="text-xs text-light-muted mt-0.5">
+                  Records an inbound lead via <span className="tnum">/api/demo-requests</span>
                 </p>
               </div>
               <button
                 type="button"
                 aria-label="Close modal"
                 onClick={() => setShowLogDemoModal(false)}
-                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-well"
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md text-light-muted hover:text-light hover:bg-surface-2"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -4026,61 +3839,61 @@ export default function GlobalAdminDashboard() {
 
             <form onSubmit={handleCreateDemoLead} className="space-y-3.5">
               <div>
-                <label className="block text-xs font-medium text-ink mb-1">Institute Name</label>
+                <label className="block text-xs font-medium text-light mb-1">Institute Name</label>
                 <input
                   type="text"
                   required
                   placeholder="e.g. Vidya Coaching Centre"
                   value={demoForm.institute_name}
                   onChange={(e) => setDemoForm({ ...demoForm, institute_name: e.target.value })}
-                  className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                  className="field"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">Contact Name</label>
+                  <label className="block text-xs font-medium text-light mb-1">Contact Name</label>
                   <input
                     type="text"
                     required
                     placeholder="Full name"
                     value={demoForm.contact_name}
                     onChange={(e) => setDemoForm({ ...demoForm, contact_name: e.target.value })}
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                    className="field"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">Phone</label>
+                  <label className="block text-xs font-medium text-light mb-1">Phone</label>
                   <input
                     type="tel"
                     required
                     placeholder="+91 9876543210"
                     value={demoForm.contact_phone}
                     onChange={(e) => setDemoForm({ ...demoForm, contact_phone: e.target.value })}
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] font-mono text-ink focus:outline-none focus:border-stamp"
+                    className="field tnum"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">Email (Optional)</label>
+                  <label className="block text-xs font-medium text-light mb-1">Email (Optional)</label>
                   <input
                     type="email"
                     placeholder="contact@institute.in"
                     value={demoForm.contact_email}
                     onChange={(e) => setDemoForm({ ...demoForm, contact_email: e.target.value })}
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                    className="field"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-ink mb-1">Student Estimate</label>
+                  <label className="block text-xs font-medium text-light mb-1">Student Estimate</label>
                   <select
                     value={demoForm.student_count_estimate}
                     onChange={(e) =>
                       setDemoForm({ ...demoForm, student_count_estimate: e.target.value })
                     }
-                    className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm min-h-[42px] text-ink focus:outline-none focus:border-stamp"
+                    className="field"
                   >
                     <option value="Under 50">Under 50</option>
                     <option value="50-200">50-200</option>
@@ -4091,13 +3904,13 @@ export default function GlobalAdminDashboard() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-ink mb-1">Notes</label>
+                <label className="block text-xs font-medium text-light mb-1">Notes</label>
                 <textarea
                   rows={2}
                   placeholder="Optional walkthrough notes..."
                   value={demoForm.notes}
                   onChange={(e) => setDemoForm({ ...demoForm, notes: e.target.value })}
-                  className="w-full bg-paper border border-rule-strong rounded-lg px-3 py-2 text-base sm:text-sm text-ink focus:outline-none focus:border-stamp"
+                  className="field"
                 />
               </div>
 
@@ -4105,7 +3918,7 @@ export default function GlobalAdminDashboard() {
                 <button
                   type="button"
                   onClick={() => setShowLogDemoModal(false)}
-                  className="flex-1 min-h-[44px] bg-well hover:bg-rule text-ink rounded-lg text-xs font-medium border border-rule-strong"
+                  className="flex-1 min-h-[44px] bg-surface-2 hover:bg-surface-3 text-light rounded-lg text-xs font-medium border border-light/20"
                 >
                   Cancel
                 </button>
@@ -4128,31 +3941,31 @@ export default function GlobalAdminDashboard() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="suspend-modal-title"
-          className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 modal-fade"
+          className="fixed inset-0 z-50 bg-deep/80 flex items-start sm:items-center justify-center p-4 overflow-y-auto modal-fade"
         >
-          <div className="panel-strong w-full max-w-md p-6 space-y-4 shadow-sheet-lg">
+          <div className="w-full rounded-[10px] border border-light/15 bg-surface-1 max-w-md p-6 space-y-4 my-auto max-h-[90vh] overflow-y-auto shadow-modal">
             <div
               className={`w-11 h-11 rounded-lg flex items-center justify-center border ${
                 suspendModalInst.is_active
-                  ? "bg-terracotta-soft border-terracotta/25 text-terracotta-ink"
-                  : "bg-stamp-soft border-stamp/25 text-stamp-ink"
+                  ? "bg-danger-soft border-danger/25 text-danger"
+                  : "bg-accent-soft border-accent/25 text-light"
               }`}
             >
               <AlertTriangle className="w-5 h-5" />
             </div>
 
             <div>
-              <h3 id="suspend-modal-title" className="font-serif font-medium text-lg text-ink">
+              <h3 id="suspend-modal-title" className="text-[22px] font-extrabold tracking-[-0.02em] text-light">
                 {suspendModalInst.is_active
                   ? `Suspend "${suspendModalInst.name}"?`
                   : `Reactivate "${suspendModalInst.name}"?`}
               </h3>
-              <p className="text-xs text-ink-muted mt-1.5 leading-relaxed">
+              <p className="text-xs text-light-muted mt-1.5 leading-relaxed">
                 {suspendModalInst.is_active ? (
                   <>
                     Suspending this institute will immediately block staff and admin logins and
                     pause scheduled automated dispatches.{" "}
-                    <strong className="text-ink">No student or fee data will be deleted.</strong>{" "}
+                    <strong className="text-light">No student or fee data will be deleted.</strong>{" "}
                     You can reactivate anytime.
                   </>
                 ) : (
@@ -4168,30 +3981,25 @@ export default function GlobalAdminDashboard() {
               <button
                 type="button"
                 onClick={() => setSuspendModalInst(null)}
-                className="flex-1 min-h-[44px] bg-well hover:bg-rule text-ink rounded-lg text-xs font-medium border border-rule-strong"
+                className="flex-1 min-h-[44px] bg-surface-2 hover:bg-surface-3 text-light rounded-lg text-xs font-medium border border-light/20"
               >
                 Cancel
               </button>
-              <button
-                type="button"
+              <HoldToConfirm
+                onConfirm={() => executeToggleInstitute(suspendModalInst)}
                 disabled={suspending}
-                onClick={() => executeToggleInstitute(suspendModalInst)}
-                className={`flex-1 min-h-[44px] rounded-lg text-xs font-medium text-white disabled:opacity-50 ${
-                  suspendModalInst.is_active
-                    ? "bg-terracotta hover:opacity-90"
-                    : "bg-stamp hover:bg-stamp-hover"
-                }`}
+                className="flex-1"
               >
                 {suspending
                   ? "Updating..."
                   : suspendModalInst.is_active
-                  ? "Confirm Suspend"
-                  : "Confirm Reactivate"}
-              </button>
+                  ? "Hold to suspend"
+                  : "Hold to reactivate"}
+              </HoldToConfirm>
             </div>
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

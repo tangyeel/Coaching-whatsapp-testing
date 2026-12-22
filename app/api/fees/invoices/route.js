@@ -49,11 +49,11 @@ function resolveBasePaise(student, { packageId, packageMap, amountPaise }) {
     if (!chosen) return null;
     return { paise: Number(chosen.amount_paise), packageId: chosen.id, packageName: chosen.name };
   }
+  if (amountPaise) return { paise: amountPaise, packageId: null, packageName: null };
   const own = student.fee_package_id ? packageMap.get(student.fee_package_id) : null;
   if (own && own.is_active !== false) {
     return { paise: Number(own.amount_paise), packageId: own.id, packageName: own.name };
   }
-  if (amountPaise) return { paise: amountPaise, packageId: null, packageName: null };
   if (Number(student.monthly_fee_paise) > 0) {
     return { paise: Number(student.monthly_fee_paise), packageId: null, packageName: null };
   }

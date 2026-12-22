@@ -22,6 +22,10 @@ const ORDER = [
   "supabase/migrations/20261201_fee_packages_gst_multi_batch.sql",
   "supabase/migrations/20261202_document_numbers.sql",
   "supabase/migrations/20261203_whatsapp_sender_mode.sql",
+  "supabase/migrations/20261215_security_cleanup.sql",
+  "supabase/migrations/20261216_admin_whatsapp_numbers.sql",
+  "supabase/migrations/20261220_institutes_plan_tier_fkey.sql",
+  "supabase/migrations/20261221_yearly_credit_plans.sql",
   "supabase/seed.sql",
 ];
 

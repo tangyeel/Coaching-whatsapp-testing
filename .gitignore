@@ -30,3 +30,6 @@ Thumbs.db
 # Local database dumps from `npm run backup`
 backups/
 *.dump
+
+# Supabase CLI temp metadata
+supabase/.temp/

@@ -1,28 +1,11 @@
 import "./globals.css";
-import { Newsreader, Inter, JetBrains_Mono } from "next/font/google";
+import { Gabarito } from "next/font/google";
 import { ToastContainer } from "@/components/Toast";
 
-const newsreader = Newsreader({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  style: ["normal", "italic"],
-  variable: "--font-serif",
-  display: "swap",
-  // Next cannot derive override metrics for Newsreader; leaving the automatic
-  // fallback on fails the build, so the variable falls back to the stack below.
-  adjustFontFallback: false,
-});
-
-const inter = Inter({
-  subsets: ["latin"],
-  variable: "--font-sans",
-  display: "swap",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  variable: "--font-mono",
+// Variable family (400..900) so 500, 600, 700, and 800 render natively without faux bold.
+const gabarito = Gabarito({
+  subsets: ["latin", "latin-ext"],
+  variable: "--font-display",
   display: "swap",
 });
 
@@ -62,29 +45,16 @@ export const viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F1F3FB" },
-    { media: "(prefers-color-scheme: dark)", color: "#0B0D19" },
-  ],
+  themeColor: "#010303",
 };
-
-// Runs before first paint so a dark-mode user never sees a white flash.
-const themeInitScript = `(function(){try{var s=localStorage.getItem("cp-theme");var d=window.matchMedia("(prefers-color-scheme: dark)").matches;if(s==="dark"||(s!=="light"&&d)){document.documentElement.dataset.theme="dark";document.documentElement.style.colorScheme="dark";}}catch(e){}})();`;
 
 export default function RootLayout({ children }) {
   return (
-    <html
-      lang="en"
-      suppressHydrationWarning
-      className={`${newsreader.variable} ${inter.variable} ${jetbrainsMono.variable}`}
-    >
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
-      </head>
-      <body className="bg-paper text-ink font-sans min-h-screen antialiased selection:bg-stamp selection:text-white">
+    <html lang="en" className={gabarito.variable}>
+      <body className="bg-deep text-light font-sans min-h-screen antialiased selection:bg-accent selection:text-deep">
         <a
           href="#main-content"
-          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:border focus:border-rule-strong focus:bg-sheet focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-ink focus:shadow-sheet-lg"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[200] focus:rounded-md focus:border focus:border-light/20 focus:bg-surface-1 focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-light focus:shadow-modal"
         >
           Skip to content
         </a>

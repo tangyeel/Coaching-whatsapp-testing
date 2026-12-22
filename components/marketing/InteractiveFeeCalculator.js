@@ -1,144 +1,139 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Calculator, Check } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { PLANS } from "@/lib/plans";
 
 export default function InteractiveFeeCalculator({ onSelectRecommendedPlan }) {
   const [studentCount, setStudentCount] = useState(120);
   const [batchCount, setBatchCount] = useState(4);
 
-  const estimatedMonthlyMsgs = studentCount * 3;
+  // 3 utility alerts per student per month, 1 credit each, across the year.
+  const estimatedYearlyCredits = studentCount * 3 * 12;
 
   let recommended = PLANS.growth;
-  if (studentCount <= 50 && batchCount <= 2 && estimatedMonthlyMsgs <= 500) {
+  if (
+    studentCount <= PLANS.starter.students &&
+    batchCount <= PLANS.starter.batches &&
+    estimatedYearlyCredits <= PLANS.starter.credits
+  ) {
     recommended = PLANS.starter;
-  } else if (studentCount > 250 || batchCount > 10 || estimatedMonthlyMsgs > 2000) {
+  } else if (
+    studentCount > PLANS.growth.students ||
+    batchCount > PLANS.growth.batches ||
+    estimatedYearlyCredits > PLANS.growth.credits
+  ) {
     recommended = PLANS.pro;
   }
-  if (estimatedMonthlyMsgs > 5000 || studentCount > 1000) {
-    recommended = PLANS.enterprise;
-  }
 
-  const signupHref =
-    recommended.tier === "enterprise"
-      ? "#demo?plan=enterprise"
-      : `/signup?plan=${recommended.tier}`;
+  const signupHref = `/signup?plan=${recommended.tier}`;
 
   return (
-    <section className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-rule">
-      <div className="panel-strong p-6 sm:p-10 ">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-          <div className="lg:col-span-6 space-y-6">
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-1.5 text-xs font-mono font-semibold text-stamp-ink uppercase tracking-wider">
-                <Calculator className="w-3.5 h-3.5" />
-                <span>WhatsApp Quota Estimator</span>
-              </div>
-              <h2 className="font-serif text-2xl sm:text-3xl font-medium text-ink tracking-tight">
-                Estimate your monthly message allowance before choosing a tier
-              </h2>
-              <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
-                Adjust active student count and batches to estimate typical monthly Utility alerts (absent notices, 7d/2d/due reminders, and test results).
-              </p>
-            </div>
+    <section className="border-t border-light/10 bg-surface-1 py-16 sm:py-20">
+      <div className="mx-auto grid max-w-[1280px] grid-cols-1 gap-10 px-5 sm:px-8 lg:grid-cols-12 lg:gap-14 lg:px-12">
+        <div className="lg:col-span-7">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
+            Quota estimator
+          </p>
+          <h2 className="mt-3 max-w-xl text-[28px] font-extrabold leading-[1.08] tracking-[-0.025em] text-light sm:text-[40px]">
+            Estimate your yearly credit allowance
+          </h2>
+          <p className="mt-3 max-w-xl text-sm leading-relaxed text-light-muted sm:text-base">
+            Adjust active students and batches to estimate yearly utility alerts:
+            absent notices, 7d / 2d / due reminders, and test results. Each utility alert costs 1 credit.
+          </p>
 
+          <div className="mt-8 space-y-8">
             <div>
-              <div className="flex items-center justify-between text-xs font-semibold mb-1">
-                <label htmlFor="calc-students" className="text-ink">
-                  Active Students
+              <div className="mb-2 flex items-baseline justify-between gap-4">
+                <label htmlFor="calc-students" className="text-sm font-semibold text-light">
+                  Active students
                 </label>
-                <span className="text-stamp-ink font-mono text-sm font-bold tnum">
-                  {studentCount} Students
-                </span>
+                <span className="text-2xl font-extrabold text-light tnum">{studentCount}</span>
               </div>
-              <div className="min-h-[44px] flex items-center">
-                <input
-                  id="calc-students"
-                  type="range"
-                  min="20"
-                  max="800"
-                  step="10"
-                  value={studentCount}
-                  onChange={(e) => setStudentCount(Number(e.target.value))}
-                  className="w-full h-2 bg-well rounded-lg cursor-pointer accent-stamp"
-                />
-              </div>
-              <div className="flex justify-between text-[11px] text-ink-subtle font-mono tnum">
+              <input
+                id="calc-students"
+                type="range"
+                min="20"
+                max="1500"
+                step="10"
+                value={studentCount}
+                onChange={(e) => setStudentCount(Number(e.target.value))}
+                className="h-11 w-full cursor-pointer accent-[color:var(--accent)]"
+                style={{ accentColor: "var(--accent)" }}
+              />
+              <div className="flex justify-between text-[11px] text-light-subtle tnum">
                 <span>20</span>
-                <span>400</span>
-                <span>800</span>
+                <span>750</span>
+                <span>1,500</span>
               </div>
             </div>
 
             <div>
-              <div className="flex items-center justify-between text-xs font-semibold mb-1">
-                <label htmlFor="calc-batches" className="text-ink">
-                  Active Batches
+              <div className="mb-2 flex items-baseline justify-between gap-4">
+                <label htmlFor="calc-batches" className="text-sm font-semibold text-light">
+                  Active batches
                 </label>
-                <span className="text-ink font-mono text-sm font-bold tnum">
-                  {batchCount} {batchCount === 1 ? "Batch" : "Batches"}
-                </span>
+                <span className="text-2xl font-extrabold text-light tnum">{batchCount}</span>
               </div>
-              <div className="min-h-[44px] flex items-center">
-                <input
-                  id="calc-batches"
-                  type="range"
-                  min="1"
-                  max="20"
-                  step="1"
-                  value={batchCount}
-                  onChange={(e) => setBatchCount(Number(e.target.value))}
-                  className="w-full h-2 bg-well rounded-lg cursor-pointer accent-stamp"
-                />
-              </div>
-              <div className="flex justify-between text-[11px] text-ink-subtle font-mono tnum">
+              <input
+                id="calc-batches"
+                type="range"
+                min="1"
+                max="20"
+                step="1"
+                value={batchCount}
+                onChange={(e) => setBatchCount(Number(e.target.value))}
+                className="h-11 w-full cursor-pointer"
+                style={{ accentColor: "var(--accent)" }}
+              />
+              <div className="flex justify-between text-[11px] text-light-subtle tnum">
                 <span>1</span>
                 <span>10</span>
                 <span>20</span>
               </div>
             </div>
           </div>
+        </div>
 
-          <div className="lg:col-span-6 bg-paper border border-rule rounded-lg p-6 space-y-5">
-            <div className="flex items-start justify-between gap-4 pb-4 border-b border-rule">
-              <div>
-                <span className="text-[11px] font-mono uppercase tracking-wider text-ink-muted block">
-                  Recommended Plan
-                </span>
-                <div className="font-serif text-2xl font-medium text-ink mt-0.5">
-                  {recommended.name}
-                </div>
+        <div className="min-w-0 lg:col-span-5">
+          <div className="rounded-[10px] border border-light/10 border-t-2 border-t-accent bg-deep p-5 sm:p-6">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
+              Recommended plan
+            </span>
+            <div className="mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+              <div className="min-w-0 text-[26px] font-extrabold leading-none tracking-[-0.03em] text-light sm:text-[32px]">
+                {recommended.name}
               </div>
-              <div className="text-right">
-                <div className="text-2xl font-bold text-ink tnum">
+              <div className="shrink-0 text-right tnum">
+                <div className="text-xl font-extrabold text-light sm:text-2xl">
                   ₹{recommended.price_inr.toLocaleString("en-IN")}
-                  <span className="text-xs font-normal text-ink-muted">/mo</span>
+                  <span className="text-xs font-medium text-light-muted">/yr</span>
                 </div>
-                <span className="text-[11px] text-ink-muted block">+ 18% GST</span>
+                <span className="block text-[11px] text-light-muted">+ 18% GST</span>
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 text-xs tnum">
-              <div className="p-3 panel">
-                <span className="text-ink-muted block">Estimated Monthly Dispatch</span>
-                <span className="font-mono font-bold text-ink text-base mt-0.5 block">
-                  ~{estimatedMonthlyMsgs.toLocaleString("en-IN")} msgs
-                </span>
+            <dl className="mt-5 grid grid-cols-1 border-y border-light/10 text-xs tnum min-[380px]:grid-cols-2">
+              <div className="min-w-0 py-3.5 min-[380px]:pr-4">
+                <dt className="text-light-muted">Estimated yearly alerts</dt>
+                <dd className="mt-1 text-base font-extrabold text-light sm:text-lg">
+                  ~{estimatedYearlyCredits.toLocaleString("en-IN")} credits
+                </dd>
               </div>
-              <div className="p-3 panel">
-                <span className="text-ink-muted block">Plan Included Allowance</span>
-                <span className="font-mono font-bold text-stamp-ink text-base mt-0.5 block">
-                  {recommended.quota.toLocaleString("en-IN")} msgs/mo
-                </span>
+              <div className="min-w-0 border-t border-light/10 py-3.5 min-[380px]:border-l min-[380px]:border-t-0 min-[380px]:pl-4">
+                <dt className="text-light-muted">Included allowance</dt>
+                <dd className="mt-1 text-base font-extrabold text-light sm:text-lg">
+                  {recommended.credits.toLocaleString("en-IN")} credits/yr
+                </dd>
               </div>
-            </div>
+            </dl>
 
-            <ul className="space-y-1.5 text-xs text-ink-muted">
-              {recommended.features.slice(0, 3).map((feat, idx) => (
-                <li key={idx} className="flex items-center gap-2">
-                  <Check className="w-3.5 h-3.5 text-stamp-ink shrink-0" />
-                  <span>{feat}</span>
+            <ul className="mt-5 space-y-2 text-xs text-light-muted">
+              {recommended.features.slice(1, 4).map((feat, idx) => (
+                <li key={idx} className="flex items-start gap-2">
+                  <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+                  <span className="min-w-0">{feat}</span>
                 </li>
               ))}
             </ul>
@@ -146,15 +141,15 @@ export default function InteractiveFeeCalculator({ onSelectRecommendedPlan }) {
             <Link
               href={signupHref}
               onClick={() => onSelectRecommendedPlan && onSelectRecommendedPlan(recommended.label)}
-              className="btn-folio w-full min-h-[46px] px-4 rounded-lg btn-solid font-semibold text-xs sm:text-sm flex items-center justify-center gap-2"
+              className="mt-6 inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-md bg-light px-4 text-sm font-bold text-deep hover:bg-light/90"
             >
-              <span>
-                {recommended.tier === "enterprise"
-                  ? "Book Walkthrough for Enterprise"
-                  : `Start Trial on ${recommended.label} Plan`}
-              </span>
-              <ArrowRight className="w-4 h-4" />
+              <span>Start {recommended.label}</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
+
+            <p className="mt-3 text-[11px] text-light-subtle">
+              Estimate only. 3 utility alerts per student per month, 1 credit each. Announcements are paused.
+            </p>
           </div>
         </div>
       </div>

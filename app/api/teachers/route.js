@@ -19,7 +19,13 @@ async function handleGET(request) {
     .order("full_name", { ascending: true });
 
   if (error) return Response.json({ error: error.message }, { status: 500 });
-  return Response.json({ data: data || [] });
+  const mapped = (data || []).map((teacher) => ({
+    ...teacher,
+    assigned_batches: (teacher.teacher_batch_assignments || [])
+      .map((a) => a.batches)
+      .filter(Boolean),
+  }));
+  return Response.json({ data: mapped });
 }
 
 async function handlePOST(request) {

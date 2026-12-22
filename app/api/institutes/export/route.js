@@ -35,7 +35,7 @@ async function handleGET(request) {
     const instituteId = auth.instituteId;
 
     const [students, batches, staff, invoices, payments, jobs, audit] = await Promise.all([
-      fetchAll(admin, "students", "full_name, roll_no, guardian_name, guardian_phone, monthly_fee, is_active, deleted_at, created_at, batch:batches(name)", instituteId),
+      fetchAll(admin, "students", "full_name, roll_no, guardian_name, guardian_phone, monthly_fee_paise, is_active, deleted_at, created_at, batch:batches(name)", instituteId),
       fetchAll(admin, "batches", "name, academic_year, is_active, deleted_at, created_at", instituteId),
       fetchAll(admin, "profiles", "full_name, email, phone, role, is_active, created_at", instituteId),
       fetchAll(admin, "fee_invoices", "invoice_no, title, amount_due, amount_paid, due_date, status, created_at, student:students(full_name, roll_no)", instituteId),
@@ -57,7 +57,7 @@ async function handleGET(request) {
       Batch: s.batch?.name || "Unassigned",
       "Guardian Name": s.guardian_name || "",
       "Guardian Phone": s.guardian_phone || "",
-      "Monthly Fee (INR)": s.monthly_fee ? Number(s.monthly_fee) / 100 : "",
+      "Monthly Fee (INR)": s.monthly_fee_paise ? Number(s.monthly_fee_paise) / 100 : "",
       Active: s.is_active ? "yes" : "no",
       Archived: s.deleted_at ? "yes" : "no",
       Enrolled: (s.created_at || "").slice(0, 10),

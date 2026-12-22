@@ -3,6 +3,9 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { logAudit } from "@/lib/audit";
 import { guardRoute } from "@/lib/monitor.mjs";
 import { nextDocumentNumbers } from "@/lib/documentNumbers.mjs";
+import { dispatchTemplateBatch } from "@/lib/whatsappDispatch";
+import { formatPaymentModeLabel } from "@/lib/feeReceipt.mjs";
+import { formatCurrency, formatDate } from "@/lib/utils";
 
 async function handleGET(request) {
   const auth = await getAuthContext(request);
@@ -114,7 +117,7 @@ async function handlePOST(request) {
   if (auth.isTeacher) return Response.json({ error: "Only institute admins can record payments" }, { status: 403 });
 
   const body = await request.json();
-  const { invoice_id, amount, payment_mode, reference_no, payment_date, notes } = body;
+  const { invoice_id, amount, payment_mode, reference_no, payment_date, notes, send_whatsapp = false } = body;
 
   if (!invoice_id || !amount || !payment_mode) {
     return Response.json({ error: "Invoice ID, amount, and payment mode are required" }, { status: 400 });
@@ -142,6 +145,9 @@ async function handlePOST(request) {
 
   if (invErr || !invoice) {
     return Response.json({ error: "Invoice not found in your institute" }, { status: 404 });
+  }
+  if (invoice.status === "cancelled") {
+    return Response.json({ error: "Cannot record a payment against a cancelled invoice." }, { status: 400 });
   }
 
   // 2. Generate Receipt Number: REC-YYYY-XXXXX
@@ -181,10 +187,70 @@ async function handlePOST(request) {
 
   if (payErr) return Response.json({ error: payErr.message }, { status: 500 });
 
+  let whatsapp = null;
+  if (Boolean(send_whatsapp)) {
+    const guardianPhone = payment.student?.guardian_phone;
+    if (!guardianPhone) {
+      whatsapp = {
+        attempted: false,
+        ok: false,
+        error: "Student has no guardian WhatsApp phone on file.",
+      };
+    } else {
+      try {
+        const { data: fullInstitute } = await admin
+          .from("institutes")
+          .select("*")
+          .eq("id", auth.instituteId)
+          .single();
+
+        if (!fullInstitute) {
+          whatsapp = { attempted: false, ok: false, error: "Institute record not found." };
+        } else {
+          const dispatch = await dispatchTemplateBatch({
+            admin,
+            institute: fullInstitute,
+            templateKey: "fee_paid",
+            templateName: "fee_paid",
+            recipients: [
+              {
+                student_id: payment.student_id,
+                student_name: payment.student?.full_name || "Student",
+                guardian_name: payment.student?.guardian_name || "Parent",
+                guardian_phone: guardianPhone,
+                amount: formatCurrency(payment.amount),
+                payment_mode: formatPaymentModeLabel(payment.payment_mode),
+                payment_date: formatDate(payment.payment_date),
+                receipt_no: receiptNo,
+              },
+            ],
+            createdBy: auth.user.id,
+          });
+          whatsapp = {
+            attempted: true,
+            ok: Boolean(dispatch.ok && dispatch.successCount > 0),
+            successCount: dispatch.successCount || 0,
+            failedCount: dispatch.failedCount || 0,
+            error: dispatch.ok ? null : dispatch.error || "WhatsApp receipt dispatch failed",
+            usedThisMonth: dispatch.usedThisMonth,
+            remaining: dispatch.quotaRemaining ?? dispatch.remaining,
+          };
+        }
+      } catch (waErr) {
+        whatsapp = {
+          attempted: true,
+          ok: false,
+          error: waErr.message || "WhatsApp receipt dispatch failed",
+        };
+      }
+    }
+  }
+
   return Response.json({
     success: true,
     data: payment,
     receipt_no: receiptNo,
+    whatsapp,
     message: "Payment recorded successfully",
   });
 }

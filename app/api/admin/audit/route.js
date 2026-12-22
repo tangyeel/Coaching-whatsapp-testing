@@ -18,8 +18,8 @@ async function handleGET(request) {
 
     const { searchParams } = new URL(request.url);
     const limit = Math.min(100, Math.max(10, parseInt(searchParams.get("limit") || "50", 10)));
-    const targetInstituteId = authContext.isGlobalAdmin && searchParams.get("institute_id")
-      ? searchParams.get("institute_id")
+    const targetInstituteId = authContext.isGlobalAdmin
+      ? searchParams.get("institute_id") || null
       : authContext.profile?.institute_id;
 
     const admin = createAdminClient();

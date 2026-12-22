@@ -1,34 +1,31 @@
 "use client";
 import { useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { Plus, Minus } from "lucide-react";
+import IconSwap from "@/components/ui/IconSwap";
 
 export default function FaqAccordion({ items = [] }) {
   const [openIdx, setOpenIdx] = useState(0);
 
   return (
-    <div className="divide-y divide-rule border-y border-rule">
+    <div className="border-t border-light/10">
       {items.map((item, idx) => {
         const isOpen = openIdx === idx;
         return (
-          <div key={idx} className="py-1">
+          <div key={idx} className="border-b border-light/10">
             <button
               type="button"
               aria-expanded={isOpen}
               aria-controls={`faq-panel-${idx}`}
               onClick={() => setOpenIdx(isOpen ? null : idx)}
-              className="w-full py-4 text-left flex items-center justify-between gap-4 text-ink font-medium text-sm sm:text-base hover:text-stamp-ink "
+              className="flex min-h-[56px] w-full items-center justify-between gap-4 py-4 text-left text-base font-bold text-light sm:text-lg"
             >
               <span>{item.q}</span>
-              <ChevronDown
-                className={`w-4 h-4 shrink-0 text-ink-muted transition-transform duration-150 ${
-                  isOpen ? "rotate-180 text-stamp-ink" : ""
-                }`}
-              />
+              <IconSwap first={Plus} second={Minus} active={isOpen} size={18} className="text-light-muted" />
             </button>
             {isOpen && (
               <div
                 id={`faq-panel-${idx}`}
-                className="pb-4 pr-6 text-xs sm:text-sm text-ink-muted leading-relaxed animate-fade-in"
+                className="faq-panel max-w-[62ch] pb-5 pr-6 text-sm leading-relaxed text-light-muted sm:text-base"
               >
                 {item.a}
               </div>

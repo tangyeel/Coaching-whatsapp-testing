@@ -10,12 +10,12 @@ async function handleGET(request) {
     const { searchParams } = new URL(request.url);
     const keyParam = searchParams.get("key");
 
-    if (cronSecret) {
-      const isAuthorized =
-        authHeader === `Bearer ${cronSecret}` || keyParam === cronSecret;
-      if (!isAuthorized) {
-        return Response.json({ error: "Unauthorized" }, { status: 401 });
-      }
+    if (!cronSecret) {
+      return Response.json({ error: "CRON_SECRET is not configured" }, { status: 503 });
+    }
+    const isAuthorized = authHeader === `Bearer ${cronSecret}` || keyParam === cronSecret;
+    if (!isAuthorized) {
+      return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const admin = createAdminClient();

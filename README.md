@@ -6,7 +6,7 @@
 [![React](https://img.shields.io/badge/React-18-blue?style=for-the-badge&logo=react)](https://react.dev/)
 [![Supabase](https://img.shields.io/badge/Supabase-PostgreSQL%20%2B%20RLS-3ECF8E?style=for-the-badge&logo=supabase)](https://supabase.com/)
 [![TailwindCSS](https://img.shields.io/badge/TailwindCSS-3.4-38B2AC?style=for-the-badge&logo=tailwind-css)](https://tailwindcss.com/)
-[![WhatsApp Business](https://img.shields.io/badge/WhatsApp%20Business-Gupshup%20%2B%20Meta%20fallback-25D366?style=for-the-badge&logo=whatsapp)](https://docs.gupshup.io/)
+[![WhatsApp Business](https://img.shields.io/badge/WhatsApp%20Business-Meta%20Cloud%20API%20%2B%20Gupshup-25D366?style=for-the-badge&logo=whatsapp)](https://docs.gupshup.io/)
 
 ---
 
@@ -51,9 +51,10 @@ This portal transforms routine academic operations into a streamlined, durable, 
 * **WhatsApp Fee Reminders**: Direct single-click WhatsApp reminders dispatched to parents of students with outstanding dues.
 
 ### 5. Resilient WhatsApp Cloud API Engine
-* **Meta Graph API v21.0**: Native Cloud API integration.
+* **Shared sender by default**: Institutes send from the CoachingPulse number through Meta Cloud API v21.0 using server environment credentials (`META_WHATSAPP_TOKEN`, `META_PHONE_NUMBER_ID`). An institute switched to custom mode sends from its own Gupshup app or its own Meta token.
 * **Asynchronous Queue & Idempotency**: Outbound messages are tracked via `message_jobs` and `message_recipients` with unique idempotency keys (`job:student:phone:timestamp`) to prevent duplicate sends on network retries.
 * **Auditable Outbox**: Live log displaying dispatch timestamp, recipient counts, delivery success/failure counts, and error details.
+* **Signed webhooks**: Meta calls are checked with `META_APP_SECRET`; Gupshup calls carry `?token=` checked against `GUPSHUP_WEBHOOK_SECRET`. Both checks fail closed when unset.
 
 ---
 
@@ -97,7 +98,7 @@ flowchart TD
 
 ## 🗄️ Database Schema & RLS Security
 
-The database is built from [supabase/schema.sql](file:///e:/Whatsapp_Production/school-portal/supabase/schema.sql) and includes 13 production tables:
+The database is built from `supabase/setup_all.sql`, the generated bundle of `supabase/schema.sql`, `supabase/schema_v2.sql`, every file in `supabase/migrations/` and `supabase/seed.sql`. It includes these production tables:
 
 | Table | Purpose |
 |---|---|
@@ -122,17 +123,15 @@ The database is built from [supabase/schema.sql](file:///e:/Whatsapp_Production/
 
 ### 1. Database Setup
 1. Create a project on [Supabase](https://supabase.com).
-2. Navigate to **SQL Editor** in your Supabase dashboard.
-3. Paste the contents of `supabase/schema.sql` and click **Run**.
-4. Paste the contents of `supabase/schema_v2.sql` (v2.0 Addendum: Soft Deletes, Quota Governance, Branding & Autopilot) and click **Run**.
-5. Apply every file in `supabase/migrations/` in filename order. They are additive: onboarding, rollover, quota RPCs, alerts, manual trials, the ops round two columns, cron heartbeats, and the fee packages / GST / multi-batch membership tables.
-6. Elevate your primary developer account to `global_admin` using `supabase/seed.sql`:
+2. Open **SQL Editor** in your Supabase dashboard.
+3. Paste the contents of `supabase/setup_all.sql` and click **Run**. It is safe to rerun. After editing a migration, regenerate the bundle with `npm run db:bundle`.
+4. Elevate your primary developer account to `global_admin` using `supabase/seed.sql`:
    ```sql
    SELECT public.make_global_admin('your-email@example.com');
    ```
 
 ### 2. Environment Variables
-Create a `.env.local` file in the root directory:
+Create a `.env.local` file in the root directory. Copy `.env.example` for the full list. The core values are:
 ```env
 NEXT_PUBLIC_SUPABASE_URL=https://<your-project-id>.supabase.co
 NEXT_PUBLIC_SUPABASE_ANON_KEY=<your-anon-key>
@@ -141,8 +140,17 @@ SUPABASE_SERVICE_ROLE_KEY=<your-service-role-key>
 # Supabase Supavisor Transaction Pooler (Port 6543) for scaled serverless execution
 SUPABASE_DB_URL=postgresql://postgres.[ref]:[password]@aws-0-ap-south-1.pooler.supabase.com:6543/postgres
 
-# Cron Secret for automated keepalive and fee reminder crons
+# Required. Cron routes and /api/ping reject calls while this is empty.
 CRON_SECRET=your_super_secret_cron_token
+
+# Shared CoachingPulse sender (Meta Cloud API)
+META_WHATSAPP_TOKEN=
+META_PHONE_NUMBER_ID=
+
+# Webhook checks (both fail closed when empty)
+WHATSAPP_VERIFY_TOKEN=
+META_APP_SECRET=
+GUPSHUP_WEBHOOK_SECRET=
 
 # Platform Support Email (shown on upgrade prompts)
 NEXT_PUBLIC_SUPPORT_EMAIL=support@yourportal.com
@@ -171,7 +179,7 @@ npm run start
 
 1. Push this repository to GitHub.
 2. Import the project into [Vercel](https://vercel.com).
-3. Add the environment variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and `CRON_SECRET`.
+3. Add the environment variables from `.env.example`: Supabase keys, `CRON_SECRET`, the shared sender credentials, and the webhook secrets.
 4. Deploy! The included `vercel.json` configures two serverless cron jobs (within Vercel Hobby's 2-cron limit):
    * **Fee Reminder Autopilot**: Daily at 12:00 PM IST (06:30 UTC) (`/api/cron/fee-reminders`) to auto-dispatch due-date fee notices and 7-day overdue nudges.
    * **Daily Maintenance**: Daily at 12:30 PM IST (07:00 UTC) (`/api/cron/daily`) to run monthly/custom quota cycle rollover (`reset-quota`) and 90/365-day retention pruning + stale-cron Telegram heartbeat checks (`prune`). Those endpoints (`/api/cron/reset-quota`, `/api/cron/prune`) remain individually callable too.

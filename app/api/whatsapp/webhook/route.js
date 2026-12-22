@@ -1,11 +1,18 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { parseIntent, buildInboundReply } from "@/lib/replyHandler";
+import { parseIntent, buildInboundReply } from "@/lib/replyHandler.mjs";
+import { isVerifiedAdminNumber, respondToAdminMessage } from "@/lib/adminWhatsAppBot.mjs";
 import {
   getSharedSenderConfig,
   resolveProviderConfig,
+  sendWhatsAppDocumentReply,
   sendWhatsAppTextReply,
 } from "@/lib/whatsapp";
+import {
+  buildReportCardUrl,
+  resolvePublicBaseUrl,
+  resolveReportSecret,
+} from "@/lib/reportCardLink.mjs";
 import { findInstituteForSharedInbound } from "@/lib/inboundRouting.mjs";
 import { safeCompare, verifyWebhookSignature } from "@/lib/whatsappSignature.mjs";
 import { recordProviderAlert } from "@/lib/alerts.mjs";
@@ -13,11 +20,11 @@ import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
 
+// Fallback used only when the dedupe table cannot be reached.
 const seenMessageIds = new Map();
 const SEEN_TTL_MS = 10 * 60 * 1000;
 
-function rememberMessage(id) {
-  if (!id) return false;
+function rememberMessageInMemory(id) {
   const now = Date.now();
   for (const [key, at] of seenMessageIds) {
     if (now - at > SEEN_TTL_MS) seenMessageIds.delete(key);
@@ -25,6 +32,66 @@ function rememberMessage(id) {
   if (seenMessageIds.has(id)) return true;
   seenMessageIds.set(id, now);
   return false;
+}
+
+/**
+ * Claims a message id in the database so every serverless instance sees the
+ * same answer. The primary key on message_id makes the insert atomic. Returns
+ * true when the id was already handled.
+ */
+async function rememberMessage(admin, id) {
+  if (!id) return false;
+  const key = String(id);
+  try {
+    const { error } = await admin
+      .from("whatsapp_webhook_events")
+      .insert({ message_id: key });
+    if (!error) return false;
+    if (error.code === "23505") return true;
+  } catch {
+    // Fall through to the in-memory guard when the table is unavailable.
+  }
+  return rememberMessageInMemory(key);
+}
+
+async function sendAdminReply(recipientPhone, text) {
+  const shared = getSharedSenderConfig();
+  const providerConfig = {
+    ...shared,
+    provider: "meta",
+    senderMode: "shared",
+    senderLabel: shared.label,
+  };
+  if (!providerConfig.configured) {
+    await reportFailure(
+      "Admin WhatsApp reply skipped",
+      new Error("Shared sender is not configured"),
+      { severity: "warning" }
+    );
+    return;
+  }
+  try {
+    await sendWhatsAppTextReply({ providerConfig, recipientPhone, text });
+  } catch (err) {
+    await reportFailure("Admin WhatsApp reply failed", err, { severity: "warning" });
+  }
+}
+
+/**
+ * Gupshup does not sign webhooks, so the callback URL carries a shared secret
+ * (`?token=...`) that must match GUPSHUP_WEBHOOK_SECRET. Fails closed when unset.
+ */
+function checkGupshupToken(request) {
+  const secret = process.env.GUPSHUP_WEBHOOK_SECRET;
+  if (!secret) {
+    return { ok: false, status: 503, error: "Gupshup webhook secret is not configured" };
+  }
+  const { searchParams } = new URL(request.url);
+  const token = searchParams.get("token") || request.headers.get("x-gupshup-token") || "";
+  if (!safeCompare(token, secret)) {
+    return { ok: false, status: 403, error: "Invalid webhook token" };
+  }
+  return { ok: true };
 }
 
 /**
@@ -58,7 +125,7 @@ function readInboundMessage(msg) {
   return null;
 }
 
-async function handleInboundText(admin, institute, senderPhone, textContent) {
+async function handleInboundText(admin, institute, senderPhone, textContent, requestUrl = "") {
   if (!institute || institute.is_active === false || institute.billing_status === "stopped") return;
 
   const cleanedPhone = String(senderPhone || "").replace(/\D/g, "");
@@ -75,6 +142,7 @@ async function handleInboundText(admin, institute, senderPhone, textContent) {
   const student = matchedStudents?.[0] || null;
   let invoices = [];
   let attendanceRecords = [];
+  let assessmentResults = [];
 
   if (student) {
     const { data: invs } = await admin
@@ -91,18 +159,58 @@ async function handleInboundText(admin, institute, senderPhone, textContent) {
       .order("created_at", { ascending: false })
       .limit(30);
     attendanceRecords = atts || [];
+
+    const { data: results } = await admin
+      .from("assessment_results")
+      .select("marks_obtained, grade, assessment:assessments(id, title, subject, max_marks, date)")
+      .eq("student_id", student.id);
+    assessmentResults = [...(results || [])].sort((a, b) =>
+      String(b.assessment?.date || "").localeCompare(String(a.assessment?.date || ""))
+    );
   }
 
   const intent = parseIntent(textContent);
+  const providerConfig = resolveProviderConfig(institute);
+
+  // REPORT sends the printable report card as a free-form PDF document reply.
+  // If the link cannot be built or WhatsApp rejects the file, the text report
+  // below still answers the parent.
+  if (intent === "report" && student && assessmentResults.length > 0 && providerConfig.configured) {
+    const link = buildReportCardUrl({
+      baseUrl: resolvePublicBaseUrl(process.env, requestUrl),
+      studentId: student.id,
+      instituteId: institute.id,
+      secret: resolveReportSecret(process.env),
+    });
+    if (link) {
+      try {
+        const filename = `report-card-${String(student.full_name || "student")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "") || "student"}.pdf`;
+        const docResponse = await sendWhatsAppDocumentReply({
+          providerConfig,
+          recipientPhone: senderPhone,
+          link,
+          filename,
+          caption: `Report card for ${student.full_name} from ${institute.name || "your institute"}.`,
+        });
+        if (docResponse && docResponse.ok) return;
+      } catch (docErr) {
+        await reportFailure("Report card document reply failed", docErr, { severity: "warning" });
+      }
+    }
+  }
+
   const replyText = buildInboundReply({
     intent,
     student,
     institute,
     invoices,
     attendanceRecords,
+    assessmentResults,
   });
 
-  const providerConfig = resolveProviderConfig(institute);
   if (providerConfig.configured) {
     try {
       await sendWhatsAppTextReply({
@@ -143,7 +251,7 @@ async function updateDeliveryStatus(admin, institute, { messageId, status, error
       alertType: "delivery_failed",
       severity: "warning",
       recipientPhone,
-      message: `${institute?.name || "Institute"}: Delivery failed (${recipientPhone || "unknown"}) — ${errorMessage || "Provider rejected message"}`,
+      message: `${institute?.name || "Institute"}: Delivery failed (${recipientPhone || "unknown"}) - ${errorMessage || "Provider rejected message"}`,
       metadata: { messageId },
     });
   }
@@ -201,6 +309,11 @@ async function handlePOST(request) {
     // BRANCH 1: GUPSHUP WEBHOOK PAYLOAD (v2: { app, type, payload })
     // ------------------------------------------------------------------
     if (body.app && (body.type === "message" || body.type === "message-event")) {
+      const tokenCheck = checkGupshupToken(request);
+      if (!tokenCheck.ok) {
+        return new Response(tokenCheck.error, { status: tokenCheck.status });
+      }
+
       const { data: inst } = await admin
         .from("institutes")
         .select("*")
@@ -209,11 +322,14 @@ async function handlePOST(request) {
 
       if (body.type === "message") {
         const msgId = body.payload?.id;
-        if (!rememberMessage(msgId)) {
+        if (!(await rememberMessage(admin, msgId))) {
           const senderPhone = body.payload?.sender?.phone || body.payload?.source;
           const textContent = body.payload?.payload?.text || body.payload?.text || "";
-          if (inst && senderPhone && textContent) {
-            await handleInboundText(admin, inst, senderPhone, textContent);
+          if (senderPhone && textContent && (await isVerifiedAdminNumber(admin, senderPhone))) {
+            const replyText = await respondToAdminMessage(admin, textContent);
+            await sendAdminReply(senderPhone, replyText);
+          } else if (inst && senderPhone && textContent) {
+            await handleInboundText(admin, inst, senderPhone, textContent, request.url);
           }
         }
       } else if (body.type === "message-event") {
@@ -236,11 +352,12 @@ async function handlePOST(request) {
     // BRANCH 2: META CLOUD API WEBHOOK PAYLOAD
     // ------------------------------------------------------------------
     const appSecret = process.env.META_APP_SECRET;
-    if (appSecret) {
-      const signature = request.headers.get("x-hub-signature-256");
-      if (!verifyWebhookSignature(appSecret, rawBody, signature)) {
-        return new Response("Invalid signature", { status: 403 });
-      }
+    if (!appSecret) {
+      return new Response("Meta webhook secret is not configured", { status: 503 });
+    }
+    const signature = request.headers.get("x-hub-signature-256");
+    if (!verifyWebhookSignature(appSecret, rawBody, signature)) {
+      return new Response("Invalid signature", { status: 403 });
     }
 
     if (body.object === "whatsapp_business_account") {
@@ -282,14 +399,20 @@ async function handlePOST(request) {
           for (const msg of value.messages || []) {
             const inbound = readInboundMessage(msg);
             if (!inbound) continue; // media, reactions, location: nothing to answer
-            if (rememberMessage(msg.id)) continue;
+            if (await rememberMessage(admin, msg.id)) continue;
+
+            if (await isVerifiedAdminNumber(admin, msg.from)) {
+              const replyText = await respondToAdminMessage(admin, inbound.text);
+              await sendAdminReply(msg.from, replyText);
+              continue;
+            }
 
             const targetInstitute = onSharedNumber
               ? await resolveSharedInstitute(admin, msg.from)
               : institute;
 
             if (targetInstitute) {
-              await handleInboundText(admin, targetInstitute, msg.from, inbound.text);
+              await handleInboundText(admin, targetInstitute, msg.from, inbound.text, request.url);
             } else if (onSharedNumber) {
               console.warn(
                 `[WhatsApp webhook] Shared number: no single institute owns ${msg.from}`

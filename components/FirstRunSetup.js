@@ -1,11 +1,11 @@
 "use client";
 import { useState } from "react";
-import { Layers, UserPlus, ArrowRight, Sparkles } from "lucide-react";
+import { Layers, UserPlus, ArrowRight } from "lucide-react";
 import { currentAcademicYear } from "@/lib/academicYear.mjs";
 
 /**
  * Shown once a self-signup institute has no batches. Enrollment needs a batch,
- * so this card creates the first one inline and then points at the roster.
+ * so this block creates the first one inline and then points at the roster.
  */
 export default function FirstRunSetup({ onBatchCreated, onNavigate }) {
   const [name, setName] = useState("");
@@ -40,23 +40,24 @@ export default function FirstRunSetup({ onBatchCreated, onNavigate }) {
   }
 
   return (
-    <div className="panel p-5 sm:p-6 space-y-4 border-l-[3px] border-l-stamp">
-      <div className="flex items-start gap-3">
-        <div className="w-10 h-10 rounded-md bg-stamp-soft text-stamp-ink flex items-center justify-center shrink-0">
-          <Sparkles className="w-5 h-5" />
-        </div>
-        <div>
-          <h2 className="font-serif text-lg font-medium text-ink">Start with your first batch</h2>
-          <p className="text-xs text-ink-muted mt-0.5">
-            Students belong to a batch, so create one first. It takes a few seconds, then you can
-            enroll students or import your roster.
-          </p>
-        </div>
-      </div>
+    <section className="border-y border-light/10 py-6">
+      <h2 className="text-[28px] font-extrabold leading-tight tracking-[-0.02em] text-light sm:text-[36px]">
+        Start with your first batch.
+      </h2>
+      <p className="mt-2 max-w-2xl text-sm text-light-muted">
+        Students belong to a batch, so create one first. It takes a few seconds, then you can
+        enroll students or import your roster.
+      </p>
 
-      <form onSubmit={handleCreate} className="grid grid-cols-1 sm:grid-cols-[1fr_11rem_auto] gap-2 items-end">
+      <form
+        onSubmit={handleCreate}
+        className="mt-5 grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_11rem_auto]"
+      >
         <div>
-          <label htmlFor="first-run-batch" className="block text-xs font-semibold text-ink mb-1">
+          <label
+            htmlFor="first-run-batch"
+            className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted"
+          >
             Batch name
           </label>
           <input
@@ -66,11 +67,14 @@ export default function FirstRunSetup({ onBatchCreated, onNavigate }) {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Class 10 Morning"
-            className="w-full bg-paper border border-rule-strong rounded-md px-3 min-h-[44px] text-base sm:text-sm text-ink focus:outline-none focus:border-stamp"
+            className="field"
           />
         </div>
         <div>
-          <label htmlFor="first-run-year" className="block text-xs font-semibold text-ink mb-1">
+          <label
+            htmlFor="first-run-year"
+            className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted"
+          >
             Academic year
           </label>
           <input
@@ -78,39 +82,43 @@ export default function FirstRunSetup({ onBatchCreated, onNavigate }) {
             type="text"
             value={year}
             onChange={(e) => setYear(e.target.value)}
-            className="w-full bg-paper border border-rule-strong rounded-md px-3 min-h-[44px] text-base sm:text-sm font-mono text-ink focus:outline-none focus:border-stamp"
+            className="field tnum"
           />
         </div>
         <button
           type="submit"
           disabled={saving || !name.trim()}
-          className="min-h-[44px] px-4 btn-solid rounded-md text-xs font-semibold disabled:opacity-50"
+          className="btn-primary"
         >
           {saving ? "Creating..." : "Create batch"}
         </button>
       </form>
 
-      {error && <p className="text-xs text-terracotta-ink">{error}</p>}
+      {error && (
+        <p className="mt-2 text-sm text-danger" role="alert">
+          {error}
+        </p>
+      )}
 
-      <div className="flex flex-wrap gap-2 pt-1 border-t border-rule">
+      <div className="mt-5 flex flex-wrap gap-2 border-t border-light/10 pt-4">
         <button
           type="button"
           onClick={() => onNavigate?.("students")}
-          className="inline-flex items-center gap-1.5 min-h-[44px] px-3 text-xs font-semibold text-ink bg-paper border border-rule-strong rounded-md"
+          className="btn-secondary"
         >
-          <UserPlus className="w-3.5 h-3.5 text-stamp-ink" />
-          Enroll or import students
+          <UserPlus className="h-4 w-4" aria-hidden="true" />
+          <span>Enroll or import students</span>
         </button>
         <button
           type="button"
           onClick={() => onNavigate?.("batches")}
-          className="inline-flex items-center gap-1.5 min-h-[44px] px-3 text-xs font-semibold text-stamp-ink"
+          className="inline-flex min-h-[48px] items-center gap-1.5 px-2 text-sm font-semibold text-light-muted hover:text-light"
         >
-          <Layers className="w-3.5 h-3.5" />
+          <Layers className="h-4 w-4" aria-hidden="true" />
           <span>Plan more batches</span>
-          <ArrowRight className="w-3 h-3" />
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
-    </div>
+    </section>
   );
 }

@@ -1,15 +1,24 @@
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { checkRateLimit, tooManyRequests } from "@/lib/rateLimit.mjs";
+import { checkRateLimit, checkSendCooldown, tooManyRequests } from "@/lib/rateLimit.mjs";
 import { ATTENDANCE_ALERT_TEMPLATE, MARKS_ALERT_TEMPLATE } from "@/lib/whatsappAlerts.mjs";
 import { dispatchTemplateBatch } from "@/lib/whatsappDispatch";
 import { dispatchAttendanceAlerts, dispatchMarksAlerts } from "@/lib/whatsappSend";
 import { guardRoute } from "@/lib/monitor.mjs";
+import { isUtilityTemplateKey } from "@/lib/quota.mjs";
 
 export const dynamic = "force-dynamic";
 
 const STATUS_BY_CODE = {
   ALREADY_SENT: 409,
+  ANNOUNCEMENTS_DISABLED: 403,
+  QUOTA_PAUSED: 403,
+  QUOTA_EXCEEDED: 403,
+  QUOTA_PARTIAL: 403,
+  SUBSCRIPTION_STOPPED: 403,
+  SUBSCRIPTION_ENDED: 403,
+  TRIAL_EXPIRED: 403,
+  INSTITUTE_SUSPENDED: 403,
   NO_ABSENTEES: 400,
   NO_RESULTS: 400,
   HOLIDAY: 400,
@@ -25,7 +34,7 @@ function rejected(result) {
   const { ok, code, error, ...rest } = result || {};
   return Response.json(
     { success: false, code, error: error || "Message dispatch failed", ...rest },
-    { status: STATUS_BY_CODE[code] || 400 }
+    { status: result?.status || STATUS_BY_CODE[code] || 400 }
   );
 }
 
@@ -89,6 +98,17 @@ async function handleSend(request) {
     return Response.json({ error: "Institute record not found" }, { status: 404 });
   }
 
+  if (template_key && !isUtilityTemplateKey(template_key)) {
+    return Response.json(
+      {
+        success: false,
+        code: "ANNOUNCEMENTS_DISABLED",
+        error: "Announcements are paused. Only premade utility templates can be sent right now.",
+      },
+      { status: 403 }
+    );
+  }
+
   // 1. Absence alerts. The absentees come from the saved session, so a present
   // student can neither be alerted nor billed, whatever the client sent.
   const wantsAttendance =
@@ -97,6 +117,21 @@ async function handleSend(request) {
     template_key === ATTENDANCE_ALERT_TEMPLATE;
 
   if (wantsAttendance) {
+    const cooldownTarget = attendance_session_id || `${batch_id || ""}:${date || ""}`;
+    if (cooldownTarget && cooldownTarget !== ":") {
+      const cooldown = checkSendCooldown({
+        instituteId: auth.instituteId,
+        kind: "attendance",
+        target: cooldownTarget,
+      });
+      if (!cooldown.allowed) {
+        const waitSeconds = Math.max(1, Math.ceil(cooldown.resetInMs / 1000));
+        return tooManyRequests(
+          cooldown.resetInMs,
+          `Attendance alerts were just sent for this batch. Please wait ${waitSeconds} seconds before sending again.`
+        );
+      }
+    }
     const result = await dispatchAttendanceAlerts({
       admin,
       institute,
@@ -111,6 +146,20 @@ async function handleSend(request) {
 
   // 2. Marks, one message per scored student, read from the saved results.
   if (assessment_id || template_key === MARKS_ALERT_TEMPLATE) {
+    if (assessment_id) {
+      const cooldown = checkSendCooldown({
+        instituteId: auth.instituteId,
+        kind: "marks",
+        target: assessment_id,
+      });
+      if (!cooldown.allowed) {
+        const waitSeconds = Math.max(1, Math.ceil(cooldown.resetInMs / 1000));
+        return tooManyRequests(
+          cooldown.resetInMs,
+          `Marks alerts were just sent for this assessment. Please wait ${waitSeconds} seconds before sending again.`
+        );
+      }
+    }
     const result = await dispatchMarksAlerts({
       admin,
       institute,
@@ -124,6 +173,27 @@ async function handleSend(request) {
   // 3. An explicit recipient list: single fee reminder, custom broadcast.
   if (!template_key || !Array.isArray(recipients) || recipients.length === 0) {
     return Response.json({ error: "template_key and recipients array are required" }, { status: 400 });
+  }
+
+  if (!requestedJobId) {
+    const recipientSignature = recipients
+      .map((r) => String(r?.student_id || r?.guardian_phone || r?.phone || "").trim())
+      .filter(Boolean)
+      .sort()
+      .join(",")
+      .slice(0, 160);
+    const cooldown = checkSendCooldown({
+      instituteId: auth.instituteId,
+      kind: "template",
+      target: `${template_key}:${recipientSignature}`,
+    });
+    if (!cooldown.allowed) {
+      const waitSeconds = Math.max(1, Math.ceil(cooldown.resetInMs / 1000));
+      return tooManyRequests(
+        cooldown.resetInMs,
+        `This message was just sent. Please wait ${waitSeconds} seconds before sending again.`
+      );
+    }
   }
 
   const result = await dispatchTemplateBatch({

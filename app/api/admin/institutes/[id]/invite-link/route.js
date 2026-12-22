@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail } from "@/lib/email";
+import { normalizePhone } from "@/lib/utils";
 import { guardRoute } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
@@ -57,12 +58,12 @@ async function handlePOST(request, { params }) {
     if (send_email && inviteUrl) {
       await sendEmail({
         to: targetEmail,
-        subject: `Your Portal Setup Link — ${inst.name}`,
+        subject: `Your Portal Setup Link - ${inst.name}`,
         html: `<p>Hello ${adminProfile?.full_name || "Admin"},</p><p>Click below to set your permanent password and open the <strong>${inst.name}</strong> portal:</p><p><a href="${inviteUrl}">${inviteUrl}</a></p>`,
       });
     }
 
-    const whatsappDigits = String(inst.contact_whatsapp || inst.contact_phone || "").replace(/\D/g, "");
+    const whatsappDigits = normalizePhone(inst.contact_whatsapp || inst.contact_phone || "");
     const messageText = `Hello ${adminProfile?.full_name || "Sir/Ma'am"}, here is your portal activation link for ${inst.name} (set your permanent password to begin):\n${inviteUrl}`;
     const whatsappShareUrl = whatsappDigits
       ? `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(messageText)}`

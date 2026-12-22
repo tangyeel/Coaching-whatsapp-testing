@@ -210,8 +210,10 @@ Budget a couple of hours per provider, most of it reading their error codes.
 8. Create the templates in the next section, all five, and wait for approval.
    Utility templates usually clear in minutes; marketing can take longer.
 9. Optional, for delivery receipts and replies only: set the callback URL
-   `https://your-domain.com/api/whatsapp/webhook` with a verify token equal to
-   `WHATSAPP_VERIFY_TOKEN`.
+   `https://your-domain.com/api/whatsapp/webhook?token=<GUPSHUP_WEBHOOK_SECRET>`
+   with a verify token equal to `WHATSAPP_VERIFY_TOKEN`. Gupshup does not sign
+   webhooks, so the route rejects calls that lack the matching token, and it
+   rejects every call while `GUPSHUP_WEBHOOK_SECRET` is unset.
 
 ## Option B: Meta direct, step by step
 

@@ -12,13 +12,14 @@ import {
 } from "@/lib/whatsapp";
 import { logAudit } from "@/lib/audit";
 import { checkRateLimit, tooManyRequests } from "@/lib/rateLimit.mjs";
-import { reserveMessageQuota, releaseMessageQuota } from "@/lib/quota.mjs";
+import { CREDIT_COST, reserveMessageQuota, releaseMessageQuota } from "@/lib/quota.mjs";
 import { recordProviderAlert, evaluateAndTriggerQuotaAlerts } from "@/lib/alerts.mjs";
 import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
 
 const SERVER_TIME_BUDGET_MS = 7800;
+const ANNOUNCEMENTS_ENABLED = process.env.ENABLE_ANNOUNCEMENTS === "true";
 
 async function handlePOST(request) {
   const startedAt = Date.now();
@@ -30,6 +31,18 @@ async function handlePOST(request) {
 
     if (!authContext.isInstituteAdmin && !authContext.isGlobalAdmin) {
       return NextResponse.json({ success: false, error: "Forbidden: Admin privileges required" }, { status: 403 });
+    }
+
+    // Announcements are paused for now. Only premade utility templates send.
+    if (!ANNOUNCEMENTS_ENABLED) {
+      return NextResponse.json(
+        {
+          success: false,
+          code: "ANNOUNCEMENTS_DISABLED",
+          error: "Announcements are paused. Only premade utility templates can be sent right now.",
+        },
+        { status: 403 }
+      );
     }
 
     const body = await request.json().catch(() => ({}));
@@ -160,8 +173,10 @@ async function handlePOST(request) {
       ? validRecipients.length
       : Math.max(validRecipients.length, Number(requestedTotal) || 0);
 
+    const creditCost = CREDIT_COST.announcement;
     const reservation = await reserveMessageQuota(admin, instituteId, validRecipients.length, {
       totalRequired: fullBatchRequired,
+      creditCost,
     });
 
     if (!reservation.allowed) {
@@ -252,18 +267,18 @@ async function handlePOST(request) {
         alertType: "api_error",
         severity: sentCount === 0 ? "critical" : "warning",
         templateName: "test_message",
-        message: `${inst.name}: Broadcast failed for ${failedCount} recipients — ${errors[0].error}`,
+        message: `${inst.name}: Broadcast failed for ${failedCount} recipients - ${errors[0].error}`,
         metadata: { broadcast_id: broadcastRecord?.id || requestedBroadcastId, sentCount, failedCount },
       });
     }
 
     let finalUsedThisMonth = reservation.usedAfter;
     if (failedCount > 0) {
-      const released = await releaseMessageQuota(admin, instituteId, failedCount);
+      const released = await releaseMessageQuota(admin, instituteId, failedCount * creditCost);
       if (released !== null && released !== undefined) {
         finalUsedThisMonth = released;
       } else {
-        finalUsedThisMonth = Math.max(0, reservation.usedAfter - failedCount);
+        finalUsedThisMonth = Math.max(0, reservation.usedAfter - failedCount * creditCost);
       }
     }
 

@@ -1,6 +1,6 @@
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { advanceBillingMonth, computeQuotaSnapshot } from "@/lib/quota.mjs";
+import { advanceBillingYear, computeQuotaSnapshot } from "@/lib/quota.mjs";
 import { estimateMessageCostPaise } from "@/lib/whatsapp";
 import { guardRoute } from "@/lib/monitor.mjs";
 import { normalizeGstin, isValidGstin } from "@/lib/feePackages.mjs";
@@ -249,7 +249,7 @@ async function handlePOST(request) {
   const todayStr = new Date().toISOString().split("T")[0];
   const cycleStart = current_period_start || todayStr;
   const anchorDay = Number(cycleStart.split("-")[2]) || 1;
-  const cycleEnd = current_period_end || advanceBillingMonth(cycleStart, anchorDay);
+  const cycleEnd = current_period_end || advanceBillingYear(cycleStart, anchorDay);
 
   const { data: institute, error: instErr } = await admin
     .from("institutes")

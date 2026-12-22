@@ -16,8 +16,8 @@ export default function TablePager({ page, pageSize, total, onChange, noun = "ro
   const atEnd = page >= pages;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border border-rule rounded-lg bg-sheet">
-      <p className="font-mono text-[11px] text-ink-muted tnum">
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-light/10 px-1 py-3">
+      <p className="tnum text-xs text-light-muted">
         Showing {from}-{to} of {total} {noun}
       </p>
       <div className="flex items-center gap-1">
@@ -26,11 +26,11 @@ export default function TablePager({ page, pageSize, total, onChange, noun = "ro
           onClick={() => onChange(page - 1)}
           disabled={atStart}
           aria-label="Previous page"
-          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md border border-rule-strong bg-sheet text-ink-muted hover:text-ink hover:bg-well disabled:opacity-40 disabled:hover:bg-sheet"
+          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-light/15 bg-surface-1 text-light-muted hover:bg-surface-2 hover:text-light disabled:opacity-40"
         >
-          <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
         </button>
-        <span className="px-2 font-mono text-[11px] text-ink-muted tnum" aria-live="polite">
+        <span className="tnum px-2 text-xs text-light-muted" aria-live="polite">
           Page {page} of {pages}
         </span>
         <button
@@ -38,9 +38,9 @@ export default function TablePager({ page, pageSize, total, onChange, noun = "ro
           onClick={() => onChange(page + 1)}
           disabled={atEnd}
           aria-label="Next page"
-          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md border border-rule-strong bg-sheet text-ink-muted hover:text-ink hover:bg-well disabled:opacity-40 disabled:hover:bg-sheet"
+          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-light/15 bg-surface-1 text-light-muted hover:bg-surface-2 hover:text-light disabled:opacity-40"
         >
-          <ChevronRight className="w-4 h-4" aria-hidden="true" />
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
     </div>

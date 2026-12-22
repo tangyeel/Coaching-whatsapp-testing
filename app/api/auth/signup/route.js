@@ -92,7 +92,15 @@ async function handlePOST(request) {
     });
 
     if (profErr) {
+      // Roll back the tenant so a retry with the same email is not blocked by
+      // an orphaned institute or auth user.
+      await admin.from("institutes").delete().eq("id", instData.id);
+      await admin.auth.admin.deleteUser(userId);
       await reportFailure("Signup profile creation failed", profErr, { severity: "critical" });
+      return NextResponse.json(
+        { success: false, error: "Could not finish account setup. Please try again." },
+        { status: 500 }
+      );
     }
 
     // 5. Send Welcome Email via Resend
@@ -105,7 +113,7 @@ async function handlePOST(request) {
           <p>Your institutional tenant <strong>${institute_name}</strong> is live on the <strong>${selectedTier}</strong> tier.</p>
           <p>You can sign in immediately at your portal with your registered email.</p>
           <div style="margin: 24px 0;">
-            <a href="${process.env.NEXT_PUBLIC_APP_URL || 'https://schoolportal.local'}/login" style="background: #4F46E5; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold;">
+            <a href="${process.env.NEXT_PUBLIC_APP_URL || 'https://schoolportal.local'}/login" style="background: #21CF44; color: #010303; padding: 12px 24px; text-decoration: none; border-radius: 8px; font-weight: bold;">
               Sign In to Dashboard
             </a>
           </div>

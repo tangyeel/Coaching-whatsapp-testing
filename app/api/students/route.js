@@ -516,6 +516,9 @@ async function handleCreateStudents(request) {
       if (row.move_batch) updates.batch_id = row.batch_id;
       if (row.roll_no) updates.roll_no = row.roll_no;
       if (row.guardian_name) updates.guardian_name = row.guardian_name;
+      if (row.student_phone) updates.student_phone = row.student_phone;
+      if (row.email) updates.email = row.email;
+      if (row.enrollment_date) updates.enrollment_date = row.enrollment_date;
       if (row.monthly_fee_paise !== null && row.monthly_fee_paise !== undefined) {
         updates.monthly_fee_paise = row.monthly_fee_paise;
       }
@@ -542,9 +545,12 @@ async function handleCreateStudents(request) {
           batch_id: row.batch_id,
           full_name: row.full_name,
           guardian_phone: row.guardian_phone,
+          student_phone: row.student_phone || null,
           roll_no: row.roll_no || null,
           guardian_name: row.guardian_name || null,
-          enrollment_date: new Date().toISOString().split("T")[0],
+          email: row.email || null,
+          enrollment_date:
+            row.enrollment_date || new Date().toISOString().split("T")[0],
           is_active: true,
           deleted_at: null,
         };

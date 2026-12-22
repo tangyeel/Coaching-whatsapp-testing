@@ -1,11 +1,11 @@
 "use client";
+
 import { useEffect, useRef, useState } from "react";
 
 /**
- * Fades content up once it scrolls into view.
- *
- * The base `.reveal` class stays visible when JS or IntersectionObserver is
- * unavailable, and `prefers-reduced-motion` opts out entirely in globals.css.
+ * Reveal: content fades in with a 12px lift.
+ * The hidden state is armed only after JS mounts, so content stays visible
+ * without JS. Reduced motion shows everything at once.
  */
 export default function Reveal({
   children,
@@ -15,37 +15,58 @@ export default function Reveal({
   ...rest
 }) {
   const ref = useRef(null);
+  const [armed, setArmed] = useState(false);
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
     const node = ref.current;
     if (!node) return;
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-    if (typeof IntersectionObserver === "undefined") {
+    if (reduceMotion || typeof IntersectionObserver === "undefined") {
       setVisible(true);
       return;
     }
 
+    const rect = node.getBoundingClientRect();
+    if (rect.top < window.innerHeight * 0.95) {
+      setVisible(true);
+      return;
+    }
+    setArmed(true);
+  }, []);
+
+  useEffect(() => {
+    if (!armed || visible) return undefined;
+    const node = ref.current;
+    if (!node) return undefined;
+
     const observer = new IntersectionObserver(
       (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            setVisible(true);
-            observer.disconnect();
-          }
-        });
+        if (
+          entries.some(
+            (entry) => entry.isIntersecting || entry.boundingClientRect.top < 0
+          )
+        ) {
+          setVisible(true);
+          observer.disconnect();
+        }
       },
-      { rootMargin: "0px 0px -10% 0px", threshold: 0.1 }
+      { rootMargin: "0px 0px -5% 0px", threshold: 0 }
     );
 
     observer.observe(node);
     return () => observer.disconnect();
-  }, []);
+  }, [armed, visible]);
 
   return (
     <Tag
       ref={ref}
-      className={`reveal${visible ? " is-visible" : ""}${className ? ` ${className}` : ""}`}
+      className={`reveal${armed ? " is-armed" : ""}${
+        visible ? " is-visible" : ""
+      }${className ? ` ${className}` : ""}`}
       style={{ "--reveal-delay": `${delay}ms` }}
       {...rest}
     >

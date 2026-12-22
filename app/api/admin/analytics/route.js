@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { PLANS } from "@/lib/plans";
+import { getPlanDetails } from "@/lib/plans";
 import { computeQuotaSnapshot } from "@/lib/quota.mjs";
 import { estimateMessageCostPaise } from "@/lib/whatsapp";
 import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
@@ -99,7 +99,7 @@ async function handleGET(request) {
         activeInstitutesCount++;
         const tier = inst.plan_tier || "starter";
         if (planCounts[tier] !== undefined) planCounts[tier]++;
-        totalMRR += PLANS[tier]?.price_inr || 0;
+        totalMRR += getPlanDetails(tier).price_inr || 0;
       } else {
         suspendedInstitutesCount++;
       }

@@ -3,12 +3,22 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { ArrowRight, Menu, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import ThemeToggle from "@/components/ui/ThemeToggle";
+import IconSwap from "@/components/ui/IconSwap";
+import StageFocus from "@/components/ui/StageFocus";
+import useDialogKeys from "@/components/ui/useDialogKeys";
+
+const NAV_LINKS = [
+  { href: "/#how", label: "How it works" },
+  { href: "/#features", label: "Features" },
+  { href: "/pricing", label: "Pricing" },
+  { href: "/#faq", label: "FAQ" },
+];
 
 export default function MarketingNavbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sessionUser, setSessionUser] = useState(null);
   const toggleBtnRef = useRef(null);
+  useDialogKeys(mobileMenuOpen, () => setMobileMenuOpen(false));
 
   useEffect(() => {
     async function checkUser() {
@@ -27,79 +37,62 @@ export default function MarketingNavbar() {
     checkUser();
   }, []);
 
-  useEffect(() => {
-    function onKeyDown(e) {
-      if (e.key === "Escape" && mobileMenuOpen) {
-        setMobileMenuOpen(false);
-        toggleBtnRef.current?.focus();
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [mobileMenuOpen]);
-
   return (
-    <header className="sticky top-0 z-50 bg-paper border-b border-rule relative">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          <Link href="/" className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-stamp to-iris flex items-center justify-center text-white font-serif text-lg font-medium tracking-tight shadow-glow">
+    <header className="sticky top-0 z-50 border-b border-light/10 bg-deep">
+      <div className="mx-auto max-w-[1280px] px-5 sm:px-8 lg:px-12">
+        <div className="flex h-16 items-center justify-between">
+          <Link href="/" className="flex min-h-[44px] items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-md bg-accent text-lg font-extrabold tracking-tight text-deep">
               C
             </div>
-            <span className="font-serif text-xl font-medium text-ink tracking-tight">
+            <span className="text-xl font-extrabold tracking-tight text-light">
               CoachingPulse
             </span>
           </Link>
 
           <nav
             aria-label="Primary"
-            className="hidden md:flex items-center gap-8 text-sm font-medium text-ink-muted"
+            className="hidden items-center gap-8 text-sm font-medium text-light-muted md:flex"
           >
-            <Link href="/#how" className="hover:text-ink transition-colors py-2">
-              How it works
-            </Link>
-            <Link href="/#features" className="hover:text-ink transition-colors py-2">
-              Features
-            </Link>
-            <Link href="/#pricing" className="hover:text-ink transition-colors py-2">
-              Pricing
-            </Link>
-            <Link href="/#faq" className="hover:text-ink transition-colors py-2">
-              FAQ
-            </Link>
+            {NAV_LINKS.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                className="nav-link flex min-h-[44px] items-center hover:text-light"
+              >
+                {link.label}
+              </Link>
+            ))}
           </nav>
 
-          <div className="hidden md:flex items-center gap-3">
-            <ThemeToggle className="rounded-md" />
+          <div className="hidden shrink-0 items-center gap-2 md:flex">
             {sessionUser ? (
               <Link
                 href="/dashboard"
-                className="btn-folio inline-flex items-center gap-2 px-4 min-h-[40px] rounded-lg btn-solid text-sm font-medium"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-md bg-light px-4 text-sm font-bold text-deep hover:bg-light/90"
               >
                 <span>Open Dashboard</span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
             ) : (
               <>
                 <Link
                   href="/login"
-                  className="text-sm font-medium text-ink-muted hover:text-ink px-3 py-2 rounded-md transition-colors"
+                  className="inline-flex min-h-[44px] items-center px-3 text-sm font-medium text-light-muted hover:text-light"
                 >
-                  Sign In
+                  Sign in
                 </Link>
                 <Link
                   href="/signup"
-                  className="btn-folio inline-flex items-center gap-2 px-4 min-h-[40px] rounded-lg btn-solid text-sm font-medium"
+                  className="inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-md bg-light px-4 text-sm font-bold text-deep hover:bg-light/90"
                 >
-                  <span>Start free</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <span>Start free · ₹14,999/yr</span>
                 </Link>
               </>
             )}
           </div>
 
-          <div className="flex md:hidden items-center gap-2">
-            <ThemeToggle className="rounded-md" />
+          <div className="flex items-center gap-2 md:hidden">
             <button
               ref={toggleBtnRef}
               id="mobile-menu-toggle"
@@ -108,83 +101,65 @@ export default function MarketingNavbar() {
               aria-controls="mobile-nav-drawer"
               aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
               onClick={() => setMobileMenuOpen((prev) => !prev)}
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-md border border-rule bg-sheet text-ink hover:bg-well"
+              className="flex h-11 w-11 items-center justify-center rounded-md border border-light/15 bg-surface-1 text-light hover:bg-surface-2"
             >
-              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              <IconSwap first={Menu} second={X} active={mobileMenuOpen} size={20} />
             </button>
           </div>
         </div>
       </div>
 
-      {/* Overlay Mobile Drawer with Click-Outside Dismissal */}
       {mobileMenuOpen && (
         <>
-          <div
-            aria-hidden="true"
-            onClick={() => setMobileMenuOpen(false)}
-            className="md:hidden fixed inset-0 top-16 z-40 bg-ink/25 modal-fade"
-          />
+          <StageFocus open onDismiss={() => setMobileMenuOpen(false)} z={40} />
           <div
             id="mobile-nav-drawer"
-            className="md:hidden fixed inset-x-0 top-16 z-50 bg-sheet border-b border-rule-strong shadow-sheet-lg px-4 pt-3 pb-6 space-y-1.5 max-h-[calc(100vh-4rem)] overflow-y-auto modal-fade"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+            className="origin-menu fixed inset-x-0 top-16 z-50 max-h-[calc(100vh-4rem)] space-y-0.5 overflow-y-auto border-b border-light/10 bg-surface-1 px-4 pb-6 pt-3 shadow-modal md:hidden"
+            data-ready="true"
+            style={{ transformOrigin: "top right" }}
           >
-          <Link
-            href="/#how"
-            onClick={() => setMobileMenuOpen(false)}
-            className="flex items-center min-h-[44px] px-3 rounded-md text-base font-medium text-ink hover:bg-well"
-          >
-            How it works
-          </Link>
-          <Link
-            href="/#features"
-            onClick={() => setMobileMenuOpen(false)}
-            className="flex items-center min-h-[44px] px-3 rounded-md text-base font-medium text-ink hover:bg-well"
-          >
-            Features
-          </Link>
-          <Link
-            href="/#pricing"
-            onClick={() => setMobileMenuOpen(false)}
-            className="flex items-center min-h-[44px] px-3 rounded-md text-base font-medium text-ink hover:bg-well"
-          >
-            Pricing
-          </Link>
-          <Link
-            href="/#faq"
-            onClick={() => setMobileMenuOpen(false)}
-            className="flex items-center min-h-[44px] px-3 rounded-md text-base font-medium text-ink hover:bg-well"
-          >
-            FAQ
-          </Link>
-
-          <div className="pt-3 mt-2 border-t border-rule flex flex-col gap-2.5">
-            {sessionUser ? (
+            {NAV_LINKS.map((link) => (
               <Link
-                href="/dashboard"
+                key={link.href}
+                href={link.href}
                 onClick={() => setMobileMenuOpen(false)}
-                className="btn-folio w-full min-h-[44px] flex items-center justify-center rounded-md bg-stamp text-white font-semibold text-sm"
+                className="flex min-h-[56px] items-center rounded-md px-3 text-base font-semibold text-light hover:bg-surface-2"
               >
-                Open Dashboard
+                {link.label}
               </Link>
-            ) : (
-              <>
+            ))}
+
+            <div className="mt-2 flex flex-col gap-2.5 border-t border-light/10 pt-3">
+              {sessionUser ? (
                 <Link
-                  href="/signup"
+                  href="/dashboard"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="btn-folio w-full min-h-[44px] flex items-center justify-center rounded-md bg-stamp text-white font-semibold text-sm"
+                  className="flex min-h-[52px] w-full items-center justify-center rounded-md bg-light text-sm font-bold text-deep"
                 >
-                  Get started free
+                  Open Dashboard
                 </Link>
-                <Link
-                  href="/login"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="btn-folio w-full min-h-[44px] flex items-center justify-center rounded-md border border-rule bg-paper text-ink font-semibold text-sm"
-                >
-                  Sign In
-                </Link>
-              </>
-            )}
-          </div>
+              ) : (
+                <>
+                  <Link
+                    href="/signup"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex min-h-[52px] w-full items-center justify-center rounded-md bg-light text-sm font-bold text-deep"
+                  >
+                    Start free · ₹14,999/yr
+                  </Link>
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="flex min-h-[52px] w-full items-center justify-center rounded-md border border-light/15 bg-surface-2 text-sm font-semibold text-light"
+                  >
+                    Sign in
+                  </Link>
+                </>
+              )}
+            </div>
           </div>
         </>
       )}

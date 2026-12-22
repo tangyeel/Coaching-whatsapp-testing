@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
-import { TrendingUp, AlertTriangle, Users, Calendar, CheckCircle2 } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
+import LedgerStrip from "@/components/portal/LedgerStrip";
 
 export default function AttendanceAnalyticsView({ batches }) {
   const [data, setData] = useState(null);
@@ -28,8 +29,17 @@ export default function AttendanceAnalyticsView({ batches }) {
 
   if (loading) {
     return (
-      <div className="p-8 text-center panel text-xs text-ink-muted">
-        Loading 30-day attendance analytics...
+      <div className="space-y-4">
+        <div className="skeleton h-12 w-56" />
+        <div className="grid grid-cols-2 gap-4 border-y border-light/10 py-5 lg:grid-cols-4">
+          {[0, 1, 2, 3].map((index) => (
+            <div key={index} className="space-y-2.5">
+              <div className="skeleton h-2.5 w-20" />
+              <div className="skeleton h-8 w-24" />
+            </div>
+          ))}
+        </div>
+        <div className="skeleton h-40 w-full" />
       </div>
     );
   }
@@ -38,30 +48,46 @@ export default function AttendanceAnalyticsView({ batches }) {
   const batchComparison = data?.batchComparison || [];
   const atRiskStudents = data?.atRiskStudents || [];
 
+  const totalDays = dailyTrend.length;
+  const totalSessions = data?.totalSessionsAnalyzed ?? totalDays;
+  const avgAttendance =
+    totalDays > 0
+      ? Math.round(dailyTrend.reduce((sum, day) => sum + Number(day.pct || 0), 0) / totalDays)
+      : 0;
+  const bestBatch = batchComparison.reduce(
+    (best, batch) => (!best || batch.avg_pct > best.avg_pct ? batch : best),
+    null
+  );
+
   return (
-    <div className="space-y-6 fade-in">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+    <div className="space-y-7 fade-in">
+      <div className="flex flex-col items-start justify-between gap-3 border-b border-light/10 pb-5 sm:flex-row sm:items-end">
         <div>
-          <h2 className="font-serif text-xl font-medium text-ink flex items-center gap-2">
-            <TrendingUp className="w-5 h-5 text-stamp-ink" />
-            <span>Attendance Ledger &amp; Retention Trends</span>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
+            Attendance
+          </p>
+          <h2 className="mt-1 text-[34px] font-extrabold leading-[1.04] tracking-[-0.03em] text-light sm:text-[48px]">
+            Attendance trends
           </h2>
-          <p className="text-xs text-ink-muted mt-0.5">
-            30-day session consistency, batch averages, and frequent absentee alerts
+          <p className="mt-2 max-w-xl text-sm text-light-muted">
+            30-day session consistency, batch averages, and frequent absentees.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <label htmlFor="analytics-batch-filter" className="text-xs text-ink-muted">
-            Batch:
+          <label
+            htmlFor="analytics-batch-filter"
+            className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted"
+          >
+            Batch
           </label>
           <select
             id="analytics-batch-filter"
             value={selectedBatchId}
             onChange={(e) => setSelectedBatchId(e.target.value)}
-            className="panel px-3 min-h-[38px] text-xs font-medium text-ink focus:outline-none focus:border-stamp"
+            className="field w-auto"
           >
-            <option value="">All Batches</option>
+            <option value="">All batches</option>
             {(batches || []).map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}
@@ -71,154 +97,132 @@ export default function AttendanceAnalyticsView({ batches }) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* 30-Day Trend Bars */}
-        <div className="lg:col-span-7 panel p-5 sm:p-6 space-y-4">
+      <LedgerStrip
+        items={[
+          { label: "Sessions in 30 days", value: totalSessions },
+          { label: "Average attendance", value: `${avgAttendance}%` },
+          { label: "Best batch", value: bestBatch ? `${bestBatch.avg_pct}%` : "-", hint: bestBatch?.batch_name || "No sessions yet" },
+          { label: "Frequent absentees", value: atRiskStudents.length, tone: atRiskStudents.length > 0 ? "danger" : undefined, hint: "3 or more absences" },
+        ]}
+      />
+
+      <div className="grid grid-cols-1 gap-7 lg:grid-cols-12">
+        <section className="space-y-3 lg:col-span-7">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-stamp-ink" />
-              <span>30-Day Session Turnout</span>
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
+              30-day session turnout
             </h3>
-            <span className="text-xs font-mono text-ink-muted tnum">
-              {dailyTrend.length} sessions
-            </span>
+            <span className="tnum text-xs text-light-muted">{dailyTrend.length} sessions</span>
           </div>
 
           {dailyTrend.length === 0 ? (
-            <div className="py-12 text-center text-xs text-ink-muted">
+            <p className="border-y border-light/10 py-10 text-center text-sm text-light-muted">
               No attendance sessions recorded in the last 30 days.
-            </div>
+            </p>
           ) : (
-            <div className="space-y-3 pt-2">
-              <div className="flex items-end gap-1.5 h-36 border-b border-rule pb-2 overflow-x-auto">
+            <div className="space-y-2 border-y border-light/10 py-4">
+              <div className="flex h-36 items-end gap-[3px] overflow-x-auto">
                 {dailyTrend.map((d, idx) => {
-                  const pctScale = Math.max(0.08, Math.min(1, d.pct / 100));
-                  const isHigh = d.pct >= 85;
+                  const pctScale = Math.max(0.04, Math.min(1, d.pct / 100));
                   const isLow = d.pct < 65;
-
                   return (
                     <div
                       key={idx}
                       title={`${d.date}: ${d.pct}% (${d.present}/${d.total})`}
-                      className="flex-1 min-w-[14px] h-28 flex items-end justify-center group relative"
+                      className="relative flex h-32 min-w-[10px] flex-1 items-end justify-center"
                     >
                       <div
                         style={{ transform: `scaleY(${pctScale})` }}
-                        className={`w-full h-full origin-bottom rounded-t transition-transform duration-200 ${
-                          isLow
-                            ? "bg-terracotta/85"
-                            : isHigh
-                            ? "bg-stamp"
-                            : "bg-ochre/80"
+                        className={`h-full w-full origin-bottom transition-transform duration-200 ${
+                          isLow ? "bg-danger/70" : "bg-accent"
                         }`}
                       />
                     </div>
                   );
                 })}
               </div>
-
-              <div className="flex items-center justify-between text-[11px] text-ink-muted font-mono tnum">
+              <div className="tnum flex items-center justify-between text-[11px] text-light-muted">
                 <span>{dailyTrend[0]?.date}</span>
                 <span>{dailyTrend[dailyTrend.length - 1]?.date}</span>
               </div>
             </div>
           )}
-        </div>
+        </section>
 
-        {/* Batch Health Comparison */}
-        <div className="lg:col-span-5 panel p-5 sm:p-6 space-y-4">
-          <h3 className="text-xs font-semibold text-ink uppercase tracking-wider flex items-center gap-2">
-            <Users className="w-4 h-4 text-stamp-ink" />
-            <span>Batch Average Index</span>
+        <section className="space-y-3 lg:col-span-5">
+          <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
+            Batch average
           </h3>
 
           {batchComparison.length === 0 ? (
-            <div className="py-12 text-center text-xs text-ink-muted">
+            <p className="border-y border-light/10 py-10 text-center text-sm text-light-muted">
               No batch sessions recorded yet.
-            </div>
+            </p>
           ) : (
-            <div className="space-y-3.5 max-h-56 overflow-y-auto">
+            <div className="divide-y divide-light/10 border-y border-light/10">
               {batchComparison.map((b, idx) => (
-                <div key={idx} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-ink">{b.batch_name}</span>
-                    <span className="font-mono text-ink-muted font-semibold tnum">
-                      {b.avg_pct}%
-                    </span>
+                <div key={idx} className="space-y-1.5 py-3">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-semibold text-light">{b.batch_name}</span>
+                    <span className="tnum font-semibold text-light">{b.avg_pct}%</span>
                   </div>
-                  <div className="w-full bg-well rounded-full h-1.5 overflow-hidden">
+                  <div className="h-1 w-full overflow-hidden bg-surface-3">
                     <div
                       style={{ transform: `scaleX(${Math.max(0, Math.min(1, b.avg_pct / 100))})` }}
-                      className={`h-full origin-left transition-transform duration-300 ${
-                        b.avg_pct >= 80
-                          ? "bg-stamp"
-                          : b.avg_pct >= 60
-                          ? "bg-ochre"
-                          : "bg-terracotta"
-                      }`}
+                      className={`h-full origin-left ${b.avg_pct >= 60 ? "bg-accent" : "bg-danger/70"}`}
                     />
                   </div>
                 </div>
               ))}
             </div>
           )}
-        </div>
+        </section>
       </div>
 
-      {/* At-Risk Absentee Ledger */}
-      <div className="panel p-5 sm:p-6 space-y-4">
+      <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="w-4 h-4 text-ochre-ink" />
-            <h3 className="text-xs font-semibold text-ink uppercase tracking-wider">
-              Frequent Absentees (3+ Absences in 30 Days)
-            </h3>
-          </div>
-          <span className="text-[11px] px-2.5 py-0.5 rounded-md bg-ochre-soft text-ochre-ink font-mono font-semibold tnum">
-            {atRiskStudents.length} Students Flagged
+          <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
+            Frequent absentees · 3 or more absences in 30 days
+          </h3>
+          <span className="tnum text-xs font-semibold text-danger">
+            {atRiskStudents.length} flagged
           </span>
         </div>
 
         {atRiskStudents.length === 0 ? (
-          <div className="py-6 text-center text-xs text-ink-muted flex items-center justify-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-stamp-ink" />
-            <span>No students have 3 or more absences in the past 30 days.</span>
-          </div>
+          <p className="flex items-center justify-center gap-2 border-y border-light/10 py-6 text-sm text-light-muted">
+            <CheckCircle2 className="h-4 w-4 text-accent" aria-hidden="true" />
+            <span>No students have 3 or more absences in the last 30 days.</span>
+          </p>
         ) : (
-          <div className="overflow-x-auto border border-rule rounded-md">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-well text-ink-muted uppercase text-[11px] border-b border-rule">
-                <tr>
-                  <th className="py-2.5 px-3">Student Name</th>
-                  <th className="py-2.5 px-3">Roll No</th>
-                  <th className="py-2.5 px-3">Batch</th>
-                  <th className="py-2.5 px-3 text-center">Absences</th>
-                  <th className="py-2.5 px-3">Guardian Contact</th>
+          <div className="overflow-x-auto border-y border-light/10">
+            <table className="w-full text-left text-sm">
+              <thead className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
+                <tr className="border-b border-light/10">
+                  <th className="py-2.5 pr-4 font-semibold">Student</th>
+                  <th className="py-2.5 pr-4 font-semibold">Roll</th>
+                  <th className="py-2.5 pr-4 font-semibold">Batch</th>
+                  <th className="py-2.5 pr-4 text-right font-semibold">Absences</th>
+                  <th className="py-2.5 pl-4 font-semibold">Guardian phone</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-rule">
+              <tbody className="divide-y divide-light/10">
                 {atRiskStudents.map((s, idx) => (
-                  <tr key={idx} className="hover:bg-paper">
-                    <td className="py-2.5 px-3 font-semibold text-ink">{s.student_name}</td>
-                    <td className="py-2.5 px-3 font-mono text-ink-muted tnum">
-                      {s.roll_no || "-"}
+                  <tr key={idx} className="h-[48px] hover:bg-surface-2">
+                    <td className="pr-4 font-semibold text-light">{s.student_name}</td>
+                    <td className="tnum pr-4 text-xs text-light-muted">{s.roll_no || "-"}</td>
+                    <td className="pr-4 text-xs text-light-muted">{s.batch}</td>
+                    <td className="tnum pr-4 text-right font-semibold text-danger">
+                      {s.absence_count}
                     </td>
-                    <td className="py-2.5 px-3 text-ink-muted">{s.batch}</td>
-                    <td className="py-2.5 px-3 text-center">
-                      <span className="px-2 py-0.5 rounded-md bg-terracotta-soft text-terracotta-ink font-mono font-semibold tnum">
-                        {s.absence_count} Days
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-ink tnum">
-                      {s.phone || "No phone"}
-                    </td>
+                    <td className="tnum pl-4 text-xs text-light">{s.phone || "No phone"}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 }

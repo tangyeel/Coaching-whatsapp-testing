@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail } from "@/lib/email";
+import { normalizePhone } from "@/lib/utils";
 import { guardRoute } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
@@ -56,12 +57,12 @@ async function handlePOST(request) {
     if (send_email && inviteUrl) {
       await sendEmail({
         to: teacher.email,
-        subject: `Faculty Portal Invite — ${instituteName}`,
+        subject: `Faculty Portal Invite - ${instituteName}`,
         html: `<p>Hello ${teacher.full_name},</p><p>You have been invited to the <strong>${instituteName}</strong> Faculty Portal. Click below to set your password and sign in:</p><p><a href="${inviteUrl}">${inviteUrl}</a></p>`,
       });
     }
 
-    const phoneDigits = String(teacher.phone || "").replace(/\D/g, "");
+    const phoneDigits = normalizePhone(teacher.phone || "");
     const messageText = `Hello ${teacher.full_name}, here is your ${instituteName} Faculty Portal invite link (set your password to start marking attendance & marks):\n${inviteUrl}`;
     const whatsappShareUrl = phoneDigits
       ? `https://wa.me/${phoneDigits}?text=${encodeURIComponent(messageText)}`

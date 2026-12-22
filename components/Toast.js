@@ -1,5 +1,6 @@
 "use client";
-import { useState, useEffect, useCallback } from "react";
+
+import { useState, useEffect, useCallback, useRef } from "react";
 import { CheckCircle2, AlertCircle, Info, X } from "lucide-react";
 
 let toastListeners = [];
@@ -16,21 +17,32 @@ toast.info = (msg, dur) => toast(msg, "info", dur);
 
 export function ToastContainer() {
   const [toasts, setToasts] = useState([]);
+  const timersRef = useRef(new Map());
 
   useEffect(() => {
+    const timers = timersRef.current;
     const listener = (t) => {
       setToasts((prev) => [...prev, t]);
-      setTimeout(() => {
+      const timerId = setTimeout(() => {
+        timers.delete(t.id);
         setToasts((prev) => prev.filter((x) => x.id !== t.id));
       }, t.duration);
+      timers.set(t.id, timerId);
     };
     toastListeners.push(listener);
     return () => {
       toastListeners = toastListeners.filter((l) => l !== listener);
+      timers.forEach((timerId) => clearTimeout(timerId));
+      timers.clear();
     };
   }, []);
 
   const dismiss = useCallback((id) => {
+    const timerId = timersRef.current.get(id);
+    if (timerId) {
+      clearTimeout(timerId);
+      timersRef.current.delete(id);
+    }
     setToasts((prev) => prev.filter((x) => x.id !== id));
   }, []);
 
@@ -38,33 +50,36 @@ export function ToastContainer() {
 
   return (
     <div
-      className="fixed top-4 right-4 z-[200] flex flex-col gap-2 pointer-events-none no-print"
+      className="no-print pointer-events-none fixed inset-x-4 bottom-20 z-[200] flex flex-col items-stretch gap-2 sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-4 sm:items-end"
       aria-live="polite"
     >
       {toasts.map((t) => {
         const Icon =
           t.type === "success" ? CheckCircle2 : t.type === "error" ? AlertCircle : Info;
         const accents = {
-          success: "border-l-[3px] border-l-stamp text-stamp-ink",
-          error: "border-l-[3px] border-l-terracotta text-terracotta-ink",
-          info: "border-l-[3px] border-l-ochre text-ochre-ink",
+          success: "border-l-accent text-accent",
+          error: "border-l-danger text-danger",
+          info: "border-l-light-muted text-light-muted",
         };
         return (
           <div
             key={t.id}
             role="status"
-            className={`pointer-events-auto flex items-start gap-3 px-4 py-3 rounded-lg bg-sheet border border-rule shadow-sheet-lg max-w-sm animate-slide-in ${accents[t.type] || accents.info}`}
+            className={`pointer-events-auto flex max-w-sm items-start gap-3 rounded-[10px] border border-light/10 border-l-2 bg-surface-1 px-4 py-2.5 text-light shadow-modal animate-slide-in ${
+              accents[t.type] || accents.info
+            }`}
           >
-            <Icon className="w-4 h-4 shrink-0 mt-0.5" />
-            <span className="text-xs font-medium text-ink flex-1 leading-relaxed">
+            <Icon className="mt-1 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="flex-1 py-1 text-sm font-medium leading-relaxed text-light">
               {t.message}
             </span>
             <button
+              type="button"
               onClick={() => dismiss(t.id)}
               aria-label="Dismiss notification"
-              className="text-ink-subtle hover:text-ink shrink-0 p-1 -m-1 rounded"
+              className="-mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-light-subtle hover:text-light"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         );

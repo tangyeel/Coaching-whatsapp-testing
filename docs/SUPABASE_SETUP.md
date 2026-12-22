@@ -93,12 +93,17 @@ duplicate invoice numbers. Renumber the duplicates first, then rerun the file.
 
 ## 7. WhatsApp provider
 
-Provider credentials live on the institute record, not in environment variables,
-so each institute sends from its own number. Use the test button after saving.
+By default an institute sends from the shared CoachingPulse number, using
+`META_WHATSAPP_TOKEN` and `META_PHONE_NUMBER_ID` in the server environment. An
+institute switched to custom mode uses its own Gupshup app or its own Meta token
+from the institute record. Use the test button after saving.
 
 The webhook route is only needed for delivery receipts and inbound replies. Set
-`WHATSAPP_VERIFY_TOKEN` to any random string, paste the same string into the Meta
-webhook form, and set `META_APP_SECRET` so unsigned calls are rejected.
+`WHATSAPP_VERIFY_TOKEN` to any random string and paste the same string into the
+Meta webhook form. Set `META_APP_SECRET` so unsigned Meta calls are rejected.
+For Gupshup, set `GUPSHUP_WEBHOOK_SECRET` and use the callback URL
+`https://your-domain.com/api/whatsapp/webhook?token=<secret>`. Both checks fail
+closed while their secret is unset.
 
 ## 8. Cron
 

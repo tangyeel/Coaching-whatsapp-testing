@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseRupeesToPaise } from "@/lib/money.mjs";
-import { advanceBillingMonth } from "@/lib/quota.mjs";
+import { advanceBillingYear } from "@/lib/quota.mjs";
 import { logAudit } from "@/lib/audit";
 import { guardRoute } from "@/lib/monitor.mjs";
 
@@ -124,7 +124,7 @@ async function handlePOST(request) {
     const todayStr = new Date().toISOString().split("T")[0];
     const startDate = billing_period_start || inst.current_period_start || todayStr;
     const anchorDay = inst.billing_anchor_day || Number(startDate.split("-")[2]) || 1;
-    const endDate = billing_period_end || advanceBillingMonth(startDate, anchorDay);
+    const endDate = billing_period_end || advanceBillingYear(startDate, anchorDay);
 
     const { data: payment, error: insertErr } = await admin
       .from("subscriptions")
@@ -150,7 +150,7 @@ async function handlePOST(request) {
       return NextResponse.json({ success: false, error: insertErr.message }, { status: 500 });
     }
 
-    // When a paid record is logged with renew_cycle, activate/extend custom monthly cycle
+    // When a paid record is logged with renew_cycle, activate/extend custom yearly cycle
     if (safeStatus === "paid" && renew_cycle) {
       const instUpdates = {
         plan_tier: plan_tier || inst.plan_tier,

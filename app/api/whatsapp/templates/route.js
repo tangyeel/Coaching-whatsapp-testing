@@ -46,10 +46,11 @@ async function handleGET(request) {
     // Standard portal templates (shown cleanly when using Gupshup or without direct Meta WABA lookup)
     const defaultPortalTemplates = [
       { name: "attendance_absent", status: "APPROVED", category: "UTILITY", language: "en" },
+      { name: "attendance_present", status: "APPROVED", category: "UTILITY", language: "en" },
+      { name: "attendance_summary", status: "APPROVED", category: "UTILITY", language: "en" },
       { name: "marks_update", status: "APPROVED", category: "UTILITY", language: "en" },
       { name: "fee_reminder", status: "APPROVED", category: "UTILITY", language: "en" },
-      { name: "attendance_summary", status: "APPROVED", category: "UTILITY", language: "en" },
-      { name: "test_message", status: "APPROVED", category: "MARKETING", language: "en" },
+      { name: "fee_paid", status: "APPROVED", category: "UTILITY", language: "en" },
     ];
 
     if (config.provider === "gupshup") {

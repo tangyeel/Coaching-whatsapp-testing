@@ -5,7 +5,7 @@
 - **Repository:** `E:\Whatsapp_Production\school-portal`
 - **Framework:** Next.js 14.2.3 (App Router) + React 18.3.1
 - **Styling:** Tailwind CSS 3.4.3, `lucide-react` 0.383.0, `clsx`, `tailwind-merge`, `next/font/google` (zero new npm dependencies)
-- **Backend & Integrations:** Supabase (PostgreSQL with Row Level Security + SSR Auth), WhatsApp delivery via Gupshup (primary) with Meta Cloud API fallback, manual subscription receipts and billing cycles, `xlsx` for roster and marks spreadsheets
+- **Backend & Integrations:** Supabase (PostgreSQL with Row Level Security + SSR Auth), WhatsApp delivery from the shared CoachingPulse number via Meta Cloud API by default, or an institute's own Gupshup app or Meta token in custom mode, manual subscription receipts and billing cycles, `xlsx` for roster and marks spreadsheets
 
 ## Users & Role Surfaces
 1. **Coaching Institute Owners & Administrators (`/`, `/pricing`, `/signup`, `/dashboard`):** Manage batches, student enrollments, `.xlsx` imports, teachers, bulk invoicing, fee autopilot reminders, WhatsApp broadcasts/templates, and 2-slot white-label branding (logo + accent ink).
@@ -14,7 +14,7 @@
 4. **Global Platform Admins (`/admin`):** Manage multi-tenant institute onboarding, subscription tiers, monthly WhatsApp quotas, Meta Phone Number IDs, and demo requests.
 
 ## Product Purpose
-Operate daily Indian coaching institute administration (attendance, absent notifications, fee collection reminders, marks, report cards, and admissions) over an approved WhatsApp Business channel (Gupshup primary, Meta Cloud API fallback) paired with calm, role-scoped web portals.
+Operate daily Indian coaching institute administration (attendance, absent notifications, fee collection reminders, marks, report cards, and admissions) over an approved WhatsApp Business channel (shared CoachingPulse number by default; own Gupshup app or Meta number in custom mode) paired with calm, role-scoped web portals.
 
 ## Positioning (What Is True Without Invention)
 - **Transparent INR Pricing (`lib/plans.js`):** Starter (`₹1,499/mo`, 500 msgs, 2 batches / 50 students), Growth (`₹3,499/mo`, 2,000 msgs, 10 batches / 250 students), Pro (`₹6,999/mo`, 5,000 msgs, unlimited batches & students), Enterprise (`₹14,999/mo`, 15,000+ msgs). `+ 18% GST` tax invoice clarity.

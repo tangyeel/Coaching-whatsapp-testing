@@ -11,8 +11,26 @@ const FOCUSABLE = [
   "[tabindex]:not([tabindex='-1'])",
 ].join(",");
 
-let openDialogs = 0;
+let scrollLockCount = 0;
 let previousOverflow = "";
+const dialogStack = [];
+
+export function lockBodyScroll() {
+  if (typeof document === "undefined") return;
+  scrollLockCount += 1;
+  if (scrollLockCount === 1) {
+    previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+  }
+}
+
+export function unlockBodyScroll() {
+  if (typeof document === "undefined") return;
+  scrollLockCount = Math.max(0, scrollLockCount - 1);
+  if (scrollLockCount === 0) {
+    document.body.style.overflow = previousOverflow;
+  }
+}
 
 function topDialog() {
   const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
@@ -26,13 +44,10 @@ function focusableIn(root) {
 }
 
 /**
- * The keyboard contract every dialog in the portal shares: Escape closes it,
- * Tab cycles inside the panel instead of walking into the page behind it, the
- * page underneath stops scrolling, and focus returns to the control that
- * opened the dialog once it closes.
- *
- * Dialogs keep their own markup; they only need `role="dialog"` and
- * `aria-modal="true"` on the panel for this to attach.
+ * The keyboard contract every dialog in the portal shares: Escape closes only
+ * the topmost dialog, Tab cycles inside the panel instead of walking into the
+ * page behind it, the page underneath stops scrolling, and focus returns to
+ * the control that opened the dialog once it closes.
  */
 export default function useDialogKeys(open, onClose) {
   const closeRef = useRef(onClose);
@@ -41,12 +56,10 @@ export default function useDialogKeys(open, onClose) {
   useEffect(() => {
     if (!open) return undefined;
 
+    const token = {};
+    dialogStack.push(token);
     const restoreTo = document.activeElement;
-    openDialogs += 1;
-    if (openDialogs === 1) {
-      previousOverflow = document.body.style.overflow;
-      document.body.style.overflow = "hidden";
-    }
+    lockBodyScroll();
 
     const root = topDialog();
     if (root) {
@@ -55,11 +68,13 @@ export default function useDialogKeys(open, onClose) {
     }
 
     const onKeyDown = (event) => {
+      if (dialogStack[dialogStack.length - 1] !== token) return;
       const panel = topDialog();
       if (!panel) return;
 
       if (event.key === "Escape") {
         event.preventDefault();
+        event.stopPropagation();
         closeRef.current?.();
         return;
       }
@@ -94,9 +109,12 @@ export default function useDialogKeys(open, onClose) {
 
     return () => {
       document.removeEventListener("keydown", onKeyDown, true);
-      openDialogs -= 1;
-      if (openDialogs === 0) document.body.style.overflow = previousOverflow;
-      if (restoreTo instanceof HTMLElement) restoreTo.focus({ preventScroll: true });
+      const idx = dialogStack.indexOf(token);
+      if (idx >= 0) dialogStack.splice(idx, 1);
+      unlockBodyScroll();
+      if (restoreTo instanceof HTMLElement && restoreTo.isConnected) {
+        restoreTo.focus({ preventScroll: true });
+      }
     };
   }, [open]);
 }

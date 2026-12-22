@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { ArrowRightLeft, AlertTriangle, X } from "lucide-react";
 import useDialogKeys from "@/components/ui/useDialogKeys";
 
@@ -15,6 +15,13 @@ export default function TransferStudentModal({
   const [confirmed, setConfirmed] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    setTargetBatchId("");
+    setReason("");
+    setConfirmed(false);
+    setError("");
+  }, [isOpen, student?.id]);
 
   useDialogKeys(isOpen, onClose);
 
@@ -66,57 +73,57 @@ export default function TransferStudentModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-ink/50 flex items-center justify-center p-4 modal-fade"
+      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-deep/80 p-4 modal-fade sm:items-center"
       role="dialog"
       aria-modal="true"
       aria-label="Transfer Student"
     >
-      <div className="panel-strong w-full max-w-md overflow-hidden shadow-sheet-lg">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-rule bg-paper">
-          <div className="flex items-center gap-2 text-ink">
-            <ArrowRightLeft className="w-4 h-4 text-ochre-ink" />
+      <div className="my-auto max-h-[90vh] w-full max-w-md overflow-y-auto rounded-[10px] border border-light/15 bg-surface-1 shadow-modal">
+        <div className="flex items-center justify-between px-5 py-4 border-b border-light/10 bg-deep">
+          <div className="flex items-center gap-2 text-light">
+            <ArrowRightLeft className="w-4 h-4 text-light-muted" />
             <h3 className="font-semibold text-sm">Transfer Student Batch</h3>
           </div>
           <button
             onClick={onClose}
             aria-label="Close transfer modal"
-            className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-md text-ink-muted hover:text-ink hover:bg-well"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-md text-light-muted hover:text-light hover:bg-surface-2"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <form onSubmit={handleTransfer} className="p-5 sm:p-6 space-y-4">
-          <div className="p-3 bg-ochre-soft border border-ochre/20 rounded-md flex items-start gap-2.5">
-            <AlertTriangle className="w-4 h-4 text-ochre-ink shrink-0 mt-0.5" />
-            <p className="text-xs text-ink leading-relaxed">
+          <div className="p-3 bg-surface-2 border border-light-muted/20 rounded-md flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-light-muted shrink-0 mt-0.5" />
+            <p className="text-xs text-light leading-relaxed">
               Batch transfers are logged in the institute audit trail. Historical marks and attendance records remain intact.
             </p>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-ink-muted mb-1">Student</label>
-            <div className="px-3 py-2 bg-paper border border-rule rounded-md text-sm font-medium text-ink">
+            <label className="block text-xs font-medium text-light-muted mb-1">Student</label>
+            <div className="px-3 py-2 bg-deep border border-light/10 rounded-md text-sm font-medium text-light">
               {student.full_name} {student.roll_no ? `(#${student.roll_no})` : ""}
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-ink-muted mb-1">Current Batch</label>
-            <div className="px-3 py-2 bg-well border border-rule rounded-md text-xs text-ink-muted">
+            <label className="block text-xs font-medium text-light-muted mb-1">Current Batch</label>
+            <div className="px-3 py-2 bg-surface-2 border border-light/10 rounded-md text-xs text-light-muted">
               {currentBatch?.name || "Unassigned Batch"}
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-ink mb-1">
+            <label className="block text-xs font-semibold text-light mb-1">
               Destination Batch *
             </label>
             <select
               value={targetBatchId}
               onChange={(e) => setTargetBatchId(e.target.value)}
               required
-              className="w-full panel px-3 min-h-[44px] text-base sm:text-sm text-ink focus:outline-none focus:border-stamp"
+              className="w-full panel px-3 min-h-[44px] text-base sm:text-sm text-light focus:outline-none focus:border-accent"
             >
               <option value="">Select target batch...</option>
               {availableBatches.map((b) => (
@@ -128,13 +135,13 @@ export default function TransferStudentModal({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-ink mb-1">Reason for Transfer</label>
+            <label className="block text-xs font-semibold text-light mb-1">Reason for Transfer</label>
             <input
               type="text"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="e.g. Requested morning schedule change"
-              className="w-full panel px-3 min-h-[44px] text-base sm:text-sm text-ink placeholder:text-ink-subtle focus:outline-none focus:border-stamp"
+              className="w-full panel px-3 min-h-[44px] text-base sm:text-sm text-light placeholder:text-light-subtle focus:outline-none focus:border-accent"
             />
           </div>
 
@@ -143,13 +150,13 @@ export default function TransferStudentModal({
               type="checkbox"
               checked={confirmed}
               onChange={(e) => setConfirmed(e.target.checked)}
-              className="w-4 h-4 rounded border-rule-strong accent-stamp"
+              className="w-4 h-4 rounded border-light/20 accent-accent"
             />
-            <span className="text-xs text-ink">I confirm moving this student to the selected batch.</span>
+            <span className="text-xs text-light">I confirm moving this student to the selected batch.</span>
           </label>
 
           {error && (
-            <p className="text-xs text-terracotta-ink bg-terracotta-soft border border-terracotta/20 p-2.5 rounded-md">
+            <p className="text-xs text-danger bg-danger-soft border border-danger/20 p-2.5 rounded-md">
               {error}
             </p>
           )}
@@ -158,14 +165,14 @@ export default function TransferStudentModal({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 min-h-[44px] bg-paper hover:bg-well border border-rule text-ink text-xs font-semibold rounded-md"
+              className="flex-1 min-h-[44px] bg-deep hover:bg-surface-2 border border-light/10 text-light text-xs font-semibold rounded-md"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={loading || !targetBatchId || !confirmed}
-              className="flex-1 min-h-[44px] bg-stamp hover:bg-stamp-hover disabled:opacity-50 text-white text-xs font-semibold rounded-md"
+              className="flex-1 min-h-[44px] bg-light hover:bg-light/90 disabled:opacity-50 text-deep text-xs font-semibold rounded-md"
             >
               {loading ? "Transferring..." : "Confirm Transfer"}
             </button>

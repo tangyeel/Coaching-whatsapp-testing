@@ -1,117 +1,40 @@
 import Link from "next/link";
-import { Check, ArrowRight, FileCheck2, Landmark, ShieldCheck } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import MarketingNavbar from "@/components/marketing/MarketingNavbar";
 import MarketingFooter from "@/components/marketing/MarketingFooter";
 import PricingSection from "@/components/marketing/PricingSection";
 import InteractiveFeeCalculator from "@/components/marketing/InteractiveFeeCalculator";
 import DemoRequestSection from "@/components/marketing/DemoRequestSection";
+import PlanLedger from "@/components/marketing/PlanLedger";
+import Reveal from "@/components/ui/Reveal";
 import { BRAND_FACTS } from "@/lib/content";
 import { PLAN_LIST } from "@/lib/plans";
 
 export const metadata = {
   title: "Pricing & INR Plans",
   description:
-    "Published monthly INR pricing for CoachingPulse: Starter ₹1,499/mo, Growth ₹3,499/mo, Pro ₹6,999/mo, and Enterprise ₹14,999/mo. Applicable taxes (18% GST) apply per plan.",
+    "Published yearly INR pricing for CoachingPulse: Starter ₹14,999/year, Growth ₹34,999/year, and Pro ₹69,999/year. Applicable taxes (18% GST) apply per plan.",
   alternates: {
     canonical: "/pricing",
   },
 };
 
-const LEDGER_ROWS = [
-  {
-    feature: "Monthly Subscription (excl. taxes)",
-    starter: "₹1,499 / mo",
-    growth: "₹3,499 / mo",
-    pro: "₹6,999 / mo",
-    enterprise: "₹14,999 / mo",
-    numeric: true,
-  },
-  {
-    feature: "Billing Cycle & Applicable Taxes",
-    starter: "30-day INR cycle · Applicable taxes (18% GST) apply",
-    growth: "30-day INR cycle · Applicable taxes (18% GST) apply",
-    pro: "30-day INR cycle · Applicable taxes (18% GST) apply",
-    enterprise: "30-day INR cycle · Applicable taxes (18% GST) apply",
-  },
-  {
-    feature: "Monthly WhatsApp Allowance",
-    starter: "500 msgs / mo",
-    growth: "2,000 msgs / mo",
-    pro: "5,000 msgs / mo",
-    enterprise: "15,000+ msgs / mo",
-    numeric: true,
-  },
-  {
-    feature: "Batches & Active Students",
-    starter: "Up to 2 batches · 50 students",
-    growth: "Up to 10 batches · 250 students",
-    pro: "Unlimited batches & students",
-    enterprise: "Multi-branch unlimited",
-  },
-  {
-    feature: "Classroom Roll-Call & Absent Alerts",
-    starter: "Included",
-    growth: "Included",
-    pro: "Included",
-    enterprise: "Included",
-  },
-  {
-    feature: "Fee Reminder Autopilot (7d, 2d, Due)",
-    starter: "Manual fee reminders",
-    growth: "Automated daily cron",
-    pro: "Automated + bulk invoicing",
-    enterprise: "Automated + custom rules",
-  },
-  {
-    feature: "Excel (.xlsx) Roster & Marks Import",
-    starter: "Standard roster entry",
-    growth: "Included",
-    pro: "Included",
-    enterprise: "Included",
-  },
-  {
-    feature: "Two-Slot White-Label Stationery",
-    starter: "Standard letterhead",
-    growth: "Logo + Primary Accent Ink",
-    pro: "Logo + Accent + A4 print suite",
-    enterprise: "Multi-branch brand kits",
-  },
-  {
-    feature: "Meta WhatsApp Number Ownership",
-    starter: "Standard WhatsApp delivery",
-    growth: "Priority WhatsApp delivery",
-    pro: "Dedicated Meta Phone Number ID",
-    enterprise: "Dedicated WABA & templates",
-  },
-  {
-    feature: "Monthly Quota Exhaustion",
-    starter: "WhatsApp sends pause until reset or upgrade",
-    growth: "WhatsApp sends pause until reset or upgrade",
-    pro: "WhatsApp sends pause until reset or upgrade",
-    enterprise: "Custom quota scaling & alerts",
-  },
-  {
-    feature: "Supported Indian Payment Rails",
-    starter: "UPI or bank transfer against invoice",
-    growth: "UPI or bank transfer against invoice",
-    pro: "UPI or bank transfer against invoice",
-    enterprise: "Invoice-led billing · Guided onboarding",
-  },
-];
-
 const PAYMENT_RAILS = [
   {
-    title: "Invoice, UPI & Bank Transfer",
+    number: "01",
+    title: "Invoice, UPI and bank transfer",
     detail:
-      "Every 30-day cycle is invoiced to the institute and settled by UPI or bank transfer. The operator records it in the platform ledger.",
+      "Every yearly cycle is invoiced to the institute and settled by UPI or bank transfer. The operator records it in the platform ledger.",
   },
   {
-    title: "30-Day INR Plan Activation",
+    number: "02",
+    title: "Yearly INR plan activation",
     detail:
-      "Upgrade or switch tiers directly from your institute settings with published monthly INR pricing and zero setup fee.",
+      "Upgrade or switch tiers directly from your institute settings with published yearly INR pricing and zero setup fee.",
   },
   {
-    title: "Taxes & Parent Fee Recording",
+    number: "03",
+    title: "Taxes and parent fee recording",
     detail:
       "Applicable taxes (18% GST) apply per plan. Admins record parent Cash, UPI, Bank Transfer, Cheque, or Online fee payments in the ledger.",
   },
@@ -132,15 +55,12 @@ export default function PricingPage() {
       description: plan.description,
       price: String(plan.price_inr),
       priceCurrency: "INR",
-      url:
-        plan.tier === "enterprise"
-          ? `${siteUrl}/pricing#demo`
-          : `${siteUrl}/signup?plan=${plan.tier}`,
+      url: `${siteUrl}/signup?plan=${plan.tier}`,
     })),
   };
 
   return (
-    <div className="min-h-screen bg-paper text-ink flex flex-col justify-between">
+    <div className="flex min-h-screen flex-col justify-between bg-deep text-light">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(offerCatalogJsonLd) }}
@@ -148,167 +68,81 @@ export default function PricingPage() {
       <div>
         <MarketingNavbar />
 
-        <main>
-          {/* Procurement Header */}
-          <section className="paper-grain border-b border-rule pt-6 pb-6 sm:pt-8 sm:pb-8 px-4 sm:px-6 lg:px-8">
-            <div className="max-w-4xl mx-auto text-center space-y-3">
-              <div className="inline-flex items-center px-3 py-1 rounded bg-well border border-rule text-[11px] font-mono font-medium text-ink-muted">
-                {BRAND_FACTS.trialNote}
-              </div>
-
-              <h1 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-medium text-ink tracking-[-0.025em] leading-[1.1]">
-                Published INR rates with{" "}
-                <em className="italic text-stamp-ink font-normal">no callback walls</em>
-              </h1>
-
-              <p className="text-sm sm:text-base text-ink-muted leading-relaxed max-w-2xl mx-auto">
-                Start your institute trial immediately on Starter, Growth, or Pro. {BRAND_FACTS.gstNote}.
-              </p>
-
-              <div className="pt-1 flex flex-col sm:flex-row items-center justify-center gap-3">
-                <Link
-                  href="/signup?plan=growth"
-                  className="btn-folio w-full sm:w-auto min-h-[44px] px-6 rounded-lg btn-solid font-semibold text-sm inline-flex items-center justify-center gap-2"
-                >
-                  <span>Get Started Free</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
-                <a
-                  href="#demo"
-                  className="btn-folio w-full sm:w-auto min-h-[44px] px-5 rounded-md bg-sheet hover:bg-well text-ink border border-rule-strong font-semibold text-sm inline-flex items-center justify-center"
-                >
-                  Book Walkthrough
-                </a>
-              </div>
+        <main id="main-content">
+          <section className="border-b border-light/10 px-5 pb-12 pt-14 sm:px-8 sm:pb-16 sm:pt-20 lg:px-12">
+            <div className="mx-auto max-w-[1280px]">
+              <Reveal>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
+                  Pricing
+                </p>
+                <h1 className="mt-4 max-w-4xl text-[36px] font-extrabold leading-[0.98] tracking-[-0.03em] text-light sm:text-[64px] lg:text-[72px]">
+                  <span className="block">Published INR rates.</span>
+                  <span className="block">No callback walls.</span>
+                </h1>
+                <p className="mt-5 max-w-2xl text-base leading-relaxed text-light-muted sm:text-lg">
+                  Start on Starter, Growth, or Pro today. Yearly plans. Prices exclude 18% GST.
+                </p>
+                <div className="mt-8 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:gap-6">
+                  <Link
+                    href="/signup?plan=starter"
+                    className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-md bg-light px-7 text-sm font-bold text-deep hover:bg-light/90"
+                  >
+                    <span>Start free · from ₹14,999/yr</span>
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  </Link>
+                  <a
+                    href="#demo"
+                    className="inline-flex min-h-[52px] items-center justify-center px-2 text-sm font-semibold text-light underline decoration-light/40 underline-offset-8 hover:decoration-light"
+                  >
+                    Book a walkthrough
+                  </a>
+                </div>
+              </Reveal>
             </div>
           </section>
 
-          {/* 4-Tier Stationery Plan Matrix (Compact single header) */}
           <PricingSection compact />
 
-          {/* Interactive Batch & WhatsApp Quota Estimator */}
           <InteractiveFeeCalculator />
 
-          {/* Indian INR Feature & Payment Rails Ledger */}
-          <section className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto border-t border-rule">
-            <div className="max-w-3xl mb-10">
-              <span className="text-xs font-mono font-semibold uppercase tracking-wider text-stamp-ink block mb-2">
-                Procurement &amp; Capabilities Ledger
-              </span>
-              <h2 className="font-serif text-3xl sm:text-4xl font-medium text-ink tracking-tight">
-                Feature &amp; Indian payment rails comparison
-              </h2>
-              <p className="mt-3 text-sm sm:text-base text-ink-muted leading-relaxed">
-                Exact monthly allowances, Meta Cloud API provisioning, and INR payment options across all four CoachingPulse tiers.
+          <section className="mx-auto max-w-[1280px] border-t border-light/10 px-5 py-16 sm:px-8 sm:py-24 lg:px-12">
+            <Reveal>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
+                Feature ledger
               </p>
+              <h2 className="mt-3 max-w-3xl text-[32px] font-extrabold leading-[1.05] tracking-[-0.03em] text-light sm:text-[48px]">
+                Feature and payment rails comparison
+              </h2>
+              <p className="mt-4 max-w-2xl text-base leading-relaxed text-light-muted">
+                Yearly credit allowances, sender options, and INR payment options across all three
+                CoachingPulse tiers.
+              </p>
+            </Reveal>
+
+            <div className="mt-10">
+              <PlanLedger />
             </div>
 
-            {/* Desktop Hairline Ledger Table */}
-            <div className="hidden md:block panel-strong overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="bg-well/70 border-b border-rule-strong text-xs">
-                      <th className="py-3.5 px-4 font-semibold text-ink w-[28%]">
-                        Capability / Term
-                      </th>
-                      {PLAN_LIST.map((plan) => (
-                        <th
-                          key={plan.tier}
-                          className={`py-3.5 px-4 font-serif text-base font-medium w-[18%] ${
-                            plan.highlight ? "text-stamp-ink bg-stamp-soft/50" : "text-ink"
-                          }`}
-                        >
-                          <div>{plan.label}</div>
-                          <div className="font-sans text-[11px] font-mono text-ink-muted tnum mt-0.5">
-                            ₹{plan.price_inr.toLocaleString("en-IN")}/mo
-                          </div>
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-rule text-xs">
-                    {LEDGER_ROWS.map((row) => (
-                      <tr key={row.feature} className="hover:bg-paper/70 transition-colors">
-                        <td className="py-3 px-4 font-medium text-ink">{row.feature}</td>
-                        <td className={`py-3 px-4 text-ink-muted ${row.numeric ? "font-mono tnum text-ink font-medium" : ""}`}>
-                          {row.starter}
-                        </td>
-                        <td className={`py-3 px-4 bg-stamp-soft/20 text-ink ${row.numeric ? "font-mono tnum font-semibold text-stamp-ink" : ""}`}>
-                          {row.growth}
-                        </td>
-                        <td className={`py-3 px-4 text-ink-muted ${row.numeric ? "font-mono tnum text-ink font-medium" : ""}`}>
-                          {row.pro}
-                        </td>
-                        <td className={`py-3 px-4 text-ink-muted ${row.numeric ? "font-mono tnum text-ink font-medium" : ""}`}>
-                          {row.enterprise}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Mobile Stacked Ledger Cards */}
-            <div className="md:hidden space-y-4">
-              {PLAN_LIST.map((plan) => (
+            <div className="mt-12 border-t border-light/10">
+              {PAYMENT_RAILS.map((rail) => (
                 <div
-                  key={plan.tier}
-                  className={`bg-sheet border rounded-xl p-5 space-y-3 border-l-[3px] ${
-                    plan.highlight
-                      ? "border-stamp border-l-stamp"
-                      : "border-rule border-l-rule-strong"
-                  }`}
+                  key={rail.number}
+                  className="grid grid-cols-1 gap-3 border-b border-light/10 py-6 sm:grid-cols-12 sm:gap-6"
                 >
-                  <div className="flex items-baseline justify-between border-b border-rule pb-2.5">
-                    <h3 className="font-serif text-xl font-medium text-ink">{plan.name}</h3>
-                    <span className="font-mono text-sm font-bold text-ink tnum">
-                      ₹{plan.price_inr.toLocaleString("en-IN")}/mo
-                    </span>
-                  </div>
-                  <dl className="space-y-2 text-xs">
-                    {LEDGER_ROWS.slice(1).map((row) => (
-                      <div key={row.feature} className="flex justify-between gap-3 py-1 border-b border-rule/60 last:border-b-0">
-                        <dt className="text-ink-muted">{row.feature}</dt>
-                        <dd className="text-right font-medium text-ink tnum">{row[plan.tier]}</dd>
-                      </div>
-                    ))}
-                  </dl>
+                  <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-accent sm:col-span-2 tnum">
+                    {rail.number}
+                  </span>
+                  <h3 className="text-lg font-extrabold text-light sm:col-span-4">
+                    {rail.title}
+                  </h3>
+                  <p className="text-sm leading-relaxed text-light-muted sm:col-span-6">
+                    {rail.detail}
+                  </p>
                 </div>
               ))}
             </div>
-
-            {/* Payment Rails Strip */}
-            <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-5">
-              <div className="panel p-5 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-stamp-ink">
-                  <Landmark className="w-4 h-4" />
-                  <span>UPI &amp; Bank Transfer</span>
-                </div>
-                <h3 className="font-serif text-lg font-medium text-ink">{PAYMENT_RAILS[0].title}</h3>
-                <p className="text-xs text-ink-muted leading-relaxed">{PAYMENT_RAILS[0].detail}</p>
-              </div>
-              <div className="panel p-5 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-stamp-ink">
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>30-Day Plan Billing</span>
-                </div>
-                <h3 className="font-serif text-lg font-medium text-ink">{PAYMENT_RAILS[1].title}</h3>
-                <p className="text-xs text-ink-muted leading-relaxed">{PAYMENT_RAILS[1].detail}</p>
-              </div>
-              <div className="panel p-5 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-wider text-stamp-ink">
-                  <FileCheck2 className="w-4 h-4" />
-                  <span>Taxes &amp; Fee Recording</span>
-                </div>
-                <h3 className="font-serif text-lg font-medium text-ink">{PAYMENT_RAILS[2].title}</h3>
-                <p className="text-xs text-ink-muted leading-relaxed">{PAYMENT_RAILS[2].detail}</p>
-              </div>
-            </div>
           </section>
 
-          {/* Guided Walkthrough Form */}
           <DemoRequestSection />
         </main>
       </div>

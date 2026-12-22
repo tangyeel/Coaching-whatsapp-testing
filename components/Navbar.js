@@ -2,10 +2,13 @@
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { getContrastInk } from "@/lib/utils";
-import { GraduationCap, LogOut, Shield, School, UserCheck } from "lucide-react";
-import ThemeToggle from "@/components/ui/ThemeToggle";
+import { GraduationCap, LogOut, Shield } from "lucide-react";
 
-export default function Navbar({ profile, institute, fullWidth = false }) {
+/**
+ * Top bar shared by every portal. 64px, deep canvas, bottom hairline.
+ * Pass `search` to render the SearchExpand trigger on desktop.
+ */
+export default function Navbar({ profile, institute, fullWidth = false, search = null }) {
   const router = useRouter();
 
   async function handleSignOut() {
@@ -15,89 +18,77 @@ export default function Navbar({ profile, institute, fullWidth = false }) {
   }
 
   const roleLabels = {
-    global_admin: {
-      label: "Platform Admin",
-      color: "bg-well text-ink border-rule-strong",
-      icon: Shield,
-    },
-    institute_admin: {
-      label: "Director",
-      color: "bg-stamp-soft text-stamp-ink border-stamp/20",
-      icon: School,
-    },
-    teacher: {
-      label: "Faculty",
-      color: "bg-well text-ink border-rule-strong",
-      icon: UserCheck,
-    },
+    global_admin: { label: "Platform Admin" },
+    institute_admin: { label: "Director" },
+    teacher: { label: "Faculty" },
+    student: { label: "Student" },
   };
 
-  const roleInfo = roleLabels[profile?.role] || roleLabels.teacher;
-  const RoleIcon = roleInfo.icon;
-
+  const roleInfo = roleLabels[profile?.role] || { label: "Faculty" };
   const isGlobal = profile?.role === "global_admin";
-  const accentColor = isGlobal ? "#0D1224" : institute?.banner_color || "#4F46E5";
+  const accentColor = isGlobal ? "#21CF44" : institute?.banner_color || "#21CF44";
   const crestInk = getContrastInk(accentColor);
 
   return (
-    <nav className="border-b border-rule bg-sheet sticky top-0 z-30 no-print shadow-[0_1px_2px_rgba(13,18,36,0.04)]">
-      <div className={`${fullWidth ? "w-full" : "max-w-7xl mx-auto"} px-4 sm:px-6 h-16 flex items-center justify-between gap-4`}>
-        <div className="flex items-center gap-3 min-w-0">
+    <nav className="no-print sticky top-0 z-30 border-b border-light/10 bg-deep">
+      <div
+        className={`${
+          fullWidth ? "w-full" : "mx-auto max-w-[1440px]"
+        } flex h-16 items-center justify-between gap-3 px-5 sm:px-8 lg:px-12`}
+      >
+        <div className="flex min-w-0 items-center gap-3">
           {institute?.logo_url && !isGlobal ? (
             <img
               src={institute.logo_url}
-              alt={institute.name || "Institute Crest"}
-              className="h-9 w-auto max-w-[44px] max-h-9 object-contain rounded border border-rule bg-paper p-0.5 shrink-0"
+              alt={institute.name || "Institute crest"}
+              className="h-9 w-9 shrink-0 rounded-md border border-light/10 bg-surface-2 object-contain p-0.5"
             />
           ) : (
             <div
-              className={`w-9 h-9 rounded-lg flex items-center justify-center font-serif font-semibold text-base shrink-0 border border-black/10 ${
-                isGlobal ? "bg-gradient-to-br from-stamp-deep to-stamp shadow-glow" : ""
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-light/15 ${
+                isGlobal ? "bg-surface-1 text-light" : ""
               }`}
               style={isGlobal ? undefined : { backgroundColor: accentColor, color: crestInk }}
             >
               {isGlobal ? (
-                <Shield className="w-4 h-4" />
+                <Shield className="h-4 w-4" aria-hidden="true" />
               ) : (
-                <GraduationCap className="w-4 h-4" />
+                <GraduationCap className="h-4 w-4" aria-hidden="true" />
               )}
             </div>
           )}
           <div className="min-w-0">
-            <span className="font-serif font-medium text-base tracking-tight text-ink block truncate">
-              {isGlobal ? "CoachingPulse Control" : institute?.name || "Institute Ledger"}
+            <span className="block truncate text-[17px] font-extrabold tracking-[-0.01em] text-light">
+              {isGlobal ? "CoachingPulse Control" : institute?.name || "CoachingPulse"}
             </span>
             {institute?.contact_phone && !isGlobal && (
-              <span className="text-[11px] text-ink-muted tnum block truncate">
+              <span className="tnum block truncate text-[11px] text-light-muted">
                 {institute.contact_phone}
               </span>
             )}
           </div>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
-          <div
-            className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium border ${roleInfo.color}`}
-          >
-            <RoleIcon className="w-3.5 h-3.5" />
-            <span>{roleInfo.label}</span>
-          </div>
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          {search ? <div className="shrink-0">{search}</div> : null}
 
-          <div className="text-right hidden sm:block">
-            <div className="text-xs font-medium text-ink">{profile?.full_name || "Staff"}</div>
-            <div className="text-[11px] text-ink-muted">{profile?.email}</div>
-          </div>
+          <span className="hidden items-center gap-1.5 rounded-full border border-light/15 bg-surface-2 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-light-muted sm:inline-flex">
+            {roleInfo.label}
+          </span>
 
-          <ThemeToggle />
+          <div className="hidden text-right md:block">
+            <div className="text-xs font-semibold text-light">{profile?.full_name || "Staff"}</div>
+            <div className="text-[11px] text-light-muted">{profile?.email}</div>
+          </div>
 
           <button
             onClick={handleSignOut}
-            aria-label="Sign Out"
-            title="Sign Out"
-            className="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-ink-muted hover:text-ink px-2 sm:px-3 min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-[38px] rounded-md bg-paper hover:bg-well border border-rule"
+            aria-label="Sign out"
+            title="Sign out"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-md border border-light/15 bg-surface-1 px-3 text-xs font-semibold text-light-muted hover:bg-surface-2 hover:text-light"
           >
-            <LogOut className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Sign Out</span>
+            <LogOut className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden sm:inline">Sign out</span>
           </button>
         </div>
       </div>

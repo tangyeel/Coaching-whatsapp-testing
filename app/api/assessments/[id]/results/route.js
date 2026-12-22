@@ -1,6 +1,7 @@
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { dispatchMarksAlerts } from "@/lib/whatsappSend";
+import { checkSendCooldown } from "@/lib/rateLimit.mjs";
 import { guardRoute } from "@/lib/monitor.mjs";
 
 function calculateGrade(obtained, max) {
@@ -114,12 +115,27 @@ async function handleSaveResults(request, { params }) {
       (await admin.from("institutes").select("*").eq("id", auth.instituteId).single()).data;
 
     if (institute) {
-      alerts = await dispatchMarksAlerts({
-        admin,
-        institute,
-        assessmentId,
-        createdBy: auth.user.id,
+      const cooldown = checkSendCooldown({
+        instituteId: auth.instituteId,
+        kind: "marks",
+        target: assessmentId,
       });
+      if (!cooldown.allowed) {
+        alerts = {
+          ok: false,
+          code: "COOLDOWN",
+          retry_after_seconds: Math.max(1, Math.ceil(cooldown.resetInMs / 1000)),
+          error:
+            "Marks alerts were just sent for this assessment. Please wait a few seconds before sending again.",
+        };
+      } else {
+        alerts = await dispatchMarksAlerts({
+          admin,
+          institute,
+          assessmentId,
+          createdBy: auth.user.id,
+        });
+      }
     }
   }
 

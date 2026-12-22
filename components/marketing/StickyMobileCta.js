@@ -11,7 +11,6 @@ export default function StickyMobileCta() {
 
     const observer = new IntersectionObserver(
       ([entry]) => {
-        // Show sticky action bar strictly after the hero CTAs leave the viewport
         setVisible(!entry.isIntersecting);
       },
       { threshold: 0.05 }
@@ -26,21 +25,21 @@ export default function StickyMobileCta() {
   return (
     <div
       id="sticky-mobile-cta"
-      className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-sheet border-t border-rule px-4 pt-2.5 shadow-sheet-lg animate-fade-in"
+      className="animate-fade-in fixed inset-x-0 bottom-0 z-40 border-t border-light/10 bg-deep px-4 pt-2.5 shadow-modal md:hidden"
       style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 10px)" }}
     >
-      <div className="flex items-center gap-2.5 max-w-md mx-auto">
+      <div className="mx-auto flex max-w-md items-center gap-4">
         <Link
           href="/signup"
-          className="btn-folio flex-1 min-h-[44px] flex items-center justify-center rounded-md bg-stamp text-white text-xs font-semibold"
+          className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-md bg-light px-3 text-sm font-bold text-deep"
         >
-          Get Started
+          Start free · ₹14,999/yr
         </Link>
         <a
           href="#demo"
-          className="btn-folio min-h-[44px] px-4 flex items-center justify-center rounded-md border border-rule bg-paper text-ink text-xs font-semibold"
+          className="inline-flex min-h-[48px] items-center justify-center px-1 text-sm font-semibold text-light underline decoration-light/40 underline-offset-4"
         >
-          Book Walkthrough
+          Walkthrough
         </a>
       </div>
     </div>

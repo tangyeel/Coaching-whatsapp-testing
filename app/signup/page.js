@@ -4,32 +4,43 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
-  Building2,
   Check,
   CheckCircle2,
   Eye,
   EyeOff,
-  Lock,
-  Mail,
   ShieldCheck,
-  User,
 } from "lucide-react";
 import { PLANS, PLAN_LIST, getPlanDetails } from "@/lib/plans";
 import { BRAND_FACTS } from "@/lib/content";
 import PhoneInputIN, { isValidIndianMobile } from "@/components/ui/PhoneInputIN";
 import AuthShell from "@/components/auth/AuthShell";
+import PillGlide from "@/components/ui/PillGlide";
+import IconSwap from "@/components/ui/IconSwap";
+import ProgressButton from "@/components/ui/ProgressButton";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function SectionLabel({ step, children }) {
+const STEPS = [
+  { value: 0, label: "Institute" },
+  { value: 1, label: "Admin" },
+  { value: 2, label: "Sign-in" },
+  { value: 3, label: "Plan" },
+];
+
+const FIELDS_BY_STEP = [
+  ["institute_name"],
+  ["admin_name", "phone"],
+  ["email", "password"],
+];
+
+function FieldError({ id, children }) {
+  if (!children) return null;
   return (
-    <div className="flex items-center gap-2.5 border-b border-rule pb-2.5">
-      <span className="flex h-5 w-5 items-center justify-center rounded border border-rule-strong bg-well font-mono text-[11px] font-semibold text-ink-muted tnum">
-        {step}
-      </span>
-      <span className="auth-eyebrow font-mono text-ink-muted">{children}</span>
-    </div>
+    <p id={id} className="text-xs font-medium text-danger" role="alert">
+      {children}
+    </p>
   );
 }
 
@@ -38,6 +49,7 @@ function SignupFormContent() {
   const searchParams = useSearchParams();
   const planParam = (searchParams.get("plan") || "").toLowerCase();
 
+  const [step, setStep] = useState(0);
   const [formData, setFormData] = useState({
     institute_name: "",
     admin_name: "",
@@ -50,7 +62,6 @@ function SignupFormContent() {
   const [showPassword, setShowPassword] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({});
-  const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [success, setSuccess] = useState(false);
 
@@ -93,8 +104,64 @@ function SignupFormContent() {
     return "";
   }
 
-  async function handleSubmit(e) {
-    e.preventDefault();
+  function updateField(name, value) {
+    setFormData((prev) => ({ ...prev, [name]: value }));
+    if (fieldErrors[name]) {
+      setFieldErrors((prev) => ({ ...prev, [name]: "" }));
+    }
+    if (errorMsg) setErrorMsg("");
+  }
+
+  function blurField(name) {
+    setFieldErrors((prev) => ({
+      ...prev,
+      [name]: validateField(name, formData[name]),
+    }));
+  }
+
+  function validateStepsBefore(target) {
+    const nextErrors = {};
+    for (let i = 0; i < target; i += 1) {
+      (FIELDS_BY_STEP[i] || []).forEach((name) => {
+        nextErrors[name] = validateField(name, formData[name]);
+      });
+    }
+    setFieldErrors((prev) => ({ ...prev, ...nextErrors }));
+    return !Object.values(nextErrors).some(Boolean);
+  }
+
+  function goNext() {
+    const nextErrors = {};
+    (FIELDS_BY_STEP[step] || []).forEach((name) => {
+      nextErrors[name] = validateField(name, formData[name]);
+    });
+    setFieldErrors((prev) => ({ ...prev, ...nextErrors }));
+    if (Object.values(nextErrors).some(Boolean)) return;
+    setStep((prev) => Math.min(prev + 1, STEPS.length - 1));
+  }
+
+  function goToStep(target) {
+    if (target === step) return;
+    if (target < step) {
+      setErrorMsg("");
+      setStep(target);
+      return;
+    }
+    if (!validateStepsBefore(target)) {
+      setStep(Math.max(step, 0));
+      setErrorMsg("Check the highlighted fields before moving ahead.");
+      return;
+    }
+    setErrorMsg("");
+    setStep(target);
+  }
+
+  function goBack() {
+    setErrorMsg("");
+    setStep((prev) => Math.max(prev - 1, 0));
+  }
+
+  async function handleSubmit() {
     const nextErrors = {
       institute_name: validateField("institute_name", formData.institute_name),
       admin_name: validateField("admin_name", formData.admin_name),
@@ -105,181 +172,167 @@ function SignupFormContent() {
     setFieldErrors(nextErrors);
 
     if (Object.values(nextErrors).some(Boolean)) {
-      return;
+      throw new Error("Check the highlighted fields and try again.");
     }
 
     if (!agreed) {
-      setErrorMsg("Please accept the Terms of Service and Privacy Policy.");
-      return;
+      throw new Error("Please accept the Terms of Service and Privacy Policy.");
     }
 
-    setLoading(true);
     setErrorMsg("");
 
-    try {
-      const payload = {
-        ...formData,
-        phone: `+91${formData.phone}`,
-      };
+    const payload = {
+      ...formData,
+      phone: `+91${formData.phone}`,
+    };
 
-      const res = await fetch("/api/auth/signup", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+    const res = await fetch("/api/auth/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        throw new Error(data.error || "Failed to create account.");
-      }
-
-      setSuccess(true);
-    } catch (err) {
-      setErrorMsg(err.message || "An error occurred during registration.");
-    } finally {
-      setLoading(false);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || "Failed to create account.");
     }
+
+    setSuccess(true);
   }
 
   return (
     <AuthShell
       backHref="/pricing"
-      backLabel="Compare Plans"
-      maxWidth="max-w-[34rem]"
-      footerNote="No credit card required to start · 18% GST applies per plan"
+      backLabel="Compare plans"
+      maxWidth="max-w-[26rem]"
+      footerNote="No credit card required to start. 18% GST applies per plan."
     >
       {success ? (
-        <div className="sheet-card p-6 sm:p-8">
-          <div className="flex h-12 w-12 items-center justify-center rounded-lg border border-stamp/20 bg-stamp-soft text-stamp-ink">
+        <div className="fade-in relative rounded-[10px] border border-light/10 bg-surface-1 p-6 sm:p-8">
+          <div className="flex h-11 w-11 items-center justify-center rounded-md border border-accent/30 bg-accent-soft text-accent">
             <CheckCircle2 className="h-6 w-6" aria-hidden="true" />
           </div>
-          <h2 className="mt-5 font-serif text-2xl font-medium leading-snug tracking-tight text-ink">
-            Workspace created for {formData.institute_name}
-          </h2>
-          <p className="mt-2 text-sm leading-relaxed text-ink-muted">
+          <h1 className="mt-4 text-[28px] font-extrabold leading-[1.08] tracking-[-0.02em] text-light sm:text-[32px]">
+            Workspace created for {formData.institute_name}.
+          </h1>
+          <p className="mt-3 text-sm leading-relaxed text-light-muted">
             Your workspace on the{" "}
-            <strong className="font-semibold text-ink">{selectedPlan.name}</strong> plan is ready.
-            Continue to sign in with{" "}
-            <span className="font-mono text-xs text-ink">{formData.email}</span>.
+            <strong className="font-extrabold text-light">{selectedPlan.name}</strong> plan is
+            ready. Continue to sign in with{" "}
+            <span className="font-extrabold tracking-tight text-light">{formData.email.trim()}</span>.
           </p>
 
-          <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-rule pt-5">
-            <Link href="/login?welcome=1" className="btn-folio-primary w-auto">
-              <span>Continue to Sign In</span>
-              <ArrowRight className="btn-arrow h-4 w-4" aria-hidden="true" />
+          <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-light/10 pt-5">
+            <Link
+              href="/login?welcome=1"
+              className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-md bg-light px-5 text-sm font-semibold text-deep hover:bg-light/90"
+            >
+              <span>Continue to sign in</span>
+              <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
-            <span className="text-xs text-ink-subtle">Redirecting automatically</span>
+            <span className="text-xs text-light-subtle">Redirecting automatically</span>
           </div>
         </div>
       ) : (
         <>
           <div className="mb-6">
-            <span className="auth-eyebrow block font-mono text-stamp-ink">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-accent">
               Free workspace setup
             </span>
-            <h1 className="mt-2 font-serif text-[30px] font-medium leading-[1.15] tracking-[-0.02em] text-ink sm:text-[34px]">
-              Create your institute workspace
+            <h1 className="mt-2 text-[34px] font-extrabold leading-[1.02] tracking-[-0.03em] text-light sm:text-[40px]">
+              Create your institute workspace.
             </h1>
-            <p className="mt-2.5 text-sm leading-relaxed text-ink-muted">
+            <p className="mt-3 text-sm leading-relaxed text-light-muted sm:text-base">
               Set up roll-call, WhatsApp fee reminders and print-ready stationery for your
-              batches. No credit card required to get started.
+              batches. No credit card required.
             </p>
           </div>
 
-          <div className="sheet-card p-5 sm:p-7">
-            <form onSubmit={handleSubmit} noValidate className="space-y-5">
-              {/* ---- Institute ---- */}
-              <fieldset className="space-y-3">
-                <SectionLabel step="1">Institute</SectionLabel>
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="signup-institute"
-                    className="block text-xs font-semibold text-ink"
-                  >
-                    Institute or coaching name <span className="text-terracotta-ink">*</span>
-                  </label>
-                  <div className="relative">
-                    <Building2
-                      className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-subtle"
-                      aria-hidden="true"
-                    />
+          <PillGlide
+            items={STEPS}
+            value={step}
+            onChange={goToStep}
+            ariaLabel="Setup steps"
+            className="mb-5"
+          />
+
+          <div className="rounded-[10px] border border-light/10 bg-surface-1 p-5 sm:p-7">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (step < STEPS.length - 1) {
+                  goNext();
+                  return;
+                }
+                const createButton = e.currentTarget.querySelector("#signup-create");
+                createButton?.click();
+              }}
+              noValidate
+            >
+              {step === 0 && (
+                <div key="step-0" className="faq-panel space-y-4" aria-live="polite">
+                  <div>
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
+                      Step 01
+                    </span>
+                    <h2 className="mt-1 text-xl font-extrabold tracking-[-0.01em] text-light">
+                      Institute
+                    </h2>
+                  </div>
+                  <div className="space-y-1.5">
+                    <label htmlFor="signup-institute" className="block text-xs font-semibold text-light">
+                      Institute or coaching name
+                    </label>
                     <input
                       id="signup-institute"
                       name="institute_name"
                       type="text"
                       autoComplete="organization"
+                      autoFocus
                       required
                       value={formData.institute_name}
-                      onChange={(e) => {
-                        setFormData((p) => ({ ...p, institute_name: e.target.value }));
-                        if (fieldErrors.institute_name) {
-                          setFieldErrors((p) => ({ ...p, institute_name: "" }));
-                        }
-                      }}
-                      onBlur={() =>
-                        setFieldErrors((p) => ({
-                          ...p,
-                          institute_name: validateField("institute_name", formData.institute_name),
-                        }))
-                      }
+                      onChange={(e) => updateField("institute_name", e.target.value)}
+                      onBlur={() => blurField("institute_name")}
                       placeholder="e.g. Sankalp Science Academy"
                       aria-invalid={Boolean(fieldErrors.institute_name)}
-                      className="field-folio pl-10 pr-3"
+                      aria-describedby={fieldErrors.institute_name ? "signup-institute-error" : undefined}
+                      className="field"
                     />
+                    <FieldError id="signup-institute-error">{fieldErrors.institute_name}</FieldError>
                   </div>
-                  {fieldErrors.institute_name && (
-                    <p className="text-xs font-medium text-terracotta-ink" role="alert">
-                      {fieldErrors.institute_name}
-                    </p>
-                  )}
                 </div>
-              </fieldset>
+              )}
 
-              {/* ---- Administrator ---- */}
-              <fieldset className="space-y-3 border-t border-rule pt-5">
-                <SectionLabel step="2">Administrator</SectionLabel>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {step === 1 && (
+                <div key="step-1" className="faq-panel space-y-4" aria-live="polite">
+                  <div>
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
+                      Step 02
+                    </span>
+                    <h2 className="mt-1 text-xl font-extrabold tracking-[-0.01em] text-light">
+                      Administrator
+                    </h2>
+                  </div>
                   <div className="space-y-1.5">
-                    <label
-                      htmlFor="signup-admin-name"
-                      className="block text-xs font-semibold text-ink"
-                    >
-                      Your full name <span className="text-terracotta-ink">*</span>
+                    <label htmlFor="signup-admin-name" className="block text-xs font-semibold text-light">
+                      Your full name
                     </label>
-                    <div className="relative">
-                      <User
-                        className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-subtle"
-                        aria-hidden="true"
-                      />
-                      <input
-                        id="signup-admin-name"
-                        name="admin_name"
-                        type="text"
-                        autoComplete="name"
-                        required
-                        value={formData.admin_name}
-                        onChange={(e) => {
-                          setFormData((p) => ({ ...p, admin_name: e.target.value }));
-                          if (fieldErrors.admin_name) {
-                            setFieldErrors((p) => ({ ...p, admin_name: "" }));
-                          }
-                        }}
-                        onBlur={() =>
-                          setFieldErrors((p) => ({
-                            ...p,
-                            admin_name: validateField("admin_name", formData.admin_name),
-                          }))
-                        }
-                        placeholder="e.g. Rajesh Sharma"
-                        aria-invalid={Boolean(fieldErrors.admin_name)}
-                        className="field-folio pl-10 pr-3"
-                      />
-                    </div>
-                    {fieldErrors.admin_name && (
-                      <p className="text-xs font-medium text-terracotta-ink" role="alert">
-                        {fieldErrors.admin_name}
-                      </p>
-                    )}
+                    <input
+                      id="signup-admin-name"
+                      name="admin_name"
+                      type="text"
+                      autoComplete="name"
+                      autoFocus
+                      required
+                      value={formData.admin_name}
+                      onChange={(e) => updateField("admin_name", e.target.value)}
+                      onBlur={() => blurField("admin_name")}
+                      placeholder="e.g. Rajesh Sharma"
+                      aria-invalid={Boolean(fieldErrors.admin_name)}
+                      aria-describedby={fieldErrors.admin_name ? "signup-admin-name-error" : undefined}
+                      className="field"
+                    />
+                    <FieldError id="signup-admin-name-error">{fieldErrors.admin_name}</FieldError>
                   </div>
 
                   <PhoneInputIN
@@ -288,95 +341,68 @@ function SignupFormContent() {
                     label="WhatsApp mobile number"
                     required
                     value={formData.phone}
-                    onChange={(digits) => {
-                      setFormData((p) => ({ ...p, phone: digits }));
-                      if (fieldErrors.phone) {
-                        setFieldErrors((p) => ({ ...p, phone: "" }));
-                      }
-                    }}
+                    onChange={(digits) => updateField("phone", digits)}
                     onBlurValidate={(digits) =>
-                      setFieldErrors((p) => ({
-                        ...p,
+                      setFieldErrors((prev) => ({
+                        ...prev,
                         phone: validateField("phone", digits),
                       }))
                     }
                     error={fieldErrors.phone}
                   />
                 </div>
-              </fieldset>
+              )}
 
-              {/* ---- Credentials ---- */}
-              <fieldset className="space-y-3 border-t border-rule pt-5">
-                <SectionLabel step="3">Sign-in credentials</SectionLabel>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {step === 2 && (
+                <div key="step-2" className="faq-panel space-y-4" aria-live="polite">
+                  <div>
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
+                      Step 03
+                    </span>
+                    <h2 className="mt-1 text-xl font-extrabold tracking-[-0.01em] text-light">
+                      Sign-in credentials
+                    </h2>
+                  </div>
                   <div className="space-y-1.5">
-                    <label htmlFor="signup-email" className="block text-xs font-semibold text-ink">
-                      Work email <span className="text-terracotta-ink">*</span>
+                    <label htmlFor="signup-email" className="block text-xs font-semibold text-light">
+                      Work email
                     </label>
-                    <div className="relative">
-                      <Mail
-                        className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-subtle"
-                        aria-hidden="true"
-                      />
-                      <input
-                        id="signup-email"
-                        name="email"
-                        type="email"
-                        inputMode="email"
-                        autoComplete="email"
-                        required
-                        value={formData.email}
-                        onChange={(e) => {
-                          setFormData((p) => ({ ...p, email: e.target.value }));
-                          if (fieldErrors.email) {
-                            setFieldErrors((p) => ({ ...p, email: "" }));
-                          }
-                        }}
-                        onBlur={() =>
-                          setFieldErrors((p) => ({
-                            ...p,
-                            email: validateField("email", formData.email),
-                          }))
-                        }
-                        placeholder="director@institute.in"
-                        aria-invalid={Boolean(fieldErrors.email)}
-                        className="field-folio pl-10 pr-3"
-                      />
-                    </div>
-                    {fieldErrors.email && (
-                      <p className="text-xs font-medium text-terracotta-ink" role="alert">
-                        {fieldErrors.email}
-                      </p>
-                    )}
+                    <input
+                      id="signup-email"
+                      name="email"
+                      type="email"
+                      inputMode="email"
+                      autoComplete="email"
+                      autoFocus
+                      required
+                      value={formData.email}
+                      onChange={(e) => updateField("email", e.target.value)}
+                      onBlur={() => blurField("email")}
+                      placeholder="director@institute.in"
+                      aria-invalid={Boolean(fieldErrors.email)}
+                      aria-describedby={fieldErrors.email ? "signup-email-error" : undefined}
+                      className="field"
+                    />
+                    <FieldError id="signup-email-error">{fieldErrors.email}</FieldError>
                   </div>
 
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <label
-                        htmlFor="signup-password"
-                        className="block text-xs font-semibold text-ink"
-                      >
-                        Password <span className="text-terracotta-ink">*</span>
+                      <label htmlFor="signup-password" className="block text-xs font-semibold text-light">
+                        Password
                       </label>
                       <span
-                        className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px] font-medium ${
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
                           passwordHasMinLength
-                            ? "border-stamp/25 bg-stamp-soft text-stamp-ink"
-                            : "border-rule bg-well text-ink-muted"
+                            ? "border-accent/30 bg-accent-soft text-accent"
+                            : "border-light/15 bg-surface-2 text-light-muted"
                         }`}
                       >
-                        {passwordHasMinLength && (
-                          <Check className="h-3 w-3" aria-hidden="true" />
-                        )}
+                        {passwordHasMinLength && <Check className="h-3 w-3" aria-hidden="true" />}
                         <span>8+ characters</span>
                       </span>
                     </div>
-
                     <div className="relative flex items-center">
-                      <Lock
-                        className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-subtle"
-                        aria-hidden="true"
-                      />
                       <input
                         id="signup-password"
                         name="password"
@@ -385,135 +411,140 @@ function SignupFormContent() {
                         required
                         minLength={8}
                         value={formData.password}
-                        onChange={(e) => {
-                          setFormData((p) => ({ ...p, password: e.target.value }));
-                          if (fieldErrors.password) {
-                            setFieldErrors((p) => ({ ...p, password: "" }));
-                          }
-                        }}
-                        onBlur={() =>
-                          setFieldErrors((p) => ({
-                            ...p,
-                            password: validateField("password", formData.password),
-                          }))
-                        }
+                        onChange={(e) => updateField("password", e.target.value)}
+                        onBlur={() => blurField("password")}
                         placeholder="Minimum 8 characters"
                         aria-invalid={Boolean(fieldErrors.password)}
-                        className="field-folio pl-10 pr-12"
+                        aria-describedby={fieldErrors.password ? "signup-password-error" : undefined}
+                        className="field pr-12"
                       />
                       <button
                         type="button"
                         onClick={() => setShowPassword((prev) => !prev)}
                         aria-label={showPassword ? "Hide password" : "Show password"}
-                        className="absolute right-1 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-ink-muted hover:text-ink"
+                        className="absolute right-1 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md text-light-muted hover:text-light"
                       >
-                        {showPassword ? (
-                          <EyeOff className="h-4 w-4" aria-hidden="true" />
-                        ) : (
-                          <Eye className="h-4 w-4" aria-hidden="true" />
-                        )}
+                        <IconSwap first={Eye} second={EyeOff} active={showPassword} size={18} />
                       </button>
                     </div>
-                    {fieldErrors.password && (
-                      <p className="text-xs font-medium text-terracotta-ink" role="alert">
-                        {fieldErrors.password}
-                      </p>
-                    )}
+                    <FieldError id="signup-password-error">{fieldErrors.password}</FieldError>
                   </div>
                 </div>
-              </fieldset>
+              )}
 
-              {/* ---- Plan ---- */}
-              <fieldset className="space-y-3 border-t border-rule pt-5">
-                <SectionLabel step="4">Starting plan</SectionLabel>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {PLAN_LIST.map((p) => {
-                    const isSelected = formData.plan_tier === p.tier;
-                    return (
-                      <button
-                        key={p.tier}
-                        type="button"
-                        onClick={() => setFormData((prev) => ({ ...prev, plan_tier: p.tier }))}
-                        aria-pressed={isSelected}
-                        className={`min-h-[62px] rounded-lg border p-2.5 text-left tnum ${
-                          isSelected
-                            ? "border-stamp bg-stamp-soft ring-1 ring-stamp/40"
-                            : "border-rule bg-paper hover:border-rule-strong hover:bg-well"
-                        }`}
-                      >
-                        <div className="text-xs font-semibold text-ink">{p.label}</div>
-                        <div className="mt-1 font-mono text-[11px] font-semibold text-stamp-ink">
-                          ₹{p.price_inr.toLocaleString("en-IN")}
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-ink-subtle">
-                          {p.quota.toLocaleString("en-IN")} msgs/mo
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="rounded-lg border border-rule bg-well/60 p-3.5">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="font-serif text-base font-medium text-ink">
-                      {selectedPlan.name}
+              {step === 3 && (
+                <div key="step-3" className="faq-panel space-y-4" aria-live="polite">
+                  <div>
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
+                      Step 04
                     </span>
-                    <span className="tnum text-sm font-semibold text-ink">
-                      ₹{selectedPlan.price_inr.toLocaleString("en-IN")}
-                      <span className="ml-1 text-xs font-normal text-ink-muted">/ month</span>
-                    </span>
+                    <h2 className="mt-1 text-xl font-extrabold tracking-[-0.01em] text-light">
+                      Starting plan
+                    </h2>
                   </div>
-                  <ul className="mt-2.5 grid grid-cols-1 gap-1.5 text-[11.5px] text-ink sm:grid-cols-2">
-                    {selectedPlan.features.slice(0, 4).map((feat, idx) => (
-                      <li key={idx} className="flex items-start gap-1.5">
-                        <Check className="mt-0.5 h-3 w-3 shrink-0 text-stamp-ink" aria-hidden="true" />
-                        <span>{feat}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  <p className="mt-2.5 flex items-start gap-1.5 border-t border-rule pt-2.5 text-[11px] leading-relaxed text-ink-muted">
-                    <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-stamp-ink" aria-hidden="true" />
-                    <span>{BRAND_FACTS.gstNote}</span>
+
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {PLAN_LIST.map((p) => {
+                      const isSelected = formData.plan_tier === p.tier;
+                      return (
+                        <button
+                          key={p.tier}
+                          type="button"
+                          onClick={() => updateField("plan_tier", p.tier)}
+                          aria-pressed={isSelected}
+                          className={`min-h-[76px] rounded-[10px] border p-3 text-left tnum ${
+                            isSelected
+                              ? "border-accent bg-accent-soft"
+                              : "border-light/10 bg-surface-2 hover:border-light/25"
+                          }`}
+                        >
+                          <div className="text-xs font-semibold text-light">{p.label}</div>
+                          <div className="mt-1 text-base font-extrabold text-accent">
+                            ₹{p.price_inr.toLocaleString("en-IN")}
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-light-muted">
+                            {p.credits.toLocaleString("en-IN")} credits/yr
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="rounded-[10px] border border-light/10 bg-surface-2 p-3.5">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <span className="text-base font-extrabold text-light">
+                        {selectedPlan.name}
+                      </span>
+                      <span className="tnum text-sm font-semibold text-light">
+                        ₹{selectedPlan.price_inr.toLocaleString("en-IN")}
+                        <span className="ml-1 text-xs font-medium text-light-muted">/ year</span>
+                      </span>
+                    </div>
+                    <ul className="mt-2.5 grid grid-cols-1 gap-1.5 text-xs text-light sm:grid-cols-2">
+                      {selectedPlan.features.slice(0, 4).map((feat, idx) => (
+                        <li key={idx} className="flex items-start gap-1.5">
+                          <Check className="mt-0.5 h-3 w-3 shrink-0 text-accent" aria-hidden="true" />
+                          <span>{feat}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    <p className="mt-2.5 flex items-start gap-1.5 border-t border-light/10 pt-2.5 text-[11px] leading-relaxed text-light-muted">
+                      <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+                      <span>{BRAND_FACTS.gstNote}</span>
+                    </p>
+                  </div>
+
+                  <p className="text-xs text-light-muted">
+                    Need more than 100,000 credits/year or a custom setup?{" "}
+                    <Link
+                      href="/?plan=pro#demo"
+                      className="font-semibold text-accent underline underline-offset-4 hover:text-accent-hover"
+                    >
+                      Book a walkthrough
+                    </Link>
+                    .
                   </p>
-                </div>
-              </fieldset>
 
-              {/* ---- Terms ---- */}
-              <label
-                htmlFor="agree"
-                className="flex min-h-[44px] cursor-pointer items-start gap-2.5 py-1 text-xs leading-relaxed text-ink-muted"
-              >
-                <input
-                  type="checkbox"
-                  id="agree"
-                  checked={agreed}
-                  onChange={(e) => setAgreed(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-rule-strong accent-stamp"
-                />
-                <span>
-                  I agree to the{" "}
-                  <Link
-                    href="/terms"
-                    target="_blank"
-                    className="font-medium text-stamp-ink underline underline-offset-4 hover:text-stamp-hover"
+                  <label
+                    htmlFor="agree"
+                    className="flex min-h-[44px] cursor-pointer items-start gap-2.5 py-1 text-xs leading-relaxed text-light-muted"
                   >
-                    Terms of Service
-                  </Link>{" "}
-                  and{" "}
-                  <Link
-                    href="/privacy"
-                    target="_blank"
-                    className="font-medium text-stamp-ink underline underline-offset-4 hover:text-stamp-hover"
-                  >
-                    Privacy Policy
-                  </Link>
-                  .
-                </span>
-              </label>
+                    <input
+                      type="checkbox"
+                      id="agree"
+                      checked={agreed}
+                      onChange={(e) => {
+                        setAgreed(e.target.checked);
+                        if (errorMsg) setErrorMsg("");
+                      }}
+                      className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer rounded border-light/25 accent-accent"
+                    />
+                    <span>
+                      I agree to the{" "}
+                      <Link
+                        href="/terms"
+                        target="_blank"
+                        className="font-medium text-accent underline underline-offset-4 hover:text-accent-hover"
+                      >
+                        Terms of Service
+                      </Link>{" "}
+                      and{" "}
+                      <Link
+                        href="/privacy"
+                        target="_blank"
+                        className="font-medium text-accent underline underline-offset-4 hover:text-accent-hover"
+                      >
+                        Privacy Policy
+                      </Link>
+                      .
+                    </span>
+                  </label>
+                </div>
+              )}
 
               {errorMsg && (
                 <div
-                  className="flex items-start gap-2 rounded-lg border border-terracotta/25 bg-terracotta-soft p-3 text-xs leading-relaxed text-terracotta-ink"
+                  className="mt-4 flex items-start gap-2 rounded-[10px] border border-danger/30 bg-danger-soft p-3 text-xs leading-relaxed text-danger"
                   role="alert"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -521,29 +552,64 @@ function SignupFormContent() {
                 </div>
               )}
 
-              <button type="submit" disabled={loading} className="btn-folio-primary">
-                {loading ? (
-                  <>
-                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                    <span>Creating institute workspace</span>
-                  </>
+              <div className="mt-4 border-t border-light/10 pt-4">
+                {step < STEPS.length - 1 ? (
+                  <div className="flex items-center justify-between gap-3">
+                    {step > 0 ? (
+                      <button
+                        type="button"
+                        onClick={goBack}
+                        className="inline-flex min-h-[48px] items-center gap-1.5 px-2 text-sm font-semibold text-light-muted hover:text-light"
+                      >
+                        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                        <span>Back</span>
+                      </button>
+                    ) : (
+                      <span />
+                    )}
+                    <button
+                      type="submit"
+                      className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-md bg-light px-5 text-sm font-semibold text-deep hover:bg-light/90"
+                    >
+                      <span>Continue</span>
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
                 ) : (
-                  <>
-                    <span>Create Institute Account</span>
-                    <ArrowRight className="btn-arrow h-4 w-4" aria-hidden="true" />
-                  </>
+                  <div className="space-y-3">
+                    <ProgressButton
+                      id="signup-create"
+                      type="button"
+                      onClick={handleSubmit}
+                      onError={(err) => setErrorMsg(err.message || "An error occurred during registration.")}
+                      loadingLabel="Creating workspace"
+                      successLabel="Created"
+                      progressMs={700}
+                      className="w-full"
+                    >
+                      Create workspace
+                    </ProgressButton>
+                    <button
+                      type="button"
+                      onClick={goBack}
+                      className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 text-sm font-semibold text-light-muted hover:text-light"
+                    >
+                      <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                      <span>Back</span>
+                    </button>
+                  </div>
                 )}
-              </button>
+              </div>
             </form>
           </div>
 
-          <div className="mt-5 rounded-lg border border-rule bg-well/60 px-4 py-3.5 text-center text-xs text-ink-muted">
+          <div className="mt-5 rounded-[10px] border border-light/10 bg-surface-1 px-4 py-3.5 text-center text-xs text-light-muted">
             Already have an institute account?{" "}
             <Link
               href="/login"
-              className="font-semibold text-stamp-ink underline underline-offset-4 hover:text-stamp-hover"
+              className="font-semibold text-accent underline underline-offset-4 hover:text-accent-hover"
             >
-              Sign In
+              Sign in
             </Link>
           </div>
         </>
@@ -556,8 +622,8 @@ export default function SignupPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-paper p-8">
-          <div className="sheet-card w-full max-w-md p-8 text-center text-sm text-ink-muted">
+        <div className="flex min-h-screen items-center justify-center bg-deep p-8">
+          <div className="rounded-[10px] border border-light/10 bg-surface-1 p-8 text-center text-sm text-light-muted">
             Loading institute registration
           </div>
         </div>

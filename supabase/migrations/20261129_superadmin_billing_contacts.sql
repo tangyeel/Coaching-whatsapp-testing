@@ -27,7 +27,7 @@ END$$;
 
 -- 2. Extend subscriptions table for manual / UPI / bank payment recording
 ALTER TABLE public.subscriptions
-  ADD COLUMN IF NOT EXISTS payment_method VARCHAR(30) NOT NULL DEFAULT 'razorpay',
+  ADD COLUMN IF NOT EXISTS payment_method VARCHAR(30) NOT NULL DEFAULT 'manual',
   ADD COLUMN IF NOT EXISTS reference_no TEXT DEFAULT NULL,
   ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT NULL,
   ADD COLUMN IF NOT EXISTS recorded_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
