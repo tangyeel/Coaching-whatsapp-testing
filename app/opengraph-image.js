@@ -1,7 +1,9 @@
 import { ImageResponse } from "next/og";
 
+const PRODUCT_NAME = process.env.NEXT_PUBLIC_PRODUCT_NAME || "CoachingPulse";
+
 export const runtime = "edge";
-export const alt = "CoachingPulse - WhatsApp Operations OS for Indian Coaching Institutes";
+export const alt = `${PRODUCT_NAME} - WhatsApp Operations OS for Indian Coaching Institutes`;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -36,9 +38,9 @@ export default function OpenGraphImage() {
               fontWeight: 800,
             }}
           >
-            C
+            {PRODUCT_NAME.charAt(0).toUpperCase()}
           </div>
-          <div style={{ fontSize: "30px", fontWeight: 800 }}>CoachingPulse</div>
+          <div style={{ fontSize: "30px", fontWeight: 800 }}>{PRODUCT_NAME}</div>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: "20px", maxWidth: "980px" }}>

@@ -1,4 +1,4 @@
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logAudit } from "@/lib/audit";
 import { dispatchFeeNotice } from "@/lib/whatsappSend";
@@ -72,6 +72,8 @@ async function instituteGstConfig(admin, instituteId) {
 async function handleGET(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
+  const forbidden = requireInstituteAdmin(auth, "Teachers cannot access fee records");
+  if (forbidden) return forbidden;
 
   const { searchParams } = new URL(request.url);
   const studentId = searchParams.get("student_id");
@@ -114,7 +116,8 @@ async function handleGET(request) {
 async function handleCancelInvoice(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
-  if (auth.isTeacher) return Response.json({ error: "Only institute admins can cancel invoices" }, { status: 403 });
+  const forbidden = requireInstituteAdmin(auth, "Only institute admins can cancel invoices");
+  if (forbidden) return forbidden;
 
   const { searchParams } = new URL(request.url);
   let invoiceId = searchParams.get("id");
@@ -174,7 +177,8 @@ async function handleCancelInvoice(request) {
 async function handleCreateInvoice(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
-  if (auth.isTeacher) return Response.json({ error: "Only institute admins can create invoices" }, { status: 403 });
+  const forbidden = requireInstituteAdmin(auth, "Only institute admins can create invoices");
+  if (forbidden) return forbidden;
 
   if (!auth.isGlobalAdmin) {
     const block = trialWriteBlock(auth.institute);
@@ -271,19 +275,6 @@ async function handleCreateInvoice(request) {
       });
     });
 
-    // One counter reservation covers the whole run, so a bulk issue can never
-    // collide with itself or with an invoice raised at the same moment.
-    const invoiceNumbers = await nextDocumentNumbers(admin, {
-      instituteId: auth.instituteId,
-      kind: "invoice",
-      prefix,
-      year,
-      count: rows.length,
-    });
-    rows.forEach((row, i) => {
-      row.invoice_no = invoiceNumbers[i];
-    });
-
     if (missing.length > 0) {
       return Response.json(
         {
@@ -294,6 +285,19 @@ async function handleCreateInvoice(request) {
         { status: 400 }
       );
     }
+
+    // Reserve counter numbers only AFTER all students are validated so errors
+    // never burn invoice numbers.
+    const invoiceNumbers = await nextDocumentNumbers(admin, {
+      instituteId: auth.instituteId,
+      kind: "invoice",
+      prefix,
+      year,
+      count: rows.length,
+    });
+    rows.forEach((row, i) => {
+      row.invoice_no = invoiceNumbers[i];
+    });
 
     const { data: createdInvoices, error: insertErr } = await admin
       .from("fee_invoices")
@@ -436,7 +440,8 @@ export const POST = guardRoute("Invoice creation failed", handleCreateInvoice);
 async function handleUpdateInvoice(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
-  if (auth.isTeacher) return Response.json({ error: "Only institute admins can edit invoices" }, { status: 403 });
+  const forbidden = requireInstituteAdmin(auth, "Only institute admins can edit invoices");
+  if (forbidden) return forbidden;
 
   const body = await request.json().catch(() => ({}));
   const { id, title, amount_due, due_date } = body;

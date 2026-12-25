@@ -1,7 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
 import { AlertCircle, CheckCircle2, Printer, RotateCcw } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
 import { formatDate, getContrastInk } from "@/lib/utils";
 import PhoneInputIN, {
   isValidIndianMobile,
@@ -51,44 +50,9 @@ export default function AdmitFormClient({
 
   useEffect(() => {
     if (hasServerData) return;
-    async function fetchInstituteData() {
-      if (!slug) {
-        setLoadError("Institute link is incomplete.");
-        setLoading(false);
-        return;
-      }
-      try {
-        const supabase = createClient();
-        const { data: inst, error } = await supabase
-          .from("institutes")
-          .select("id, name, slug, logo_url, banner_color, contact_phone, address")
-          .eq("slug", slug)
-          .single();
-
-        if (error || !inst) {
-          setLoadError("Institute not found or admission link has expired.");
-          return;
-        }
-
-        setInstitute(inst);
-
-        const { data: batchList } = await supabase
-          .from("batches")
-          .select("id, name, academic_year")
-          .eq("institute_id", inst.id)
-          .is("deleted_at", null)
-          .eq("is_active", true);
-
-        setBatches(batchList || []);
-      } catch (err) {
-        setLoadError("Failed to load institute admission details.");
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    fetchInstituteData();
-  }, [slug, hasServerData]);
+    setLoadError("Institute admission link is unavailable or has expired.");
+    setLoading(false);
+  }, [hasServerData]);
 
   function handlePhoneBlur(digits) {
     if (!digits) {

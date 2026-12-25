@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { getContrastInk } from "@/lib/utils";
+import { BRAND_FACTS } from "@/lib/content";
 import { GraduationCap, LogOut, Shield } from "lucide-react";
 
 /**
@@ -59,7 +60,7 @@ export default function Navbar({ profile, institute, fullWidth = false, search =
           )}
           <div className="min-w-0">
             <span className="block truncate text-[17px] font-extrabold tracking-[-0.01em] text-light">
-              {isGlobal ? "CoachingPulse Control" : institute?.name || "CoachingPulse"}
+              {isGlobal ? `${BRAND_FACTS.name} Control` : institute?.name || BRAND_FACTS.name}
             </span>
             {institute?.contact_phone && !isGlobal && (
               <span className="tnum block truncate text-[11px] text-light-muted">

@@ -6,27 +6,68 @@ async function handleGET(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
 
+  const { searchParams } = new URL(request.url);
+  const singleJobId = searchParams.get("job_id");
+  const limit = Math.min(50, Math.max(1, parseInt(searchParams.get("limit") || "25", 10) || 25));
+
   const admin = createAdminClient();
-  const [{ data: jobs, error }, { data: broadcasts, error: broadcastErr }] = await Promise.all([
-    admin
+
+  // Optional single-job detail lookup returns full recipients for one job.
+  if (singleJobId) {
+    let jobQuery = admin
       .from("message_jobs")
-      .select(`
-        *,
-        creator:profiles(full_name),
-        recipients:message_recipients(
-          id, phone, status, provider_message_id, error_message, sent_at,
-          student:students(full_name)
-        )
-      `)
-      .eq("institute_id", auth.instituteId)
-      .order("created_at", { ascending: false })
-      .limit(50),
-    admin
-      .from("broadcasts")
-      .select("id, subject, body, sent_count, failed_count, status, created_at, creator:profiles(full_name)")
-      .eq("institute_id", auth.instituteId)
-      .order("created_at", { ascending: false })
-      .limit(50),
+      .select("id, institute_id, created_by")
+      .eq("id", singleJobId)
+      .eq("institute_id", auth.instituteId);
+    if (auth.isTeacher) jobQuery = jobQuery.eq("created_by", auth.user.id);
+    const { data: job } = await jobQuery.maybeSingle();
+    if (!job) return Response.json({ error: "Job not found" }, { status: 404 });
+
+    const { data: recipients, error: recErr } = await admin
+      .from("message_recipients")
+      .select("id, phone, status, provider_message_id, error_message, sent_at, student:students(full_name)")
+      .eq("job_id", job.id)
+      .order("id", { ascending: true })
+      .limit(200);
+
+    if (recErr) return Response.json({ error: recErr.message }, { status: 500 });
+    return Response.json({ data: recipients || [] });
+  }
+
+  // Cap nested recipients per job to avoid transferring 25,000+ rows on dashboard load
+  // (protects Supabase Free 5 GB/month egress).
+  let jobsQuery = admin
+    .from("message_jobs")
+    .select(`
+      *,
+      creator:profiles(full_name),
+      recipients:message_recipients(
+        id, phone, status, provider_message_id, error_message, sent_at,
+        student:students(full_name)
+      )
+    `)
+    .eq("institute_id", auth.instituteId)
+    .order("created_at", { ascending: false })
+    .limit(limit)
+    .limit(50, { foreignTable: "message_recipients" });
+
+  // Teachers only see their own dispatches.
+  if (auth.isTeacher) {
+    jobsQuery = jobsQuery.eq("created_by", auth.user.id);
+  }
+
+  const broadcastsPromise = auth.isTeacher
+    ? Promise.resolve({ data: [], error: null })
+    : admin
+        .from("broadcasts")
+        .select("id, subject, body, sent_count, failed_count, status, created_at, creator:profiles(full_name)")
+        .eq("institute_id", auth.instituteId)
+        .order("created_at", { ascending: false })
+        .limit(limit);
+
+  const [{ data: jobs, error }, { data: broadcasts, error: broadcastErr }] = await Promise.all([
+    jobsQuery,
+    broadcastsPromise,
   ]);
 
   if (error) return Response.json({ error: error.message }, { status: 500 });
@@ -34,7 +75,7 @@ async function handleGET(request) {
   const normalizedJobs = (jobs || []).map((job) => ({
     ...job,
     kind: "job",
-    can_retry: true,
+    can_retry: !auth.isTeacher,
   }));
 
   const normalizedBroadcasts = broadcastErr
@@ -55,7 +96,7 @@ async function handleGET(request) {
 
   const merged = [...normalizedJobs, ...normalizedBroadcasts]
     .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
-    .slice(0, 60);
+    .slice(0, limit);
 
   return Response.json({ data: merged });
 }

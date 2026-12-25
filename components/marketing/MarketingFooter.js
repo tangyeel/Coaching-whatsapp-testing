@@ -15,7 +15,7 @@ const COLUMNS = [
     title: "Portals",
     links: [
       { label: "Sign in", href: "/login" },
-      { label: "Start free", href: "/signup" },
+      { label: "Institute Enquiry", href: "/signup" },
       { label: "Student record", href: "/login" },
     ],
   },
@@ -31,6 +31,16 @@ const COLUMNS = [
     links: [
       { label: "Book a walkthrough", href: "/#demo" },
       { label: "FAQ", href: "/#faq" },
+      { label: BRAND_FACTS.supportEmail, href: `mailto:${BRAND_FACTS.supportEmail}`, external: true },
+      ...(BRAND_FACTS.supportPhone
+        ? [
+            {
+              label: BRAND_FACTS.supportPhone,
+              href: `tel:${BRAND_FACTS.supportPhone.replace(/\s+/g, "")}`,
+              external: true,
+            },
+          ]
+        : []),
     ],
   },
 ];
@@ -43,10 +53,10 @@ export default function MarketingFooter() {
           <div className="lg:col-span-5">
             <div className="flex min-w-0 items-center gap-3">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-accent text-lg font-extrabold text-deep">
-                C
+                {BRAND_FACTS.name.charAt(0).toUpperCase()}
               </div>
               <span className="min-w-0 text-3xl font-extrabold leading-none tracking-[-0.04em] text-light sm:text-4xl lg:text-[44px]">
-                CoachingPulse
+                {BRAND_FACTS.name}
               </span>
             </div>
             <p className="mt-3 max-w-sm text-sm leading-relaxed text-light-muted">
@@ -66,12 +76,21 @@ export default function MarketingFooter() {
                 <ul className="mt-3 space-y-1">
                   {col.links.map((link) => (
                     <li key={link.label}>
-                      <Link
-                        href={link.href}
-                        className="inline-flex min-h-[44px] items-center text-sm font-semibold text-light-muted hover:text-light"
-                      >
-                        {link.label}
-                      </Link>
+                      {link.external ? (
+                        <a
+                          href={link.href}
+                          className="inline-flex min-h-[44px] items-center break-all text-sm font-semibold text-light-muted hover:text-light"
+                        >
+                          {link.label}
+                        </a>
+                      ) : (
+                        <Link
+                          href={link.href}
+                          className="inline-flex min-h-[44px] items-center text-sm font-semibold text-light-muted hover:text-light"
+                        >
+                          {link.label}
+                        </Link>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -82,9 +101,9 @@ export default function MarketingFooter() {
 
         <div className="mt-10 flex flex-col gap-2 border-t border-light/10 pt-6 text-xs text-light-subtle sm:flex-row sm:items-center sm:justify-between">
           <p>
-            © {new Date().getFullYear()} {BRAND_FACTS.name}. {BRAND_FACTS.gstNote}.
+            © {new Date().getFullYear()} {BRAND_FACTS.name}, a product of {BRAND_FACTS.legalEntity}. {BRAND_FACTS.gstNote}.
           </p>
-          <p>Built for Indian coaching institutes · Runs on official WhatsApp Business API</p>
+          <p>{BRAND_FACTS.businessAddress} · Runs on official WhatsApp Business API</p>
         </div>
       </div>
     </footer>

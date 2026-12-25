@@ -1,4 +1,4 @@
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checkBatchCapacity } from "@/lib/planLimits.mjs";
 import { currentAcademicYear } from "@/lib/academicYear.mjs";
@@ -61,9 +61,8 @@ async function handlePOST(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
 
-  if (auth.isTeacher) {
-    return Response.json({ error: "Teachers cannot create batches" }, { status: 403 });
-  }
+  const forbidden = requireInstituteAdmin(auth, "Teachers cannot create batches");
+  if (forbidden) return forbidden;
 
   if (!auth.isGlobalAdmin) {
     const block = trialWriteBlock(auth.institute);
@@ -77,7 +76,8 @@ async function handlePOST(request) {
 
   const body = await request.json();
   const { name, academic_year, subject_tags, institute_id } = body;
-  const targetInstituteId = institute_id || auth.instituteId;
+  const targetInstituteId =
+    auth.isGlobalAdmin && institute_id ? institute_id : auth.instituteId;
 
   if (!name?.trim()) {
     return Response.json({ error: "Batch name is required" }, { status: 400 });
@@ -138,9 +138,8 @@ async function handlePATCH(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
 
-  if (auth.isTeacher) {
-    return Response.json({ error: "Teachers cannot edit batches" }, { status: 403 });
-  }
+  const forbidden = requireInstituteAdmin(auth, "Teachers cannot edit batches");
+  if (forbidden) return forbidden;
 
   if (!auth.isGlobalAdmin) {
     const block = trialWriteBlock(auth.institute);
@@ -183,9 +182,8 @@ async function handleDELETE(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
 
-  if (auth.isTeacher) {
-    return Response.json({ error: "Teachers cannot delete batches" }, { status: 403 });
-  }
+  const forbidden = requireInstituteAdmin(auth, "Teachers cannot delete batches");
+  if (forbidden) return forbidden;
 
   if (!auth.isGlobalAdmin) {
     const block = trialWriteBlock(auth.institute);
@@ -203,7 +201,7 @@ async function handleDELETE(request) {
 
   const admin = createAdminClient();
 
-  // Soft delete batch
+  // Soft delete batch & clean up roster links pointing to this archived batch
   const { data, error } = await admin
     .from("batches")
     .update({
@@ -216,6 +214,19 @@ async function handleDELETE(request) {
     .single();
 
   if (error) return Response.json({ error: error.message }, { status: 500 });
+
+  await admin
+    .from("student_batches")
+    .delete()
+    .eq("institute_id", auth.instituteId)
+    .eq("batch_id", id);
+
+  await admin
+    .from("students")
+    .update({ batch_id: null })
+    .eq("institute_id", auth.instituteId)
+    .eq("batch_id", id);
+
   return Response.json({
     success: true,
     data,

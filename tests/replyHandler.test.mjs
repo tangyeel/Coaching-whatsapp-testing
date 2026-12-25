@@ -60,4 +60,19 @@ test("report reply is useful when no marks exist yet", () => {
 test("the help menu lists the REPORT keyword", () => {
   const reply = buildInboundReply({ intent: "help", student, institute });
   assert.match(reply, /\*REPORT\*/);
+  assert.match(reply, /\*STOP\*/);
+});
+
+test("STOP and opt-out keywords route to optout and return an acknowledgment", () => {
+  assert.equal(parseIntent("STOP"), "optout");
+  assert.equal(parseIntent("unsubscribe"), "optout");
+  assert.equal(parseIntent("opt out"), "optout");
+  assert.equal(parseIntent("OPTOUT"), "optout");
+  assert.equal(parseIntent("cancel alerts"), "optout");
+
+  const reply = buildInboundReply({ intent: "optout", student, institute });
+  assert.match(reply, /opted out/i);
+  assert.match(reply, /Aarav Sharma/);
+  assert.match(reply, /Saanvi Classes/);
+  assert.match(reply, /9999999999/);
 });

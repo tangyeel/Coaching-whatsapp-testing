@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveReportSecret, verifyReportToken } from "@/lib/reportCardLink.mjs";
 import { renderReportCardPdf } from "@/lib/reportCardPdf.mjs";
 import { resolveReportCardLogo } from "@/lib/reportCardLogo.mjs";
+import { checkDurableRateLimit, getClientIp, tooManyRequests } from "@/lib/rateLimit.mjs";
 import { guardRoute } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
@@ -39,6 +40,15 @@ async function handleGET(request, { params }) {
   }
 
   const admin = createAdminClient();
+  const limit = await checkDurableRateLimit(
+    admin,
+    `report-card:ip:${getClientIp(request)}`,
+    60,
+    60 * 60 * 1000
+  );
+  if (!limit.allowed) {
+    return tooManyRequests(limit.resetInMs, "Too many report card downloads. Please wait a moment.");
+  }
 
   const { data: student } = await admin
     .from("students")
@@ -110,7 +120,37 @@ async function handleGET(request, { params }) {
 
 export const GET = guardRoute("Report card download failed", handleGET);
 
-export const HEAD = guardRoute("Report card download failed", async (request, context) => {
-  const res = await handleGET(request, context);
-  return new Response(null, { status: res.status, headers: res.headers });
+// Lightweight HEAD handler validates the token and student existence without
+// fetching logos or generating the PDF on every link preview check.
+export const HEAD = guardRoute("Report card HEAD failed", async (request, { params }) => {
+  const secret = resolveReportSecret();
+  if (!secret) return new Response(null, { status: 503 });
+
+  const token = decodeURIComponent(params?.token || "");
+  const check = verifyReportToken(token, secret);
+  if (!check.ok) {
+    return new Response(null, { status: check.reason === "expired" ? 410 : 403 });
+  }
+
+  const admin = createAdminClient();
+  const { data: student } = await admin
+    .from("students")
+    .select("id, full_name, is_active, deleted_at")
+    .eq("id", check.studentId)
+    .eq("institute_id", check.instituteId)
+    .maybeSingle();
+
+  if (!student || student.deleted_at || student.is_active === false) {
+    return new Response(null, { status: 404 });
+  }
+
+  return new Response(null, {
+    status: 200,
+    headers: {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": `inline; filename="${safeFilename(student.full_name)}"`,
+      "Cache-Control": "private, no-store",
+      "X-Robots-Tag": "noindex, nofollow",
+    },
+  });
 });

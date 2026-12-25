@@ -1,6 +1,7 @@
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logAudit } from "@/lib/audit";
+import { trialWriteBlock, trialBlockResponse } from "@/lib/trial.mjs";
 import { guardRoute } from "@/lib/monitor.mjs";
 import { nextDocumentNumbers } from "@/lib/documentNumbers.mjs";
 import { dispatchTemplateBatch } from "@/lib/whatsappDispatch";
@@ -10,6 +11,8 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 async function handleGET(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
+  const forbidden = requireInstituteAdmin(auth, "Teachers cannot access fee payments");
+  if (forbidden) return forbidden;
 
   const { searchParams } = new URL(request.url);
   const receiptNo = searchParams.get("receipt_no");
@@ -51,7 +54,12 @@ async function handleGET(request) {
 async function handleReversePayment(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
-  if (auth.isTeacher) return Response.json({ error: "Only institute admins can reverse payments" }, { status: 403 });
+  const forbidden = requireInstituteAdmin(auth, "Only institute admins can reverse payments");
+  if (forbidden) return forbidden;
+  if (!auth.isGlobalAdmin) {
+    const block = trialWriteBlock(auth.institute);
+    if (block) return trialBlockResponse(block);
+  }
 
   const { searchParams } = new URL(request.url);
   let paymentId = searchParams.get("id");
@@ -114,10 +122,24 @@ async function handleReversePayment(request) {
 async function handlePOST(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
-  if (auth.isTeacher) return Response.json({ error: "Only institute admins can record payments" }, { status: 403 });
+  const forbidden = requireInstituteAdmin(auth, "Only institute admins can record payments");
+  if (forbidden) return forbidden;
+  if (!auth.isGlobalAdmin) {
+    const block = trialWriteBlock(auth.institute);
+    if (block) return trialBlockResponse(block);
+  }
 
   const body = await request.json();
-  const { invoice_id, amount, payment_mode, reference_no, payment_date, notes, send_whatsapp = false } = body;
+  const {
+    invoice_id,
+    amount,
+    payment_mode,
+    reference_no,
+    payment_date,
+    notes,
+    send_whatsapp = false,
+    idempotency_key,
+  } = body;
 
   if (!invoice_id || !amount || !payment_mode) {
     return Response.json({ error: "Invoice ID, amount, and payment mode are required" }, { status: 400 });
@@ -134,61 +156,129 @@ async function handlePOST(request) {
   }
 
   const admin = createAdminClient();
-
-  // 1. Fetch invoice to verify student & institute
-  const { data: invoice, error: invErr } = await admin
-    .from("fee_invoices")
-    .select("id, student_id, amount_due, amount_paid, status, student:students(full_name, roll_no)")
-    .eq("id", invoice_id)
-    .eq("institute_id", auth.instituteId)
-    .single();
-
-  if (invErr || !invoice) {
-    return Response.json({ error: "Invoice not found in your institute" }, { status: 404 });
-  }
-  if (invoice.status === "cancelled") {
-    return Response.json({ error: "Cannot record a payment against a cancelled invoice." }, { status: 400 });
-  }
-
-  // 2. Generate Receipt Number: REC-YYYY-XXXXX
   const prefix = auth.institute?.receipt_prefix || "REC";
-  const year = new Date().getFullYear();
-  const [receiptNo] = await nextDocumentNumbers(admin, {
-    instituteId: auth.instituteId,
-    kind: "receipt",
-    prefix,
-    year,
-    count: 1,
+  const paymentDateVal = payment_date || new Date().toISOString().split("T")[0];
+  let paymentId = null;
+  let receiptNo = null;
+  let isDuplicate = false;
+
+  // Atomic RPC locks the invoice FOR UPDATE, blocks overpayment/cancelled invoices,
+  // enforces idempotency_key, allocates the receipt number, and inserts the row.
+  const { data: rpcRows, error: rpcErr } = await admin.rpc("record_fee_payment", {
+    p_institute_id: auth.instituteId,
+    p_invoice_id: invoice_id,
+    p_amount: amountInPaise,
+    p_payment_mode: payment_mode.toLowerCase(),
+    p_reference_no: reference_no?.trim() || null,
+    p_payment_date: paymentDateVal,
+    p_collected_by: auth.user.id,
+    p_notes: notes?.trim() || null,
+    p_receipt_prefix: prefix,
+    p_idempotency_key: idempotency_key ? String(idempotency_key).trim().slice(0, 120) : null,
   });
 
-  // 3. Insert payment (the database trigger sync_invoice_balance will auto-update the invoice!)
-  const { data: payment, error: payErr } = await admin
+  if (!rpcErr && Array.isArray(rpcRows) && rpcRows[0]) {
+    const res = rpcRows[0];
+    if (!res.ok) {
+      const status = res.code === "NOT_FOUND" ? 404 : 400;
+      return Response.json({ error: res.error || "Could not record payment", code: res.code }, { status });
+    }
+    paymentId = res.payment_id;
+    receiptNo = res.receipt_no;
+    isDuplicate = Boolean(res.duplicate);
+  } else {
+    // Fallback if record_fee_payment migration has not yet been applied
+    const { data: invoice, error: invErr } = await admin
+      .from("fee_invoices")
+      .select("id, student_id, amount_due, amount_paid, status")
+      .eq("id", invoice_id)
+      .eq("institute_id", auth.instituteId)
+      .single();
+
+    if (invErr || !invoice) {
+      return Response.json({ error: "Invoice not found in your institute" }, { status: 404 });
+    }
+    if (invoice.status === "cancelled") {
+      return Response.json({ error: "Cannot record a payment against a cancelled invoice." }, { status: 400 });
+    }
+    const remaining = Math.max(0, Number(invoice.amount_due || 0) - Number(invoice.amount_paid || 0));
+    if (remaining <= 0 || invoice.status === "paid") {
+      return Response.json({ error: "This invoice is already fully paid." }, { status: 400 });
+    }
+    if (amountInPaise > remaining) {
+      return Response.json(
+        { error: `Payment exceeds remaining balance of ${formatCurrency(remaining)}.` },
+        { status: 400 }
+      );
+    }
+
+    const year = new Date().getFullYear();
+    const [nextNo] = await nextDocumentNumbers(admin, {
+      instituteId: auth.instituteId,
+      kind: "receipt",
+      prefix,
+      year,
+      count: 1,
+    });
+    receiptNo = nextNo;
+
+    const { data: inserted, error: payErr } = await admin
+      .from("fee_payments")
+      .insert([
+        {
+          institute_id: auth.instituteId,
+          invoice_id,
+          student_id: invoice.student_id,
+          receipt_no: receiptNo,
+          amount: amountInPaise,
+          payment_mode: payment_mode.toLowerCase(),
+          reference_no: reference_no?.trim() || null,
+          payment_date: paymentDateVal,
+          collected_by: auth.user.id,
+          notes: notes?.trim() || null,
+        },
+      ])
+      .select("id")
+      .single();
+
+    if (payErr) return Response.json({ error: payErr.message }, { status: 500 });
+    paymentId = inserted.id;
+  }
+
+  const { data: payment, error: loadErr } = await admin
     .from("fee_payments")
-    .insert([
-      {
-        institute_id: auth.instituteId,
-        invoice_id,
-        student_id: invoice.student_id,
-        receipt_no: receiptNo,
-        amount: amountInPaise,
-        payment_mode: payment_mode.toLowerCase(),
-        reference_no: reference_no?.trim() || null,
-        payment_date: payment_date || new Date().toISOString().split("T")[0],
-        collected_by: auth.user.id,
-        notes: notes?.trim() || null,
-      },
-    ])
     .select(`
       *,
       student:students(full_name, roll_no, guardian_name, guardian_phone, batches(name)),
       invoice:fee_invoices(invoice_no, title, amount_due, amount_paid, status, subtotal_paise, gst_rate_percent, gst_paise, gstin)
     `)
+    .eq("id", paymentId)
     .single();
 
-  if (payErr) return Response.json({ error: payErr.message }, { status: 500 });
+  if (loadErr || !payment) {
+    return Response.json({ error: loadErr?.message || "Payment recorded but failed to load" }, { status: 500 });
+  }
+
+  if (!isDuplicate) {
+    await logAudit({
+      institute_id: auth.instituteId,
+      actor_id: auth.user.id,
+      actor_email: auth.user.email,
+      action: "payment.recorded",
+      entity_type: "payment",
+      entity_id: payment.id,
+      entity_name: receiptNo,
+      metadata: {
+        amount: payment.amount,
+        payment_mode: payment.payment_mode,
+        invoice_id: payment.invoice_id,
+        student_id: payment.student_id,
+      },
+    });
+  }
 
   let whatsapp = null;
-  if (Boolean(send_whatsapp)) {
+  if (Boolean(send_whatsapp) && !isDuplicate) {
     const guardianPhone = payment.student?.guardian_phone;
     if (!guardianPhone) {
       whatsapp = {

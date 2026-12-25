@@ -2,6 +2,7 @@
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { BRAND_FACTS } from "@/lib/content";
 import { createClient } from "@/lib/supabase/client";
 import AuthShell from "@/components/auth/AuthShell";
 import ProgressButton from "@/components/ui/ProgressButton";
@@ -86,7 +87,7 @@ function LoginForm() {
   }
 
   return (
-    <AuthShell backHref="/" backLabel="Back to CoachingPulse">
+    <AuthShell backHref="/" backLabel={`Back to ${BRAND_FACTS.name}`}>
       <div className="mb-6">
         <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-accent">
           Staff and faculty access
@@ -241,7 +242,7 @@ function LoginForm() {
           href="/signup"
           className="font-semibold text-accent underline underline-offset-4 hover:text-accent-hover"
         >
-          Create your workspace
+          Submit an institute enquiry
         </Link>
       </div>
 

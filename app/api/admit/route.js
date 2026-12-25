@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logAudit } from "@/lib/audit";
 import { normalizePhone } from "@/lib/utils";
-import { checkRateLimit, getClientIp, tooManyRequests } from "@/lib/rateLimit.mjs";
+import { checkDurableRateLimit, getClientIp, tooManyRequests } from "@/lib/rateLimit.mjs";
 import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
 const FIELD_LIMITS = { short: 120, long: 500 };
@@ -26,7 +26,16 @@ async function handlePOST(request) {
       address,
       batch_id,
       notes,
+      website,
     } = body;
+
+    // Silent honeypot trap for automated form bots.
+    if (website && String(website).trim().length > 0) {
+      return NextResponse.json({
+        success: true,
+        message: "Admission application received!",
+      });
+    }
 
     if (!institute_id || !student_name?.trim() || !parent_name?.trim() || !parent_phone?.trim()) {
       return NextResponse.json(
@@ -35,8 +44,9 @@ async function handlePOST(request) {
       );
     }
 
+    const admin = createAdminClient();
     const ip = getClientIp(request);
-    const ipLimit = checkRateLimit(`admit:ip:${ip}`, 12, 10 * 60 * 1000);
+    const ipLimit = await checkDurableRateLimit(admin, `admit:ip:${ip}`, 12, 10 * 60 * 1000);
     if (!ipLimit.allowed) {
       return tooManyRequests(
         ipLimit.resetInMs,
@@ -46,7 +56,12 @@ async function handlePOST(request) {
 
     const phoneDigits = normalizePhone(parent_phone);
     if (phoneDigits) {
-      const phoneLimit = checkRateLimit(`admit:phone:${phoneDigits}`, 3, 60 * 60 * 1000);
+      const phoneLimit = await checkDurableRateLimit(
+        admin,
+        `admit:phone:${phoneDigits}`,
+        3,
+        60 * 60 * 1000
+      );
       if (!phoneLimit.allowed) {
         return tooManyRequests(
           phoneLimit.resetInMs,
@@ -55,15 +70,13 @@ async function handlePOST(request) {
       }
     }
 
-    const admin = createAdminClient();
-
     const { data: institute, error: instErr } = await admin
       .from("institutes")
-      .select("*")
+      .select("id, name, is_active")
       .eq("id", institute_id)
       .single();
 
-    if (instErr || !institute) {
+    if (instErr || !institute || institute.is_active === false) {
       return NextResponse.json({ success: false, error: "Institute not found" }, { status: 404 });
     }
 
@@ -85,11 +98,14 @@ async function handlePOST(request) {
       .single();
 
     if (insertErr) {
-      console.warn("[Admissions API] Table insert error:", insertErr.message);
+      await reportFailure("Admissions DB insert failed", new Error(insertErr.message), {
+        severity: "warning",
+      });
+      return NextResponse.json(
+        { success: false, error: "Could not save your admission form right now. Please try again." },
+        { status: 500 }
+      );
     }
-
-    // Admission acknowledgement uses a marketing template, which is paused.
-    // The lead is saved and the desk follows up directly.
 
     await logAudit({
       institute_id: institute.id,
@@ -97,8 +113,8 @@ async function handlePOST(request) {
       action: "admission.submitted",
       entity_type: "admission",
       entity_id: lead?.id || null,
-      entity_name: student_name.trim(),
-      metadata: { parent_phone, batch_id },
+      entity_name: clipped(student_name, FIELD_LIMITS.short),
+      metadata: { parent_phone: clipped(parent_phone, 20), batch_id },
     });
 
     return NextResponse.json({
@@ -108,7 +124,7 @@ async function handlePOST(request) {
     });
   } catch (err) {
     await reportFailure("Admit failed", err);
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: "Failed to submit admission form." }, { status: 500 });
   }
 }
 

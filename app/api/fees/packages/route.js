@@ -1,4 +1,4 @@
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logAudit } from "@/lib/audit";
 import { trialWriteBlock, trialBlockResponse as trialResponse } from "@/lib/trial.mjs";
@@ -8,6 +8,8 @@ import { isPackagePeriod, packageAmountPaise } from "@/lib/feePackages.mjs";
 async function handleGET(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
+  const forbidden = requireInstituteAdmin(auth, "Teachers cannot access fee packages");
+  if (forbidden) return forbidden;
 
   const admin = createAdminClient();
   const { data, error } = await admin
@@ -24,9 +26,8 @@ async function handleGET(request) {
 async function handleCreate(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
-  if (auth.isTeacher) {
-    return Response.json({ error: "Only institute admins can create fee packages" }, { status: 403 });
-  }
+  const forbidden = requireInstituteAdmin(auth, "Only institute admins can create fee packages");
+  if (forbidden) return forbidden;
   if (!auth.isGlobalAdmin) {
     const block = trialWriteBlock(auth.institute);
     if (block) return trialResponse(block);
@@ -74,9 +75,8 @@ async function handleCreate(request) {
 async function handleUpdate(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
-  if (auth.isTeacher) {
-    return Response.json({ error: "Only institute admins can edit fee packages" }, { status: 403 });
-  }
+  const forbidden = requireInstituteAdmin(auth, "Only institute admins can edit fee packages");
+  if (forbidden) return forbidden;
   if (!auth.isGlobalAdmin) {
     const block = trialWriteBlock(auth.institute);
     if (block) return trialResponse(block);

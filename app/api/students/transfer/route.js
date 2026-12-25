@@ -1,4 +1,4 @@
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { trialWriteBlock } from "@/lib/trial.mjs";
 import { guardRoute } from "@/lib/monitor.mjs";
@@ -7,7 +7,8 @@ import { addStudentToBatches } from "@/lib/studentBatches.mjs";
 async function handlePOST(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
-  if (auth.isTeacher) return Response.json({ error: "Only institute admins can transfer students" }, { status: 403 });
+  const forbidden = requireInstituteAdmin(auth, "Only institute admins can transfer students");
+  if (forbidden) return forbidden;
 
   if (!auth.isGlobalAdmin) {
     const block = trialWriteBlock(auth.institute);

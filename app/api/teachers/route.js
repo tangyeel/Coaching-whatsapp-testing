@@ -1,4 +1,4 @@
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logAudit } from "@/lib/audit";
 import { guardRoute } from "@/lib/monitor.mjs";
@@ -6,6 +6,8 @@ import { guardRoute } from "@/lib/monitor.mjs";
 async function handleGET(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
+  const forbidden = requireInstituteAdmin(auth);
+  if (forbidden) return forbidden;
 
   const admin = createAdminClient();
   const { data, error } = await admin
@@ -31,7 +33,8 @@ async function handleGET(request) {
 async function handlePOST(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
-  if (auth.isTeacher) return Response.json({ error: "Only institute admins can create teacher accounts" }, { status: 403 });
+  const forbidden = requireInstituteAdmin(auth, "Only institute admins can create teacher accounts");
+  if (forbidden) return forbidden;
 
   const body = await request.json();
   const { full_name, email, password, phone, batch_ids } = body;
@@ -72,12 +75,23 @@ async function handlePOST(request) {
   }
 
   if (Array.isArray(batch_ids) && batch_ids.length > 0) {
-    const assignments = batch_ids.map((bId) => ({
-      institute_id: auth.instituteId,
-      teacher_id: authUser.user.id,
-      batch_id: bId,
-    }));
-    await admin.from("teacher_batch_assignments").upsert(assignments, { onConflict: "teacher_id,batch_id" });
+    const requestedIds = [...new Set(batch_ids.filter(Boolean).map(String))];
+    const { data: ownedBatches } = await admin
+      .from("batches")
+      .select("id")
+      .eq("institute_id", auth.instituteId)
+      .is("deleted_at", null)
+      .in("id", requestedIds);
+
+    const validIds = (ownedBatches || []).map((b) => b.id);
+    if (validIds.length > 0) {
+      const assignments = validIds.map((bId) => ({
+        institute_id: auth.instituteId,
+        teacher_id: authUser.user.id,
+        batch_id: bId,
+      }));
+      await admin.from("teacher_batch_assignments").upsert(assignments, { onConflict: "teacher_id,batch_id" });
+    }
   }
 
   // Generate instant 1-click setup link so admin can share via WhatsApp/Copy immediately
@@ -113,7 +127,8 @@ export const GET = guardRoute("Teachers (GET) failed", handleGET);
 async function handlePATCH(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
-  if (auth.isTeacher) return Response.json({ error: "Only institute admins can manage staff access" }, { status: 403 });
+  const forbidden = requireInstituteAdmin(auth, "Only institute admins can manage staff access");
+  if (forbidden) return forbidden;
 
   const body = await request.json().catch(() => ({}));
   const { teacher_id, is_active } = body;

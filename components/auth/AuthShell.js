@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { BRAND_FACTS } from "@/lib/content";
 
 /**
  * Shared split shell for auth routes.
@@ -11,7 +12,7 @@ import { ArrowLeft } from "lucide-react";
 export default function AuthShell({
   children,
   backHref = "/",
-  backLabel = "Back to CoachingPulse",
+  backLabel = `Back to ${BRAND_FACTS.name}`,
   maxWidth = "max-w-[26rem]",
   footerNote = null,
 }) {
@@ -42,10 +43,10 @@ export default function AuthShell({
         <div className="relative z-10">
           <Link href="/" className="inline-flex min-h-[44px] items-center gap-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-md bg-accent text-lg font-extrabold text-deep">
-              C
+              {BRAND_FACTS.name.charAt(0).toUpperCase()}
             </span>
             <span className="text-xl font-extrabold tracking-tight text-light">
-              CoachingPulse
+              {BRAND_FACTS.name}
             </span>
           </Link>
         </div>
@@ -69,10 +70,10 @@ export default function AuthShell({
         <div className="mx-auto flex w-full max-w-3xl items-center justify-between gap-4">
           <Link href="/" className="inline-flex min-h-[44px] items-center gap-2 lg:invisible">
             <span className="flex h-8 w-8 items-center justify-center rounded-md bg-accent text-base font-extrabold text-deep">
-              C
+              {BRAND_FACTS.name.charAt(0).toUpperCase()}
             </span>
             <span className="text-lg font-extrabold tracking-tight text-light">
-              CoachingPulse
+              {BRAND_FACTS.name}
             </span>
           </Link>
 

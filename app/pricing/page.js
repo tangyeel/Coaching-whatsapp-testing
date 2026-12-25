@@ -13,7 +13,7 @@ import { PLAN_LIST } from "@/lib/plans";
 export const metadata = {
   title: "Pricing & INR Plans",
   description:
-    "Published yearly INR pricing for CoachingPulse: Starter ₹14,999/year, Growth ₹34,999/year, and Pro ₹69,999/year. Applicable taxes (18% GST) apply per plan.",
+    `Published yearly INR pricing for ${BRAND_FACTS.name}: Starter ₹14,999/year, Growth ₹34,999/year, and Pro ₹69,999/year. Applicable taxes (18% GST) apply per plan.`,
   alternates: {
     canonical: "/pricing",
   },
@@ -41,7 +41,7 @@ const PAYMENT_RAILS = [
 ];
 
 export default function PricingPage() {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://coachingpulse.in";
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || `https://${BRAND_FACTS.plannedDomain}`;
 
   const offerCatalogJsonLd = {
     "@context": "https://schema.org",
@@ -115,7 +115,7 @@ export default function PricingPage() {
               </h2>
               <p className="mt-4 max-w-2xl text-base leading-relaxed text-light-muted">
                 Yearly credit allowances, sender options, and INR payment options across all three
-                CoachingPulse tiers.
+                {BRAND_FACTS.name} tiers.
               </p>
             </Reveal>
 

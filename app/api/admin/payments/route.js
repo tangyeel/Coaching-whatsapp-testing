@@ -166,6 +166,8 @@ async function handlePOST(request) {
       if (reset_usage) {
         instUpdates.messages_sent_this_month = 0;
         instUpdates.messages_month_reset_at = todayStr;
+        instUpdates.low_quota_alert_sent_at = null;
+        instUpdates.exhausted_quota_alert_sent_at = null;
       }
 
       if (

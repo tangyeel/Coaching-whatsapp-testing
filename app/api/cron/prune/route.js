@@ -4,6 +4,7 @@ import { reportFailure } from "@/lib/monitor.mjs";
 import { isCronAuthorized, runPruneJob } from "@/lib/cronJobs.mjs";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 // Daily housekeeping. Message payload snapshots and audit rows are what make the
 // database grow, so they are trimmed on a fixed window. Everything here is

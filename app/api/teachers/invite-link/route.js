@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendEmail } from "@/lib/email";
+import { escapeHtml } from "@/lib/sanitize";
+import { checkDurableRateLimit, tooManyRequests } from "@/lib/rateLimit.mjs";
 import { normalizePhone } from "@/lib/utils";
 import { guardRoute } from "@/lib/monitor.mjs";
 
@@ -11,8 +13,18 @@ async function handlePOST(request) {
   try {
     const auth = await getAuthContext(request);
     if (auth.error) return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
-    if (auth.isTeacher) {
-      return NextResponse.json({ success: false, error: "Only institute admins can generate invite links" }, { status: 403 });
+    const forbidden = requireInstituteAdmin(auth, "Only institute admins can generate invite links");
+    if (forbidden) return forbidden;
+
+    const admin = createAdminClient();
+    const limit = await checkDurableRateLimit(
+      admin,
+      `invite:teacher:${auth.instituteId}`,
+      15,
+      60 * 60 * 1000
+    );
+    if (!limit.allowed) {
+      return tooManyRequests(limit.resetInMs, "Too many invite links generated this hour. Please wait a moment.");
     }
 
     const body = await request.json().catch(() => ({}));
@@ -21,7 +33,6 @@ async function handlePOST(request) {
       return NextResponse.json({ success: false, error: "teacher_id is required" }, { status: 400 });
     }
 
-    const admin = createAdminClient();
     const { data: teacher, error: tErr } = await admin
       .from("profiles")
       .select("id, full_name, email, phone, institute_id")
@@ -34,10 +45,18 @@ async function handlePOST(request) {
       return NextResponse.json({ success: false, error: "Teacher account not found" }, { status: 404 });
     }
 
-    const siteUrl =
+    const siteUrl = (
       process.env.NEXT_PUBLIC_APP_URL ||
       process.env.NEXT_PUBLIC_SITE_URL ||
-      new URL(request.url).origin;
+      (process.env.NODE_ENV !== "production" ? new URL(request.url).origin : "")
+    ).replace(/\/+$/, "");
+
+    if (!siteUrl) {
+      return NextResponse.json(
+        { success: false, error: "NEXT_PUBLIC_APP_URL is not configured on the server" },
+        { status: 503 }
+      );
+    }
 
     const { data: linkData, error: linkErr } = await admin.auth.admin.generateLink({
       type: "recovery",
@@ -51,14 +70,19 @@ async function handlePOST(request) {
       return NextResponse.json({ success: false, error: linkErr.message }, { status: 500 });
     }
 
-    const inviteUrl = linkData?.properties?.action_link;
+    // Wrap single-use token behind /activate so WhatsApp/email link-preview bots
+    // cannot accidentally consume the token before the teacher clicks it.
+    const hashedToken = linkData?.properties?.hashed_token;
+    const inviteUrl = hashedToken
+      ? `${siteUrl}/activate?token_hash=${encodeURIComponent(hashedToken)}&type=recovery`
+      : linkData?.properties?.action_link;
     const instituteName = auth.institute?.name || "Institute Portal";
 
     if (send_email && inviteUrl) {
       await sendEmail({
         to: teacher.email,
         subject: `Faculty Portal Invite - ${instituteName}`,
-        html: `<p>Hello ${teacher.full_name},</p><p>You have been invited to the <strong>${instituteName}</strong> Faculty Portal. Click below to set your password and sign in:</p><p><a href="${inviteUrl}">${inviteUrl}</a></p>`,
+        html: `<p>Hello ${escapeHtml(teacher.full_name)},</p><p>You have been invited to the <strong>${escapeHtml(instituteName)}</strong> Faculty Portal. Click below to activate your account and set your password:</p><p><a href="${escapeHtml(inviteUrl)}">${escapeHtml(inviteUrl)}</a></p>`,
       });
     }
 

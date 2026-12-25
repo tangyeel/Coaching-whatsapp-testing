@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { BRAND_FACTS } from "@/lib/content";
 import { createClient } from "@/lib/supabase/client";
 import AuthShell from "@/components/auth/AuthShell";
 import PasswordFields from "@/components/auth/PasswordFields";
@@ -138,7 +139,7 @@ export default function SetupPasswordPage() {
               Set your permanent password.
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-light-muted sm:text-base">
-              Welcome to your CoachingPulse institute portal. Choose a private password to
+              Welcome to your {BRAND_FACTS.name} institute portal. Choose a private password to
               activate your account.
             </p>
           </div>

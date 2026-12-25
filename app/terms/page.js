@@ -7,7 +7,7 @@ import { BRAND_FACTS } from "@/lib/content";
 export const metadata = {
   title: "Terms of Service",
   description:
-    "Terms of Service and subscription agreement for CoachingPulse multi-institute portal, teacher roll-call, and Meta WhatsApp automation.",
+    `Terms of Service and subscription agreement for ${BRAND_FACTS.name} multi-institute portal, teacher roll-call, and Meta WhatsApp automation.`,
   alternates: {
     canonical: "/terms",
   },
@@ -17,8 +17,9 @@ const SECTIONS = [
   { id: "section-1", title: "1. Acceptance of Terms" },
   { id: "section-2", title: "2. Acceptable Use & Educational Scope" },
   { id: "section-3", title: "3. Subscription Plans, Quotas & Billing" },
-  { id: "section-4", title: "4. Disclaimer of Warranties & WhatsApp Third-Party API" },
-  { id: "section-5", title: "5. Governing Law & Jurisdiction" },
+  { id: "section-4", title: "4. Cancellation, Refund Policy & Data Export" },
+  { id: "section-5", title: "5. Disclaimer of Warranties & WhatsApp Third-Party API" },
+  { id: "section-6", title: "6. Governing Law & Jurisdiction" },
 ];
 
 export default function TermsOfServicePage() {
@@ -53,7 +54,7 @@ export default function TermsOfServicePage() {
                 Terms of Service
               </h1>
               <p className="text-light-muted text-sm sm:text-base leading-[1.65]">
-                Please read these Terms of Service carefully before utilizing {BRAND_FACTS.name}, our multi-institute coaching platform, teacher portals, and WhatsApp messaging automation services.
+                Please read these Terms of Service carefully before utilizing {BRAND_FACTS.name}, a software product operated by {BRAND_FACTS.legalEntity}, covering our multi-institute coaching platform, teacher portals, and WhatsApp messaging automation services.
               </p>
             </header>
 
@@ -151,11 +152,26 @@ export default function TermsOfServicePage() {
                 className="scroll-mt-24 border-t border-light/10 pt-6"
               >
                 <h2 className="mb-3 text-[22px] font-extrabold tracking-[-0.01em] text-light sm:text-[26px]">
-                  4. Disclaimer of Warranties &amp; WhatsApp Third-Party API
+                  4. Cancellation, Refund Policy &amp; Data Export
                 </h2>
-                <p className="text-light-muted">
-                  While we maintain high availability and exponential backoff retry algorithms for message delivery, delivery to handsets ultimately relies on the Meta WhatsApp Cloud API and telecommunication carrier networks. We do not guarantee 100% immediate delivery in cases where recipient devices are offline, numbers are invalid, or upstream WhatsApp outages occur.
-                </p>
+                <ul className="list-disc pl-5 space-y-2 text-light-muted">
+                  <li>
+                    <strong className="text-light font-semibold">Renewal Cancellation:</strong> Institutes may cancel an upcoming yearly renewal at any time before the renewal date by emailing{" "}
+                    <a
+                      href={`mailto:${BRAND_FACTS.supportEmail}`}
+                      className="text-accent font-medium underline underline-offset-4 hover:text-accent-hover"
+                    >
+                      {BRAND_FACTS.supportEmail}
+                    </a>
+                    .
+                  </li>
+                  <li>
+                    <strong className="text-light font-semibold">Paid Cycle &amp; Refunds:</strong> Access remains active through the end of the paid yearly term. Annual subscription fees and consumed WhatsApp credits are non-refundable once activated, except where required by Indian law or for verified duplicate payments, which are refunded within 7-10 business days.
+                  </li>
+                  <li>
+                    <strong className="text-light font-semibold">Data Export:</strong> Institutes can export student, attendance, marks, and fee records in CSV/Excel format at any time and for 30 days following cancellation before archival or deletion.
+                  </li>
+                </ul>
               </section>
 
               <section
@@ -163,11 +179,53 @@ export default function TermsOfServicePage() {
                 className="scroll-mt-24 border-t border-light/10 pt-6"
               >
                 <h2 className="mb-3 text-[22px] font-extrabold tracking-[-0.01em] text-light sm:text-[26px]">
-                  5. Governing Law &amp; Jurisdiction
+                  5. Disclaimer of Warranties &amp; WhatsApp Third-Party API
                 </h2>
                 <p className="text-light-muted">
+                  While we maintain high availability and exponential backoff retry algorithms for message delivery, delivery to handsets ultimately relies on the Meta WhatsApp Cloud API and telecommunication carrier networks. We do not guarantee 100% immediate delivery in cases where recipient devices are offline, numbers are invalid, or upstream WhatsApp outages occur.
+                </p>
+              </section>
+
+              <section
+                id="section-6"
+                className="scroll-mt-24 border-t border-light/10 pt-6"
+              >
+                <h2 className="mb-3 text-[22px] font-extrabold tracking-[-0.01em] text-light sm:text-[26px]">
+                  6. Governing Law &amp; Jurisdiction
+                </h2>
+                <p className="text-light-muted mb-5">
                   These Terms shall be governed by and construed in accordance with the laws of India. Any disputes arising under or in connection with these terms shall be subject to the exclusive jurisdiction of the courts of India.
                 </p>
+                <div className="bg-surface-2 border border-light/10 rounded-[10px] p-4 text-sm text-light space-y-1.5">
+                  <p>
+                    <span className="text-light-muted">Operating Entity:</span>{" "}
+                    <strong className="font-semibold">{BRAND_FACTS.legalEntity}</strong>
+                  </p>
+                  <p>
+                    <span className="text-light-muted">Support Email:</span>{" "}
+                    <a
+                      href={`mailto:${BRAND_FACTS.supportEmail}`}
+                      className="text-accent font-medium underline underline-offset-4 hover:text-accent-hover"
+                    >
+                      {BRAND_FACTS.supportEmail}
+                    </a>
+                  </p>
+                  {BRAND_FACTS.supportPhone ? (
+                    <p>
+                      <span className="text-light-muted">Phone:</span>{" "}
+                      <a
+                        href={`tel:${BRAND_FACTS.supportPhone.replace(/\s+/g, "")}`}
+                        className="text-light font-medium underline underline-offset-4 hover:text-accent"
+                      >
+                        {BRAND_FACTS.supportPhone}
+                      </a>
+                    </p>
+                  ) : null}
+                  <p>
+                    <span className="text-light-muted">Address:</span>{" "}
+                    {BRAND_FACTS.businessAddress}
+                  </p>
+                </div>
               </section>
             </div>
           </article>

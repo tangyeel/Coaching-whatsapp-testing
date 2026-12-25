@@ -1,0 +1,46 @@
+name: Health Check & Supabase Keep-Alive
+
+on:
+  schedule:
+    # Runs every 6 hours to keep Supabase Free awake and externally detect dead Vercel crons
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping production health endpoint
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "APP_URL and CRON_SECRET GitHub secrets must be configured."
+            exit 1
+          fi
+          TARGET="${APP_URL%/}/api/ping"
+          HTTP_CODE=$(curl -sS -o response.json -w "%{http_code}" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            --max-time 25 \
+            "$TARGET")
+          cat response.json
+          echo ""
+          echo "HTTP status: $HTTP_CODE"
+          if [ "$HTTP_CODE" -ne 200 ]; then
+            exit 1
+          fi
+
+      - name: Alert Telegram on health check failure
+        if: failure()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+            BODY=$(head -c 300 response.json 2>/dev/null || echo "No response body")
+            curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+              --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+              --data-urlencode "text=🚨 Production health/cron ping failed (${GITHUB_REPOSITORY} run #${GITHUB_RUN_NUMBER}): ${BODY}"
+          fi

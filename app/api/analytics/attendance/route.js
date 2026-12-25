@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, assertBatchAccess } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
@@ -8,14 +8,40 @@ export const dynamic = "force-dynamic";
 async function handleGET(request) {
   try {
     const auth = await getAuthContext(request);
-    if (!auth.user) {
-      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    if (auth.error || !auth.user) {
+      return NextResponse.json(
+        { success: false, error: auth.error || "Unauthorized" },
+        { status: auth.status || 401 }
+      );
     }
 
     const { searchParams } = new URL(request.url);
     const batchId = searchParams.get("batch_id");
     const admin = createAdminClient();
     const instituteId = auth.instituteId;
+
+    let allowedBatchIds = null;
+    if (batchId) {
+      const access = await assertBatchAccess(admin, auth, batchId);
+      if (!access.ok) {
+        return NextResponse.json({ success: false, error: access.error }, { status: access.status });
+      }
+    } else if (auth.isTeacher) {
+      const { data: assignments } = await admin
+        .from("teacher_batch_assignments")
+        .select("batch_id")
+        .eq("teacher_id", auth.user.id)
+        .eq("institute_id", instituteId);
+      allowedBatchIds = (assignments || []).map((a) => a.batch_id);
+      if (allowedBatchIds.length === 0) {
+        return NextResponse.json({
+          success: true,
+          daily_trends: [],
+          batch_comparison: [],
+          at_risk_students: [],
+        });
+      }
+    }
 
     // 1. Fetch sessions for the last 30 days
     const thirtyDaysAgo = new Date();
@@ -26,17 +52,21 @@ async function handleGET(request) {
       .from("attendance_sessions")
       .select(`
         id,
-        session_date,
+        date,
+        is_holiday,
         batch_id,
         batches(id, name),
         records:attendance_records(id, student_id, status, student:students(id, full_name, roll_no, guardian_phone))
       `)
       .eq("institute_id", instituteId)
-      .gte("session_date", startDateStr)
-      .order("session_date", { ascending: true });
+      .eq("is_holiday", false)
+      .gte("date", startDateStr)
+      .order("date", { ascending: true });
 
     if (batchId) {
       sessionQuery = sessionQuery.eq("batch_id", batchId);
+    } else if (allowedBatchIds) {
+      sessionQuery = sessionQuery.in("batch_id", allowedBatchIds);
     }
 
     const { data: sessions, error } = await sessionQuery;
@@ -50,7 +80,7 @@ async function handleGET(request) {
     const studentAbsenceMap = {};
 
     (sessions || []).forEach((session) => {
-      const date = session.session_date;
+      const date = session.date;
       const batchName = session.batches?.name || "Unassigned";
 
       if (!dailyMap[date]) {

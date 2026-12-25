@@ -1,14 +1,15 @@
-import { checkRateLimit, getClientIp } from "@/lib/rateLimit.mjs";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { checkDurableRateLimit, getClientIp } from "@/lib/rateLimit.mjs";
 import { reportFailure } from "@/lib/monitor.mjs";
 
 /**
- * The client error boundary posts here so a render crash reaches the operator
- * even though the failure happened in the browser. Public by necessity, so it
- * is rate limited and only ever forwards a short message and a path.
+ * The client error boundary posts here so a render crash reaches the operator.
+ * Backed by a durable Postgres rate limit so bots cannot flood Telegram.
  */
 export async function POST(request) {
   const ip = getClientIp(request);
-  const limit = checkRateLimit(`monitor:client-error:${ip}`, 10, 60 * 60 * 1000);
+  const admin = createAdminClient();
+  const limit = await checkDurableRateLimit(admin, `monitor:client-error:${ip}`, 5, 60 * 60 * 1000);
   if (!limit.allowed) {
     return Response.json({ ok: false }, { status: 429 });
   }

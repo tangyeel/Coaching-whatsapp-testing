@@ -1,4 +1,4 @@
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, assertBatchAccess } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { guardRoute } from "@/lib/monitor.mjs";
 
@@ -11,6 +11,9 @@ async function handleGET(request) {
   if (!batchId) return Response.json({ error: "batch_id is required" }, { status: 400 });
 
   const admin = createAdminClient();
+  const access = await assertBatchAccess(admin, auth, batchId);
+  if (!access.ok) return Response.json({ error: access.error }, { status: access.status });
+
   const { data, error } = await admin
     .from("assessments")
     .select(`
@@ -18,7 +21,7 @@ async function handleGET(request) {
       results_count:assessment_results(count)
     `)
     .eq("batch_id", batchId)
-    .eq("institute_id", auth.instituteId)
+    .eq("institute_id", access.batch.institute_id)
     .order("date", { ascending: false });
 
   if (error) return Response.json({ error: error.message }, { status: 500 });
@@ -42,11 +45,14 @@ async function handlePOST(request) {
   }
 
   const admin = createAdminClient();
+  const access = await assertBatchAccess(admin, auth, batch_id);
+  if (!access.ok) return Response.json({ error: access.error }, { status: access.status });
+
   const { data, error } = await admin
     .from("assessments")
     .insert([
       {
-        institute_id: auth.instituteId,
+        institute_id: access.batch.institute_id,
         batch_id,
         title: title.trim(),
         subject: (subject || "General").trim(),

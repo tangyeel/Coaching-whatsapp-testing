@@ -17,8 +17,9 @@ import { recordProviderAlert, evaluateAndTriggerQuotaAlerts } from "@/lib/alerts
 import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
-const SERVER_TIME_BUDGET_MS = 7800;
+const SERVER_TIME_BUDGET_MS = 45000;
 const ANNOUNCEMENTS_ENABLED = process.env.ENABLE_ANNOUNCEMENTS === "true";
 
 async function handlePOST(request) {

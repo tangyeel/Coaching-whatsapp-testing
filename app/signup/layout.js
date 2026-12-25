@@ -1,7 +1,9 @@
+import { BRAND_FACTS } from "@/lib/content";
+
 export const metadata = {
-  title: "Create Your Institute Workspace",
+  title: "Institute Enquiry",
   description:
-    "Create your CoachingPulse workspace on Starter, Growth, or Pro with published yearly INR tiers.",
+    `Submit an enquiry for ${BRAND_FACTS.name} on Starter, Growth, or Pro with published yearly INR tiers.`,
   alternates: {
     canonical: "/signup",
   },

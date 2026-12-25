@@ -1,4 +1,4 @@
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, publicInstitute, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { advanceBillingYear, computeQuotaSnapshot } from "@/lib/quota.mjs";
 import { estimateMessageCostPaise } from "@/lib/whatsapp";
@@ -116,44 +116,52 @@ async function handleGET(request) {
     let totalEstimatedCostPaise = 0;
     let totalRevenueThisMonthPaise = 0;
 
-    const formattedInstitutes = await Promise.all(
-      (institutes || []).map(async (inst) => {
-        const { data: latestJob } = await admin
-          .from("message_jobs")
-          .select("created_at")
-          .eq("institute_id", inst.id)
-          .order("created_at", { ascending: false })
-          .limit(1)
-          .maybeSingle();
+    // Batch-fetch latest message_jobs activity in one query (eliminates N+1 loop)
+    const instituteIds = (institutes || []).map((i) => i.id).filter(Boolean);
+    const latestJobByInst = new Map();
+    if (instituteIds.length > 0) {
+      const { data: recentJobs } = await admin
+        .from("message_jobs")
+        .select("institute_id, created_at")
+        .in("institute_id", instituteIds)
+        .order("created_at", { ascending: false })
+        .limit(Math.max(200, instituteIds.length * 10));
 
-        const lastActivity = latestJob?.created_at || inst.created_at;
-        const isDormant =
-          new Date(lastActivity) < fourteenDaysAgo && (inst.students_count?.[0]?.count || 0) > 0;
+      for (const job of recentJobs || []) {
+        if (job.institute_id && !latestJobByInst.has(job.institute_id)) {
+          latestJobByInst.set(job.institute_id, job.created_at);
+        }
+      }
+    }
 
-        const snapshot = computeQuotaSnapshot(inst, now);
-        const estimatedCostPaise = costByInst.get(inst.id) || 0;
-        const revenueThisMonthPaise = revByInst.get(inst.id) || 0;
-        totalEstimatedCostPaise += estimatedCostPaise;
-        totalRevenueThisMonthPaise += revenueThisMonthPaise;
+    const formattedInstitutes = (institutes || []).map((inst) => {
+      const lastActivity = latestJobByInst.get(inst.id) || inst.created_at;
+      const isDormant =
+        new Date(lastActivity) < fourteenDaysAgo && (inst.students_count?.[0]?.count || 0) > 0;
 
-        return {
-          ...inst,
-          effectiveLimit: snapshot.limit,
-          effectiveUsed: snapshot.used,
-          remaining: snapshot.remaining,
-          quotaRemaining: snapshot.remaining,
-          usagePct: snapshot.usagePct,
-          estimatedCostPaise,
-          revenueThisMonthPaise,
-          netMarginPaise: revenueThisMonthPaise - estimatedCostPaise,
-          unresolvedAlerts: alertCountByInst.get(inst.id) || 0,
-          lastActivity,
-          isDormant,
-          studentCount: inst.students_count?.[0]?.count || 0,
-          batchCount: inst.batches_count?.[0]?.count || 0,
-        };
-      })
-    );
+      const snapshot = computeQuotaSnapshot(inst, now);
+      const estimatedCostPaise = costByInst.get(inst.id) || 0;
+      const revenueThisMonthPaise = revByInst.get(inst.id) || 0;
+      totalEstimatedCostPaise += estimatedCostPaise;
+      totalRevenueThisMonthPaise += revenueThisMonthPaise;
+
+      return {
+        ...inst,
+        effectiveLimit: snapshot.limit,
+        effectiveUsed: snapshot.used,
+        remaining: snapshot.remaining,
+        quotaRemaining: snapshot.remaining,
+        usagePct: snapshot.usagePct,
+        estimatedCostPaise,
+        revenueThisMonthPaise,
+        netMarginPaise: revenueThisMonthPaise - estimatedCostPaise,
+        unresolvedAlerts: alertCountByInst.get(inst.id) || 0,
+        lastActivity,
+        isDormant,
+        studentCount: inst.students_count?.[0]?.count || 0,
+        batchCount: inst.batches_count?.[0]?.count || 0,
+      };
+    });
 
     const activeCount = formattedInstitutes.filter((i) => i.is_active).length;
     const dormantCount = formattedInstitutes.filter((i) => i.isDormant).length;
@@ -328,16 +336,20 @@ async function handlePOST(request) {
 
   let inviteLink = null;
   try {
-    const siteUrl =
+    const siteUrl = (
       process.env.NEXT_PUBLIC_APP_URL ||
       process.env.NEXT_PUBLIC_SITE_URL ||
-      new URL(request.url).origin;
+      new URL(request.url).origin
+    ).replace(/\/+$/, "");
     const { data: linkData } = await admin.auth.admin.generateLink({
       type: "recovery",
       email: email.trim(),
       options: { redirectTo: `${siteUrl}/setup-password` },
     });
-    inviteLink = linkData?.properties?.action_link || null;
+    const hashedToken = linkData?.properties?.hashed_token;
+    inviteLink = hashedToken
+      ? `${siteUrl}/activate?token_hash=${encodeURIComponent(hashedToken)}&type=recovery`
+      : linkData?.properties?.action_link || null;
   } catch {
     // Non-blocking
   }
@@ -353,6 +365,8 @@ async function handlePOST(request) {
 async function handlePATCH(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
+  const forbidden = requireInstituteAdmin(auth, "Only institute admins can update institute settings");
+  if (forbidden) return forbidden;
 
   const body = await request.json();
   const {
@@ -445,7 +459,10 @@ async function handlePATCH(request) {
     .single();
 
   if (error) return Response.json({ error: error.message }, { status: 500 });
-  return Response.json({ success: true, data });
+  return Response.json({
+    success: true,
+    data: auth.isGlobalAdmin ? data : publicInstitute(data),
+  });
 }
 
 export const GET = guardRoute("Admin institutes (GET) failed", handleGET);

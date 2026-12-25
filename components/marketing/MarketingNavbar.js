@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { ArrowRight, Menu, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { BRAND_FACTS } from "@/lib/content";
 import IconSwap from "@/components/ui/IconSwap";
 import StageFocus from "@/components/ui/StageFocus";
 import useDialogKeys from "@/components/ui/useDialogKeys";
@@ -43,10 +44,10 @@ export default function MarketingNavbar() {
         <div className="flex h-16 items-center justify-between">
           <Link href="/" className="flex min-h-[44px] items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-md bg-accent text-lg font-extrabold tracking-tight text-deep">
-              C
+              {BRAND_FACTS.name.charAt(0).toUpperCase()}
             </div>
             <span className="text-xl font-extrabold tracking-tight text-light">
-              CoachingPulse
+              {BRAND_FACTS.name}
             </span>
           </Link>
 
@@ -86,7 +87,7 @@ export default function MarketingNavbar() {
                   href="/signup"
                   className="inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-md bg-light px-4 text-sm font-bold text-deep hover:bg-light/90"
                 >
-                  <span>Start free · ₹14,999/yr</span>
+                  <span>Enquire Now</span>
                 </Link>
               </>
             )}
@@ -148,7 +149,7 @@ export default function MarketingNavbar() {
                     onClick={() => setMobileMenuOpen(false)}
                     className="flex min-h-[52px] w-full items-center justify-center rounded-md bg-light text-sm font-bold text-deep"
                   >
-                    Start free · ₹14,999/yr
+                    Enquire Now
                   </Link>
                   <Link
                     href="/login"

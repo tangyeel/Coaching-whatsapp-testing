@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { resolveProviderConfig } from "@/lib/whatsapp";
+import { resolveProviderConfig, META_API_VERSION } from "@/lib/whatsapp";
 import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
@@ -99,8 +99,11 @@ async function handleGET(request) {
     if (!wabaId) {
       try {
         const phoneRes = await fetch(
-          `https://graph.facebook.com/v19.0/${config.phoneNumberId}?fields=whatsapp_business_account`,
-          { headers: { Authorization: `Bearer ${config.accessToken}` } }
+          `https://graph.facebook.com/${META_API_VERSION}/${config.phoneNumberId}?fields=whatsapp_business_account`,
+          {
+            headers: { Authorization: `Bearer ${config.accessToken}` },
+            signal: AbortSignal.timeout(5000),
+          }
         );
         if (phoneRes.ok) {
           const phoneData = await phoneRes.json();
@@ -124,8 +127,12 @@ async function handleGET(request) {
     }
 
     const metaRes = await fetch(
-      `https://graph.facebook.com/v19.0/${wabaId}/message_templates?fields=name,status,category,language,components&limit=50`,
-      { headers: { Authorization: `Bearer ${config.accessToken}` }, next: { revalidate: 60 } }
+      `https://graph.facebook.com/${META_API_VERSION}/${wabaId}/message_templates?fields=name,status,category,language,components&limit=50`,
+      {
+        headers: { Authorization: `Bearer ${config.accessToken}` },
+        next: { revalidate: 60 },
+        signal: AbortSignal.timeout(5000),
+      }
     );
     const metaData = await metaRes.json();
 

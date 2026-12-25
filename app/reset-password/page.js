@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { BRAND_FACTS } from "@/lib/content";
 import { createClient } from "@/lib/supabase/client";
 import AuthShell from "@/components/auth/AuthShell";
 import PasswordFields from "@/components/auth/PasswordFields";
@@ -117,7 +118,7 @@ export default function ResetPasswordPage() {
               Create a new password.
             </h1>
             <p className="mt-3 text-sm leading-relaxed text-light-muted sm:text-base">
-              Choose a new password for your CoachingPulse account.
+              Choose a new password for your {BRAND_FACTS.name} account.
             </p>
           </div>
 

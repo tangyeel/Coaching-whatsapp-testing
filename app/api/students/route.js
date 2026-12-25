@@ -1,4 +1,4 @@
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { normalizePhone } from "@/lib/utils";
 import { logAudit } from "@/lib/audit";
@@ -121,11 +121,13 @@ async function handleListStudents(request) {
 
   // count_only must still carry the embed when a batch filter is applied, so
   // the count reflects membership rather than the primary batch pointer.
+  const teacherMembershipEmbed =
+    auth.isTeacher && !batchId ? "student_batches!inner(batch_id)" : membershipSelect;
   const select = countOnly
-    ? batchId
-      ? `id, ${membershipSelect}`
+    ? batchId || auth.isTeacher
+      ? `id, ${teacherMembershipEmbed}`
       : "id"
-    : `*, batches(id, name), ${membershipSelect}`;
+    : `*, batches(id, name), ${teacherMembershipEmbed}`;
 
   let query = admin
     .from("students")
@@ -139,7 +141,7 @@ async function handleListStudents(request) {
 
   if (auth.isTeacher && !batchId) {
     query = query.in(
-      "batch_id",
+      "student_batches.batch_id",
       assignedIds.length > 0 ? assignedIds : ["00000000-0000-0000-0000-000000000000"]
     );
   }
@@ -161,6 +163,11 @@ async function handleListStudents(request) {
     return Response.json({ error: membershipErr.message }, { status: 500 });
   }
 
+  // Teachers never see fee data.
+  if (auth.isTeacher) {
+    rows = rows.map(({ monthly_fee_paise, fee_package_id, ...safeStudent }) => safeStudent);
+  }
+
   return Response.json({ data: rows, total: count || 0, page: page || 1, page_size: pageSize });
 }
 
@@ -168,9 +175,8 @@ async function handleCreateStudents(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
 
-  if (auth.isTeacher) {
-    return Response.json({ error: "Teachers cannot enroll students" }, { status: 403 });
-  }
+  const forbidden = requireInstituteAdmin(auth, "Teachers cannot enroll students");
+  if (forbidden) return forbidden;
 
   if (!auth.isGlobalAdmin) {
     const block = trialWriteBlock(auth.institute);
@@ -462,6 +468,9 @@ async function handleCreateStudents(request) {
         monthly_fee_paise: row.monthly_fee_paise,
         roll_no: row.roll_no,
         guardian_name: row.guardian_name,
+        student_phone: row.student_phone,
+        email: row.email,
+        enrollment_date: row.enrollment_date,
       };
     });
 
@@ -609,6 +618,8 @@ async function handleCreateStudents(request) {
 async function handleUpdateStudent(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
+  const forbidden = requireInstituteAdmin(auth, "Only institute admins can update student records");
+  if (forbidden) return forbidden;
 
   if (!auth.isGlobalAdmin) {
     const block = trialWriteBlock(auth.institute);
@@ -698,9 +709,8 @@ async function handleDeleteStudent(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
 
-  if (auth.isTeacher) {
-    return Response.json({ error: "Teachers cannot delete or archive students" }, { status: 403 });
-  }
+  const forbidden = requireInstituteAdmin(auth, "Teachers cannot delete or archive students");
+  if (forbidden) return forbidden;
 
   if (!auth.isGlobalAdmin) {
     const block = trialWriteBlock(auth.institute);

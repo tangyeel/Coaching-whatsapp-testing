@@ -1,17 +1,20 @@
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { neutralizeSpreadsheetCell } from "@/lib/sanitize";
 import { guardRoute } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
 
 function csvCell(value) {
-  const text = String(value ?? "");
+  const text = String(neutralizeSpreadsheetCell(value) ?? "");
   return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 async function handleGET(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return new Response(auth.error, { status: auth.status });
+  const forbidden = requireInstituteAdmin(auth, "Teachers cannot export student rosters");
+  if (forbidden) return forbidden;
 
   const { searchParams } = new URL(request.url);
   const batchId = searchParams.get("batch_id");

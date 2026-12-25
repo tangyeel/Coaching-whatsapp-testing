@@ -7,11 +7,12 @@ import { markCronRun } from "@/lib/cronHeartbeat.mjs";
 import { isCronAuthorized } from "@/lib/cronJobs.mjs";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
-// A run is capped so a 500 invoice bulk import cannot exhaust the function
-// timeout. The next daily run picks up whatever is left.
-const MAX_PER_RUN = 200;
-const CRON_TIME_BUDGET_MS = 7000;
+// Fair per-institute cap so one institute's 500-invoice bulk run never starves
+// every other institute during the daily cron window.
+const MAX_PER_INSTITUTE = 50;
+const CRON_TIME_BUDGET_MS = 45000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Only the columns the selection rules read.
@@ -31,11 +32,16 @@ export async function GET(request) {
       .toISOString()
       .split("T")[0];
 
+    const deadlineMs = startedAt + CRON_TIME_BUDGET_MS;
+    let hitTimeBudget = false;
+    let errorCount = 0;
+
     const { data: institutes, error: instErr } = await admin
       .from("institutes")
       .select("*, plan_defaults(*)")
       .eq("fee_reminder_autopilot", true)
-      .eq("is_active", true);
+      .eq("is_active", true)
+      .order("id", { ascending: true });
 
     if (instErr) throw instErr;
 
@@ -45,14 +51,12 @@ export async function GET(request) {
     const instituteLogs = [];
 
     for (const institute of institutes || []) {
-      if (Date.now() - startedAt > CRON_TIME_BUDGET_MS) {
+      if (Date.now() >= deadlineMs) {
+        hitTimeBudget = true;
         instituteLogs.push({ institute: institute.name, skipped: "time budget" });
         break;
       }
 
-      // Query only invoices that still owe something. Ordering the whole table
-      // by due_date used to fill the window with already-noticed invoices, so
-      // newer ones were never reached.
       const { data: noticeRows, error: noticeErr } = await admin
         .from("fee_invoices")
         .select(INVOICE_FIELDS)
@@ -60,14 +64,15 @@ export async function GET(request) {
         .in("status", ["unpaid", "partial"])
         .is("notice_sent_at", null)
         .order("due_date", { ascending: true })
-        .limit(MAX_PER_RUN);
+        .limit(MAX_PER_INSTITUTE);
 
       if (noticeErr) {
+        errorCount += 1;
         instituteLogs.push({ institute: institute.name, error: noticeErr.message });
         continue;
       }
 
-      const nudgeSlots = Math.max(0, MAX_PER_RUN - (noticeRows?.length || 0));
+      const nudgeSlots = Math.max(0, MAX_PER_INSTITUTE - (noticeRows?.length || 0));
       let nudgeRows = [];
       if (nudgeSlots > 0) {
         const { data, error: nudgeErr } = await admin
@@ -82,6 +87,7 @@ export async function GET(request) {
           .limit(nudgeSlots);
 
         if (nudgeErr) {
+          errorCount += 1;
           instituteLogs.push({ institute: institute.name, error: nudgeErr.message });
           continue;
         }
@@ -97,17 +103,24 @@ export async function GET(request) {
       let sentNudges = 0;
       let skipped = 0;
 
-      // One due notice per invoice: either this run or the invoice save sends
-      // it, and whichever goes first stamps notice_sent_at so it never repeats.
-      if (notices.length > 0) {
-        const result = await dispatchPendingFeeNotices({ admin, institute, invoices: notices });
+      if (notices.length > 0 && Date.now() < deadlineMs) {
+        const result = await dispatchPendingFeeNotices({
+          admin,
+          institute,
+          invoices: notices,
+          deadlineMs,
+        });
         if (result.ok) sentNotices = result.successCount;
         else skipped += notices.length;
       }
 
-      // One nudge, seven days past due, never again.
-      if (nudges.length > 0) {
-        const result = await dispatchOverdueNudges({ admin, institute, invoices: nudges });
+      if (nudges.length > 0 && Date.now() < deadlineMs) {
+        const result = await dispatchOverdueNudges({
+          admin,
+          institute,
+          invoices: nudges,
+          deadlineMs,
+        });
         if (result.ok) sentNudges = result.successCount;
         else skipped += nudges.length;
       }
@@ -124,7 +137,17 @@ export async function GET(request) {
       });
     }
 
-    await markCronRun(admin, "fee-reminders");
+    if (hitTimeBudget) {
+      await reportFailure(
+        "Fee reminders cron hit time budget with remaining backlog",
+        new Error(`Processed ${instituteLogs.length} institutes in ${Date.now() - startedAt}ms`),
+        { severity: "warning" }
+      );
+    }
+
+    if (errorCount === 0) {
+      await markCronRun(admin, "fee-reminders");
+    }
 
     return NextResponse.json({
       success: true,

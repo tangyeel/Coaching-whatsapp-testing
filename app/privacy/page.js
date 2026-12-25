@@ -7,7 +7,7 @@ import { BRAND_FACTS } from "@/lib/content";
 export const metadata = {
   title: "Privacy Policy",
   description:
-    "Privacy Policy for CoachingPulse explaining institutional data handling, Meta WhatsApp Cloud API utility messaging, soft deletion, and parent rights.",
+    `Privacy Policy for ${BRAND_FACTS.name} explaining institutional data handling, Meta WhatsApp Cloud API utility messaging, soft deletion, and parent rights.`,
   alternates: {
     canonical: "/privacy",
   },
@@ -16,9 +16,9 @@ export const metadata = {
 const SECTIONS = [
   { id: "section-1", title: "1. Information We Collect" },
   { id: "section-2", title: "2. How We Use Information" },
-  { id: "section-3", title: "3. WhatsApp Business API & Meta Compliance" },
-  { id: "section-4", title: "4. Data Retention, Soft Deletion & Rights" },
-  { id: "section-5", title: "5. Contact Us & Grievance Officer" },
+  { id: "section-3", title: "3. WhatsApp Business API, Opt-In & Opt-Out" },
+  { id: "section-4", title: "4. Data Retention, Deletion Requests & Rights" },
+  { id: "section-5", title: "5. Contact Us, Legal Entity & Grievance Officer" },
 ];
 
 export default function PrivacyPolicyPage() {
@@ -53,7 +53,7 @@ export default function PrivacyPolicyPage() {
                 Privacy Policy
               </h1>
               <p className="text-light-muted text-sm sm:text-base leading-[1.65]">
-                This Privacy Policy explains how {BRAND_FACTS.name} collects, uses, protects, and handles personal data when coaching institutes, educators, parents, and students interact with our WhatsApp automation and institute management portal.
+                {BRAND_FACTS.name} is a software product operated by {BRAND_FACTS.legalEntity}. This Privacy Policy explains how {BRAND_FACTS.name} collects, uses, protects, and handles personal data when coaching institutes, educators, parents, and students interact with our WhatsApp automation and institute management portal.
               </p>
             </header>
 
@@ -141,20 +141,30 @@ export default function PrivacyPolicyPage() {
                 className="scroll-mt-24 border-t border-light/10 pt-6"
               >
                 <h2 className="mb-3 text-[22px] font-extrabold tracking-[-0.01em] text-light sm:text-[26px]">
-                  3. WhatsApp Business API &amp; Meta Compliance
+                  3. WhatsApp Business API, Opt-In &amp; Opt-Out
                 </h2>
                 <p className="text-light-muted mb-3">
-                  Our service integrates directly with the Meta Cloud API for WhatsApp Business:
+                  WhatsApp notifications are delivered via the official Meta WhatsApp Business API (through Meta-approved Business Solution Providers) under {BRAND_FACTS.legalEntity}&apos;s Meta Business Portfolio, displaying {BRAND_FACTS.name} (or the institute&apos;s own verified display name on applicable plans) to parents:
                 </p>
                 <ul className="list-disc pl-5 space-y-2 text-light-muted">
                   <li>
-                    Messages are sent exclusively through approved Meta message utility templates (such as attendance alerts and fee receipts).
+                    Messages are sent exclusively through approved Meta message utility templates (such as attendance alerts, test reports, and fee receipts).
                   </li>
                   <li>
                     Meta system tokens and phone number IDs are stored with strict database isolation (Row Level Security and service role segregation) and are never exposed to browser clients.
                   </li>
                   <li>
-                    Users may opt out of automated WhatsApp communications at any time by contacting their respective coaching institute.
+                    <strong className="text-light font-semibold">Parent Opt-In:</strong> Coaching institutes obtain parent or guardian consent to receive attendance, marks, fee receipt, and academic updates on WhatsApp during student admission or registration.
+                  </li>
+                  <li>
+                    <strong className="text-light font-semibold">Opt-Out (STOP):</strong> Parents can opt out of automated WhatsApp messages at any time by replying <strong className="text-light font-semibold">STOP</strong> on WhatsApp, notifying their coaching institute administrator, or emailing{" "}
+                    <a
+                      href={`mailto:${BRAND_FACTS.supportEmail}`}
+                      className="text-accent font-medium underline underline-offset-4 hover:text-accent-hover"
+                    >
+                      {BRAND_FACTS.supportEmail}
+                    </a>
+                    .
                   </li>
                 </ul>
               </section>
@@ -164,7 +174,7 @@ export default function PrivacyPolicyPage() {
                 className="scroll-mt-24 border-t border-light/10 pt-6"
               >
                 <h2 className="mb-3 text-[22px] font-extrabold tracking-[-0.01em] text-light sm:text-[26px]">
-                  4. Data Retention, Soft Deletion &amp; Rights
+                  4. Data Retention, Deletion Requests &amp; Rights
                 </h2>
                 <p className="text-light-muted mb-3">
                   Institutes maintain complete authority over their student databases:
@@ -174,7 +184,14 @@ export default function PrivacyPolicyPage() {
                     <strong className="text-light font-semibold">Soft Deletion:</strong> Students removed from the active roster are soft-deleted with reversible recovery safeguards, preventing inadvertent data loss.
                   </li>
                   <li>
-                    <strong className="text-light font-semibold">Permanent Purge:</strong> Institutes can request permanent deletion of historical logs and student records upon written request.
+                    <strong className="text-light font-semibold">Data Deletion Request:</strong> Parents or institute administrators can request permanent deletion of student or guardian data by contacting their institute admin or emailing{" "}
+                    <a
+                      href={`mailto:${BRAND_FACTS.supportEmail}`}
+                      className="text-accent font-medium underline underline-offset-4 hover:text-accent-hover"
+                    >
+                      {BRAND_FACTS.supportEmail}
+                    </a>{" "}
+                    with the subject &quot;Data Deletion Request&quot; along with the student name, phone number, and institute name. Verified requests are processed within 30 days.
                   </li>
                   <li>
                     <strong className="text-light font-semibold">Access &amp; Correction:</strong> Parents can contact their institute administrator to update phone numbers or verify attendance history.
@@ -187,10 +204,10 @@ export default function PrivacyPolicyPage() {
                 className="scroll-mt-24 border-t border-light/10 pt-6"
               >
                 <h2 className="mb-3 text-[22px] font-extrabold tracking-[-0.01em] text-light sm:text-[26px]">
-                  5. Contact Us &amp; Grievance Officer
+                  5. Contact Us, Legal Entity &amp; Grievance Officer
                 </h2>
                 <p className="text-light-muted mb-4">
-                  Parents and students requesting access, correction, or deletion of academic or contact records should reach out directly to their respective coaching institute administrator. Institute administrators or prospective partners with privacy questions can contact our team via the{" "}
+                  Parents and students requesting access, correction, or deletion of academic or contact records should reach out directly to their respective coaching institute administrator or email our privacy desk below. Institute administrators or prospective partners can also reach us via the{" "}
                   <Link
                     href="/#demo"
                     className="text-accent font-medium underline underline-offset-4 hover:text-accent-hover"
@@ -201,8 +218,45 @@ export default function PrivacyPolicyPage() {
                 </p>
                 <div className="bg-surface-2 border border-light/10 rounded-[10px] p-4 text-sm text-light space-y-1.5">
                   <p>
-                    <span className="text-light-muted">Student &amp; Parent Inquiries:</span>{" "}
-                    <strong className="font-semibold">Respective Coaching Institute Administrator</strong>
+                    <span className="text-light-muted">Legal Entity:</span>{" "}
+                    <strong className="font-semibold">{BRAND_FACTS.legalEntity}</strong>
+                  </p>
+                  <p>
+                    <span className="text-light-muted">Product:</span>{" "}
+                    <strong className="font-semibold">{BRAND_FACTS.name}</strong>
+                  </p>
+                  <p>
+                    <span className="text-light-muted">Support &amp; Privacy Email:</span>{" "}
+                    <a
+                      href={`mailto:${BRAND_FACTS.supportEmail}`}
+                      className="text-accent font-medium underline underline-offset-4 hover:text-accent-hover"
+                    >
+                      {BRAND_FACTS.supportEmail}
+                    </a>
+                  </p>
+                  {BRAND_FACTS.supportPhone ? (
+                    <p>
+                      <span className="text-light-muted">Phone:</span>{" "}
+                      <a
+                        href={`tel:${BRAND_FACTS.supportPhone.replace(/\s+/g, "")}`}
+                        className="text-light font-medium underline underline-offset-4 hover:text-accent"
+                      >
+                        {BRAND_FACTS.supportPhone}
+                      </a>
+                    </p>
+                  ) : null}
+                  <p>
+                    <span className="text-light-muted">Registered Address:</span>{" "}
+                    {BRAND_FACTS.businessAddress}
+                  </p>
+                  {BRAND_FACTS.udyamNumber ? (
+                    <p>
+                      <span className="text-light-muted">Udyam Registration:</span>{" "}
+                      <span className="tnum font-medium">{BRAND_FACTS.udyamNumber}</span>
+                    </p>
+                  ) : null}
+                  <p>
+                    <span className="text-light-muted">Jurisdiction:</span> India
                   </p>
                   <p>
                     <span className="text-light-muted">Platform Inquiries:</span>{" "}
@@ -210,11 +264,8 @@ export default function PrivacyPolicyPage() {
                       href="/#demo"
                       className="text-accent font-medium underline underline-offset-4 hover:text-accent-hover"
                     >
-                      CoachingPulse Onboarding Walkthrough Channel
+                      {BRAND_FACTS.name} Onboarding Walkthrough Channel
                     </Link>
-                  </p>
-                  <p>
-                    <span className="text-light-muted">Jurisdiction:</span> India
                   </p>
                 </div>
               </section>

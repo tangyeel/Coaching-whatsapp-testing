@@ -1,20 +1,16 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
+import { CRON_HEARTBEAT_KEYS, isCronAuthorized } from "@/lib/cronJobs.mjs";
+import { checkStaleCrons } from "@/lib/cronHeartbeat.mjs";
 
 export const dynamic = "force-dynamic";
 
 async function handleGET(request) {
   try {
-    const cronSecret = process.env.CRON_SECRET;
-    const authHeader = request.headers.get("authorization");
-    const { searchParams } = new URL(request.url);
-    const keyParam = searchParams.get("key");
-
-    if (!cronSecret) {
+    if (!process.env.CRON_SECRET) {
       return Response.json({ error: "CRON_SECRET is not configured" }, { status: 503 });
     }
-    const isAuthorized = authHeader === `Bearer ${cronSecret}` || keyParam === cronSecret;
-    if (!isAuthorized) {
+    if (!isCronAuthorized(request)) {
       return Response.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -28,12 +24,28 @@ async function handleGET(request) {
       return Response.json({ ok: false, error: error.message }, { status: 500 });
     }
 
-    return Response.json({
-      ok: true,
-      status: "healthy",
-      timestamp: new Date().toISOString(),
-      message: "Supabase database pinged and active",
-    });
+    // External dead-man's-switch: checks all scheduled crons including prune itself.
+    const { searchParams } = new URL(request.url);
+    const checkCrons = searchParams.get("check_crons") !== "false";
+    let staleCrons = [];
+    if (checkCrons) {
+      const heartbeat = await checkStaleCrons(admin, CRON_HEARTBEAT_KEYS);
+      staleCrons = heartbeat?.stale || [];
+    }
+
+    const ok = staleCrons.length === 0;
+    return Response.json(
+      {
+        ok,
+        status: ok ? "healthy" : "degraded",
+        staleCrons,
+        timestamp: new Date().toISOString(),
+        message: ok
+          ? "Supabase database pinged and all crons are fresh"
+          : `Stale crons detected: ${staleCrons.join(", ")}`,
+      },
+      { status: ok ? 200 : 503 }
+    );
   } catch (err) {
     await reportFailure("Health ping failed", err, { severity: "critical" });
     return Response.json({ ok: false, error: err.message }, { status: 500 });

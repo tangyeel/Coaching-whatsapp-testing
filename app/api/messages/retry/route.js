@@ -1,22 +1,39 @@
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { dispatchTemplateBatch } from "@/lib/whatsappDispatch";
+import { checkSendCooldown, tooManyRequests } from "@/lib/rateLimit.mjs";
 import { logAudit } from "@/lib/audit";
 import { guardRoute } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
-// Re-dispatch only the recipients that failed in an earlier job. The original
-// payload snapshot is replayed, so names, amounts and invoice numbers stay
-// exactly as they were on the first attempt.
+const MAX_RETRY_PER_CALL = 50;
+
+// Re-dispatch only the recipients that failed in an earlier job. Marks original
+// failed rows as 'retried' so double-clicking Retry never double-messages parents.
 async function handleRetry(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
-  if (auth.isTeacher) return Response.json({ error: "Only institute admins can retry dispatches" }, { status: 403 });
+  const forbidden = requireInstituteAdmin(auth, "Only institute admins can retry dispatches");
+  if (forbidden) return forbidden;
 
   const body = await request.json().catch(() => ({}));
   const { job_id } = body;
   if (!job_id) return Response.json({ error: "job_id is required" }, { status: 400 });
+
+  const cooldown = checkSendCooldown({
+    instituteId: auth.instituteId,
+    kind: "retry",
+    target: job_id,
+  });
+  if (!cooldown.allowed) {
+    const waitSeconds = Math.max(1, Math.ceil(cooldown.resetInMs / 1000));
+    return tooManyRequests(
+      cooldown.resetInMs,
+      `Retry was just triggered for this dispatch. Please wait ${waitSeconds} seconds.`
+    );
+  }
 
   const admin = createAdminClient();
 
@@ -28,7 +45,6 @@ async function handleRetry(request) {
     .single();
 
   if (jobErr || !job) return Response.json({ error: "Message job not found" }, { status: 404 });
-  if (!job.failed_count) return Response.json({ error: "This dispatch has no failed recipients" }, { status: 400 });
 
   const { data: instituteRecord, error: instErr } = await admin
     .from("institutes")
@@ -37,31 +53,37 @@ async function handleRetry(request) {
     .single();
   if (instErr || !instituteRecord) return Response.json({ error: "Institute record not found" }, { status: 404 });
 
+  // Query actual failed rows directly so async webhook failures are retryable too.
   const { data: failedRows, error: rowsErr } = await admin
     .from("message_recipients")
     .select("id, student_id, phone, payload_snapshot")
     .eq("job_id", job.id)
     .eq("status", "failed")
     .order("id", { ascending: true })
-    .limit(100);
+    .limit(MAX_RETRY_PER_CALL);
 
   if (rowsErr) return Response.json({ error: rowsErr.message }, { status: 500 });
+  if (!failedRows || failedRows.length === 0) {
+    return Response.json({ error: "This dispatch has no remaining failed recipients" }, { status: 400 });
+  }
 
-  const recipients = (failedRows || [])
-    .map((row) => {
-      const snapshot =
-        row.payload_snapshot && typeof row.payload_snapshot === "object" ? row.payload_snapshot : {};
-      const phone = snapshot.guardian_phone || snapshot.phone || row.phone;
-      if (!phone) return null;
-      return {
-        ...snapshot,
-        student_id: snapshot.student_id || row.student_id || undefined,
-        guardian_phone: phone,
-        phone,
-        ref: snapshot.ref ?? null,
-      };
-    })
-    .filter(Boolean);
+  const recipients = [];
+  const rowIdByRecipientIndex = new Map();
+
+  for (const row of failedRows) {
+    const snapshot =
+      row.payload_snapshot && typeof row.payload_snapshot === "object" ? row.payload_snapshot : {};
+    const phone = snapshot.guardian_phone || snapshot.phone || row.phone;
+    if (!phone) continue;
+    rowIdByRecipientIndex.set(recipients.length, row.id);
+    recipients.push({
+      ...snapshot,
+      student_id: snapshot.student_id || row.student_id || undefined,
+      guardian_phone: phone,
+      phone,
+      ref: snapshot.ref ?? null,
+    });
+  }
 
   if (recipients.length === 0) {
     return Response.json({ error: "The failed rows no longer carry a usable phone number" }, { status: 400 });
@@ -90,6 +112,52 @@ async function handleRetry(request) {
     );
   }
 
+  // Mark succeeded rows on the original job as 'retried' so another Retry click
+  // never messages those families twice.
+  const succeededPhones = new Set(
+    (result.results || []).filter((r) => r.success).map((r) => String(r.phone || ""))
+  );
+  const retriedOriginalIds = [];
+  for (let i = 0; i < recipients.length; i++) {
+    if (succeededPhones.has(String(recipients[i].phone || ""))) {
+      const origId = rowIdByRecipientIndex.get(i);
+      if (origId) retriedOriginalIds.push(origId);
+    }
+  }
+
+  if (retriedOriginalIds.length > 0) {
+    await admin
+      .from("message_recipients")
+      .update({ status: "retried" })
+      .in("id", retriedOriginalIds);
+
+    const nextFailedCount = Math.max(0, Number(job.failed_count || 0) - retriedOriginalIds.length);
+    await admin
+      .from("message_jobs")
+      .update({ failed_count: nextFailedCount, updated_at: new Date().toISOString() })
+      .eq("id", job.id);
+  }
+
+  // Sync fee_invoices.notice_sent_at when retrying fee reminders so the daily
+  // cron does not send the same invoice notice again tomorrow.
+  if (job.template_key === "fee_reminder") {
+    const invoiceRefs = [
+      ...new Set(
+        (result.results || [])
+          .filter((r) => r.success && r.ref)
+          .map((r) => r.ref)
+      ),
+    ];
+    if (invoiceRefs.length > 0) {
+      await admin
+        .from("fee_invoices")
+        .update({ notice_sent_at: new Date().toISOString() })
+        .eq("institute_id", auth.instituteId)
+        .is("notice_sent_at", null)
+        .in("id", invoiceRefs);
+    }
+  }
+
   await logAudit({
     institute_id: auth.instituteId,
     actor_id: auth.user.id,
@@ -98,7 +166,7 @@ async function handleRetry(request) {
     entity_type: "message_job",
     entity_id: job.id,
     entity_name: job.template_key,
-    metadata: { retried: recipients.length, new_job_id: result.jobId },
+    metadata: { retried: recipients.length, succeeded: result.successCount, new_job_id: result.jobId },
   });
 
   return Response.json({

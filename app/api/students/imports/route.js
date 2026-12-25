@@ -1,4 +1,4 @@
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logAudit } from "@/lib/audit";
 import { guardRoute } from "@/lib/monitor.mjs";
@@ -9,9 +9,8 @@ export const dynamic = "force-dynamic";
 async function handleListImports(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
-  if (auth.isTeacher) {
-    return Response.json({ error: "Teachers cannot manage roster imports" }, { status: 403 });
-  }
+  const forbidden = requireInstituteAdmin(auth, "Teachers cannot manage roster imports");
+  if (forbidden) return forbidden;
 
   const admin = createAdminClient();
   const { data, error } = await admin
@@ -41,9 +40,8 @@ async function handleListImports(request) {
 async function handleRevertImport(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
-  if (auth.isTeacher) {
-    return Response.json({ error: "Teachers cannot revert imports" }, { status: 403 });
-  }
+  const forbidden = requireInstituteAdmin(auth, "Teachers cannot revert imports");
+  if (forbidden) return forbidden;
 
   const body = await request.json().catch(() => ({}));
   const auditId = body.audit_id;
@@ -84,7 +82,16 @@ async function handleRevertImport(request) {
 
   if (archiveErr) return Response.json({ error: archiveErr.message }, { status: 500 });
 
-  const revertedCount = archived?.length || 0;
+  const archivedIds = (archived || []).map((row) => row.id);
+  if (archivedIds.length > 0) {
+    await admin
+      .from("student_batches")
+      .delete()
+      .eq("institute_id", auth.instituteId)
+      .in("student_id", archivedIds);
+  }
+
+  const revertedCount = archivedIds.length;
   await admin
     .from("audit_logs")
     .update({

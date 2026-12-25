@@ -7,6 +7,7 @@ import PillGlide from "@/components/ui/PillGlide";
 import ProgressButton from "@/components/ui/ProgressButton";
 import useDialogKeys from "@/components/ui/useDialogKeys";
 import { PLANS } from "@/lib/plans";
+import { BRAND_FACTS } from "@/lib/content";
 import { advanceBillingYear } from "@/lib/quota.mjs";
 
 const STEPS = [
@@ -375,7 +376,7 @@ export default function OnboardInstituteModal({
                     }`}
                   >
                     <span className="block text-sm font-semibold text-light">
-                      Shared CoachingPulse number
+                      Shared {BRAND_FACTS.name} number
                     </span>
                     <span className="mt-0.5 block text-[11px]">
                       Server credentials only. No fields here.
@@ -498,7 +499,7 @@ export default function OnboardInstituteModal({
                 </>
               ) : (
                 <p className="rounded-md border border-light/10 bg-surface-2 px-3 py-2.5 text-xs text-light-muted">
-                  Sends from the shared CoachingPulse number using the server credentials
+                  Sends from the shared {BRAND_FACTS.name} number using the server credentials
                   (META_WHATSAPP_TOKEN and META_PHONE_NUMBER_ID). The institute can switch
                   to its own number later.
                 </p>
@@ -589,7 +590,7 @@ export default function OnboardInstituteModal({
                   Sender:{" "}
                   <span className="text-light">
                     {form.whatsapp_sender_mode === "shared"
-                      ? "Shared CoachingPulse number"
+                      ? `Shared ${BRAND_FACTS.name} number`
                       : form.whatsapp_provider === "gupshup"
                       ? "Own number via Gupshup"
                       : "Own number via Meta Cloud API"}

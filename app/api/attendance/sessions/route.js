@@ -1,4 +1,4 @@
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, assertBatchAccess, assertStudentsInInstitute } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logAudit } from "@/lib/audit";
 import { guardRoute } from "@/lib/monitor.mjs";
@@ -15,16 +15,8 @@ async function handleGET(request) {
 
   const admin = createAdminClient();
 
-  // Teacher scoping check
-  if (auth.isTeacher) {
-    const { data: assignment } = await admin
-      .from("teacher_batch_assignments")
-      .select("id")
-      .eq("teacher_id", auth.user.id)
-      .eq("batch_id", batchId)
-      .single();
-    if (!assignment) return Response.json({ error: "Access denied to this batch" }, { status: 403 });
-  }
+  const access = await assertBatchAccess(admin, auth, batchId);
+  if (!access.ok) return Response.json({ error: access.error }, { status: access.status });
 
   let query = admin
     .from("attendance_sessions")
@@ -63,12 +55,28 @@ async function handlePOST(request) {
 
   const admin = createAdminClient();
 
+  const access = await assertBatchAccess(admin, auth, batch_id);
+  if (!access.ok) return Response.json({ error: access.error }, { status: access.status });
+
+  const targetInstituteId = access.batch.institute_id;
+
+  if (!is_holiday && Array.isArray(records) && records.length > 0) {
+    const studentCheck = await assertStudentsInInstitute(
+      admin,
+      targetInstituteId,
+      records.map((r) => r.student_id)
+    );
+    if (!studentCheck.ok) {
+      return Response.json({ error: studentCheck.error }, { status: studentCheck.status });
+    }
+  }
+
   // 1. Create or update session
   const { data: session, error: sessionErr } = await admin
     .from("attendance_sessions")
     .upsert(
       {
-        institute_id: auth.instituteId,
+        institute_id: targetInstituteId,
         batch_id,
         date,
         is_holiday: Boolean(is_holiday),

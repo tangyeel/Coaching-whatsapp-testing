@@ -1,5 +1,6 @@
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { neutralizeSpreadsheetCell } from "@/lib/sanitize";
 import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 import * as XLSX from "xlsx";
 
@@ -29,7 +30,8 @@ async function handleGET(request) {
   try {
     const auth = await getAuthContext(request);
     if (auth.error) return new Response(auth.error, { status: auth.status });
-    if (auth.isTeacher) return Response.json({ error: "Admin access required" }, { status: 403 });
+    const forbidden = requireInstituteAdmin(auth, "Admin access required");
+    if (forbidden) return forbidden;
 
     const admin = createAdminClient();
     const instituteId = auth.instituteId;
@@ -47,7 +49,14 @@ async function handleGET(request) {
     const wb = XLSX.utils.book_new();
 
     const addSheet = (name, rows, mapper) => {
-      const mapped = (rows || []).map(mapper);
+      const mapped = (rows || []).map((row) => {
+        const raw = mapper(row);
+        const safe = {};
+        for (const [k, v] of Object.entries(raw)) {
+          safe[k] = neutralizeSpreadsheetCell(v);
+        }
+        return safe;
+      });
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(mapped), name);
     };
 

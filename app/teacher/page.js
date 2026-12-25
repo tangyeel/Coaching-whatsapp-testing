@@ -691,7 +691,7 @@ export default function TeacherPortal() {
       const res = await fetch(`/api/assessments/${selectedAssessmentId}/results`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ results }),
+        body: JSON.stringify({ results, defer_alerts: true }),
       });
 
       const json = await res.json().catch(() => ({}));
@@ -699,6 +699,13 @@ export default function TeacherPortal() {
         const msg = json.error || "Failed to save marks";
         setMarksMessage(`Failed: ${msg}`);
         throw new Error(msg);
+      }
+
+      if (json.alerts?.deferred) {
+        setMarksMessage("Marks saved. Sending WhatsApp alerts...");
+        toast.success("Marks saved! Sending WhatsApp alerts in the background...");
+        void dispatchDeferredMarksAlerts(selectedAssessmentId);
+        return true;
       }
 
       const notified = json.alerts?.successCount || 0;
@@ -735,6 +742,65 @@ export default function TeacherPortal() {
     }
   }
 
+  async function dispatchDeferredMarksAlerts(assessmentId) {
+    if (!assessmentId) return;
+    setSendingMarks(true);
+    setMarksProgress("...");
+    try {
+      const alertRes = await fetch("/api/messages/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          template_key: "marks_update",
+          assessment_id: assessmentId,
+          resend: false,
+        }),
+      });
+      const alertJson = await alertRes.json().catch(() => ({}));
+
+      if (alertRes.status === 429) {
+        const waitSeconds = alertJson.retry_after_seconds || 10;
+        marksCooldown.start(waitSeconds);
+        setMarksMessage("Marks saved. WhatsApp alerts on cooldown.");
+        toast.info(alertJson.error || `Marks saved. Wait ${waitSeconds}s before sending alerts.`);
+        return;
+      }
+
+      if (alertRes.status === 409 || alertJson.code === "ALREADY_SENT") {
+        setMarksMessage("Marks saved. Parents were already notified.");
+        return;
+      }
+
+      if (alertRes.ok && alertJson.success) {
+        const notified = alertJson.successCount || 0;
+        if (notified > 0) marksCooldown.start();
+        setMarksMessage(
+          notified > 0 ? `Marks saved. ${notified} parents notified.` : "Marks saved successfully."
+        );
+        if (notified > 0) {
+          toast.success(`${notified} parents notified on WhatsApp.`);
+        }
+        if (alertJson.stampError) {
+          toast.error(
+            "Marks were sent, but the send stamps did not save. Resending would message those parents twice."
+          );
+        }
+        return;
+      }
+
+      setMarksMessage("Marks saved, WhatsApp alert failed");
+      toast.error(
+        `Marks saved, but WhatsApp alerts failed: ${alertJson.error || "check provider"}`
+      );
+    } catch (err) {
+      setMarksMessage("Marks saved, WhatsApp alert failed");
+      toast.error(`Marks saved, but WhatsApp alerts failed: ${err.message || "network error"}`);
+    } finally {
+      setSendingMarks(false);
+      setMarksProgress("");
+    }
+  }
+
   async function executeSendMarksAlerts() {
     if (!selectedAssessmentId) return false;
     if (marksCooldown.locked) {
@@ -745,15 +811,15 @@ export default function TeacherPortal() {
     setMarksProgress("...");
     let sentOk = false;
     try {
-      // Marks already go out when they are saved. This button is the explicit
-      // resend after a correction, so it asks the server to allow one.
+      // Send marks alerts only to students who have not yet been notified for
+      // this assessment, preventing accidental duplicate blasts on large batches.
       const res = await fetch("/api/messages/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           template_key: "marks_update",
           assessment_id: selectedAssessmentId,
-          resend: true,
+          resend: false,
         }),
       });
 

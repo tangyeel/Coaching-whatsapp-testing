@@ -84,8 +84,11 @@ async function resolveStudentForRequest(admin, authContext, requestedStudentId) 
 async function handleGET(request) {
   try {
     const authContext = await getAuthContext(request);
-    if (!authContext.user) {
-      return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+    if (authContext.error || !authContext.user) {
+      return NextResponse.json(
+        { success: false, error: authContext.error || "Unauthorized" },
+        { status: authContext.status || 401 }
+      );
     }
 
     const { searchParams } = new URL(request.url);

@@ -18,7 +18,7 @@ import {
 } from "@/lib/content";
 
 export const metadata = {
-  title: "CoachingPulse | Attendance and fee reminders on WhatsApp",
+  title: `${BRAND_FACTS.name} | Attendance and fee reminders on WhatsApp`,
   description:
     "Coaching institutes mark attendance once and parents get absent notices, fee reminders and receipts on WhatsApp. No app to download.",
   alternates: {
@@ -40,7 +40,7 @@ const SAMPLE_ROWS = [
 ];
 
 export default function HomePage() {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://coachingpulse.in";
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || `https://${BRAND_FACTS.plannedDomain}`;
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -59,9 +59,9 @@ export default function HomePage() {
         offers: {
           "@type": "AggregateOffer",
           priceCurrency: "INR",
-          lowPrice: "1499",
-          highPrice: "14999",
-          offerCount: "4",
+          lowPrice: "14999",
+          highPrice: "69999",
+          offerCount: "3",
         },
       },
       {
@@ -166,7 +166,7 @@ export default function HomePage() {
                           </span>
                           <div className="mt-3 rounded-[10px] border-l-2 border-accent bg-surface-2 p-4">
                             <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-light-muted">
-                              CoachingPulse notice
+                              {BRAND_FACTS.name} notice
                             </p>
                             <p className="mt-1.5 text-sm leading-relaxed text-light sm:text-base">
                               Rahul Verma was marked absent in today&apos;s Class 10 Physics

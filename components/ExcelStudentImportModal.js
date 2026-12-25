@@ -151,6 +151,11 @@ export default function ExcelStudentImportModal({
   async function handleFileChange(e) {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Spreadsheet file must be smaller than 5 MB.");
+      e.target.value = "";
+      return;
+    }
     setFileName(file.name);
     resetFileState();
     try {

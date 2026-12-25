@@ -1,4 +1,4 @@
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, assertBatchAccess, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checkRateLimit, checkSendCooldown, tooManyRequests } from "@/lib/rateLimit.mjs";
 import { ATTENDANCE_ALERT_TEMPLATE, MARKS_ALERT_TEMPLATE } from "@/lib/whatsappAlerts.mjs";
@@ -8,6 +8,7 @@ import { guardRoute } from "@/lib/monitor.mjs";
 import { isUtilityTemplateKey } from "@/lib/quota.mjs";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const STATUS_BY_CODE = {
   ALREADY_SENT: 409,
@@ -117,6 +118,22 @@ async function handleSend(request) {
     template_key === ATTENDANCE_ALERT_TEMPLATE;
 
   if (wantsAttendance) {
+    // Verify teacher is assigned to the target batch before sending alerts.
+    let targetBatchId = batch_id || null;
+    if (!targetBatchId && attendance_session_id) {
+      const { data: sess } = await admin
+        .from("attendance_sessions")
+        .select("batch_id")
+        .eq("id", attendance_session_id)
+        .eq("institute_id", auth.instituteId)
+        .maybeSingle();
+      targetBatchId = sess?.batch_id || null;
+    }
+    if (targetBatchId) {
+      const access = await assertBatchAccess(admin, auth, targetBatchId);
+      if (!access.ok) return Response.json({ error: access.error }, { status: access.status });
+    }
+
     const cooldownTarget = attendance_session_id || `${batch_id || ""}:${date || ""}`;
     if (cooldownTarget && cooldownTarget !== ":") {
       const cooldown = checkSendCooldown({
@@ -147,6 +164,16 @@ async function handleSend(request) {
   // 2. Marks, one message per scored student, read from the saved results.
   if (assessment_id || template_key === MARKS_ALERT_TEMPLATE) {
     if (assessment_id) {
+      const { data: assess } = await admin
+        .from("assessments")
+        .select("batch_id")
+        .eq("id", assessment_id)
+        .eq("institute_id", auth.instituteId)
+        .maybeSingle();
+      if (assess?.batch_id) {
+        const access = await assertBatchAccess(admin, auth, assess.batch_id);
+        if (!access.ok) return Response.json({ error: access.error }, { status: access.status });
+      }
       const cooldown = checkSendCooldown({
         instituteId: auth.instituteId,
         kind: "marks",
@@ -170,7 +197,10 @@ async function handleSend(request) {
     return result.ok ? accepted(result) : rejected(result);
   }
 
-  // 3. An explicit recipient list: single fee reminder, custom broadcast.
+  // 3. An explicit recipient list (single fee reminder, receipt, etc.): admin only.
+  const forbidden = requireInstituteAdmin(auth, "Only institute admins can dispatch custom or fee messages");
+  if (forbidden) return forbidden;
+
   if (!template_key || !Array.isArray(recipients) || recipients.length === 0) {
     return Response.json({ error: "template_key and recipients array are required" }, { status: 400 });
   }
@@ -196,6 +226,11 @@ async function handleSend(request) {
     }
   }
 
+  // Only global admins may override provider credentials on a dispatch call.
+  const providerOverrides = auth.isGlobalAdmin
+    ? { accessToken: custom_token, phoneNumberId: custom_phone_id }
+    : {};
+
   const result = await dispatchTemplateBatch({
     admin,
     institute,
@@ -203,7 +238,7 @@ async function handleSend(request) {
     templateName: (custom_template_name || template_key).trim(),
     recipients,
     createdBy: auth.user.id,
-    providerOverrides: { accessToken: custom_token, phoneNumberId: custom_phone_id },
+    providerOverrides,
     resumeJobId: requestedJobId || null,
     isFinalChunk: isFinalChunkBody !== false,
     totalRecipients: requestedTotal,

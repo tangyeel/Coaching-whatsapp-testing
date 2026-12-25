@@ -1,4 +1,4 @@
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { guardRoute } from "@/lib/monitor.mjs";
 
@@ -67,9 +67,8 @@ function toCsv(rows, totals) {
 async function handleGET(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
-  if (auth.isTeacher) {
-    return Response.json({ error: "Teachers cannot read GST reports" }, { status: 403 });
-  }
+  const forbidden = requireInstituteAdmin(auth, "Teachers cannot read GST reports");
+  if (forbidden) return forbidden;
 
   const { searchParams } = new URL(request.url);
   const today = new Date();

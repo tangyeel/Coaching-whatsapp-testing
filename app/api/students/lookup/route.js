@@ -1,4 +1,4 @@
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { normalizePhone } from "@/lib/utils";
 import { guardRoute } from "@/lib/monitor.mjs";
@@ -12,9 +12,8 @@ async function handleGET(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
 
-  if (auth.isTeacher) {
-    return Response.json({ error: "Teachers cannot look up guardians" }, { status: 403 });
-  }
+  const forbidden = requireInstituteAdmin(auth, "Teachers cannot look up guardians");
+  if (forbidden) return forbidden;
 
   const { searchParams } = new URL(request.url);
   const phone = normalizePhone(searchParams.get("phone"));

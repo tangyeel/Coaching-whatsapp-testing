@@ -1,10 +1,12 @@
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checkBatchCapacity } from "@/lib/planLimits.mjs";
 import { currentAcademicYear, isValidAcademicYear } from "@/lib/academicYear.mjs";
 import { trialWriteBlock, trialBlockResponse as trialResponse } from "@/lib/trial.mjs";
 import { logAudit } from "@/lib/audit";
 import { guardRoute } from "@/lib/monitor.mjs";
+
+export const maxDuration = 60;
 
 const ID_CHUNK = 100;
 const INSERT_CHUNK = 200;
@@ -51,9 +53,8 @@ async function rosterOf(admin, instituteId, batchId) {
 async function handlePreview(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
-  if (auth.isTeacher) {
-    return Response.json({ error: "Teachers cannot roll over batches" }, { status: 403 });
-  }
+  const forbidden = requireInstituteAdmin(auth, "Teachers cannot roll over batches");
+  if (forbidden) return forbidden;
 
   const { searchParams } = new URL(request.url);
   const nextYear = String(searchParams.get("next_academic_year") || "").trim();
@@ -122,9 +123,8 @@ async function handleRollover(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
 
-  if (auth.isTeacher) {
-    return Response.json({ error: "Teachers cannot roll over batches" }, { status: 403 });
-  }
+  const forbidden = requireInstituteAdmin(auth, "Teachers cannot roll over batches");
+  if (forbidden) return forbidden;
 
   if (!auth.isGlobalAdmin) {
     const block = trialWriteBlock(auth.institute);
@@ -194,11 +194,15 @@ async function handleRollover(request) {
     );
   }
 
-  const created = [];
+  let created = [];
   let movedStudents = 0;
   let removedFromBatch = 0;
   let leftStudents = 0;
 
+  // Prepare complete per-batch plan upfront so the rollover runs atomically
+  // in a single Postgres transaction via rollover_academic_year RPC.
+  const rpcPlan = [];
+  const prepared = [];
   for (const batch of toRoll) {
     const entry = plannedById.get(String(batch.id));
     const newName = String(entry?.name || "").trim() || batch.name;
@@ -207,67 +211,71 @@ async function handleRollover(request) {
     const requestedIds = Array.isArray(entry?.student_ids)
       ? entry.student_ids.map(String)
       : rosterIds;
-    // Never carry an id that is not on this batch today.
     const carriedIds = moveStudents ? requestedIds.filter((id) => rosterIds.includes(id)) : [];
     const leftIds = moveStudents ? rosterIds.filter((id) => !carriedIds.includes(id)) : [];
+    prepared.push({ batch, newName, carriedIds, leftIds });
+    rpcPlan.push({
+      batch_id: batch.id,
+      name: newName,
+      carried_ids: carriedIds,
+      left_ids: leftIds,
+    });
+  }
 
-    const { data: newBatch, error: insertErr } = await admin
-      .from("batches")
-      .insert({
-        institute_id: auth.instituteId,
-        name: newName,
-        academic_year: nextAcademicYear,
-        subject_tags: batch.subject_tags || [],
-        is_active: true,
-        deleted_at: null,
-      })
-      .select("id, name")
-      .single();
+  const { data: rpcResult, error: rpcErr } = await admin.rpc("rollover_academic_year", {
+    p_institute_id: auth.instituteId,
+    p_next_academic_year: nextAcademicYear,
+    p_archive_previous: archivePrevious,
+    p_deactivate_left: deactivateLeft,
+    p_plan: rpcPlan,
+  });
 
-    if (insertErr) {
-      return Response.json(
-        { error: `Could not create ${batch.name}: ${insertErr.message}`, created },
-        { status: 500 }
-      );
-    }
-    created.push({ from: batch, to: newBatch, carried: carriedIds.length });
-
-    const teachers = (batch.teacher_batch_assignments || [])
-      .map((t) => t.teacher_id)
-      .filter(Boolean);
-    if (teachers.length > 0) {
-      const { error: assignErr } = await admin.from("teacher_batch_assignments").insert(
-        teachers.map((teacherId) => ({
+  if (!rpcErr && rpcResult && Array.isArray(rpcResult.created)) {
+    created = rpcResult.created;
+    movedStudents = Number(rpcResult.movedStudents || 0);
+    removedFromBatch = Number(rpcResult.removedFromBatch || 0);
+    leftStudents = Number(rpcResult.leftStudents || 0);
+  } else if (rpcErr && !/rollover_academic_year/i.test(rpcErr.message || "")) {
+    return Response.json({ error: `Rollover failed: ${rpcErr.message}` }, { status: 500 });
+  } else {
+    // Fallback if rollover_academic_year migration has not yet run.
+    for (const { batch, newName, carriedIds, leftIds } of prepared) {
+      const { data: newBatch, error: insertErr } = await admin
+        .from("batches")
+        .insert({
           institute_id: auth.instituteId,
-          teacher_id: teacherId,
-          batch_id: newBatch.id,
-        }))
-      );
-      if (assignErr) {
+          name: newName,
+          academic_year: nextAcademicYear,
+          subject_tags: batch.subject_tags || [],
+          is_active: true,
+          deleted_at: null,
+        })
+        .select("id, name")
+        .single();
+
+      if (insertErr) {
         return Response.json(
-          {
-            error: `${newName} was created, but its teachers could not be copied: ${assignErr.message}`,
-            created: created.map(({ from, to }) => ({ from: from.name, to: to.id })),
-          },
+          { error: `Could not create ${batch.name}: ${insertErr.message}`, created },
           { status: 500 }
         );
       }
-    }
+      created.push({ from: batch, to: newBatch, carried: carriedIds.length });
 
-    if (carriedIds.length > 0) {
-      for (let i = 0; i < carriedIds.length; i += INSERT_CHUNK) {
-        const { error: memberErr } = await admin.from("student_batches").upsert(
-          carriedIds.slice(i, i + INSERT_CHUNK).map((studentId) => ({
+      const teachers = (batch.teacher_batch_assignments || [])
+        .map((t) => t.teacher_id)
+        .filter(Boolean);
+      if (teachers.length > 0) {
+        const { error: assignErr } = await admin.from("teacher_batch_assignments").insert(
+          teachers.map((teacherId) => ({
             institute_id: auth.instituteId,
-            student_id: studentId,
+            teacher_id: teacherId,
             batch_id: newBatch.id,
-          })),
-          { onConflict: "student_id,batch_id", ignoreDuplicates: true }
+          }))
         );
-        if (memberErr) {
+        if (assignErr) {
           return Response.json(
             {
-              error: `${newName} was created, but its roster could not be copied: ${memberErr.message}`,
+              error: `${newName} was created, but its teachers could not be copied: ${assignErr.message}`,
               created: created.map(({ from, to }) => ({ from: from.name, to: to.id })),
             },
             { status: 500 }
@@ -275,60 +283,81 @@ async function handleRollover(request) {
         }
       }
 
-      // The primary batch follows the student forward for messages and exports.
-      for (let i = 0; i < carriedIds.length; i += INSERT_CHUNK) {
-        await admin
-          .from("students")
-          .update({ batch_id: newBatch.id })
-          .eq("institute_id", auth.instituteId)
-          .eq("batch_id", batch.id)
-          .in("id", carriedIds.slice(i, i + INSERT_CHUNK));
-      }
-      movedStudents += carriedIds.length;
-    }
+      if (carriedIds.length > 0) {
+        for (let i = 0; i < carriedIds.length; i += INSERT_CHUNK) {
+          const { error: memberErr } = await admin.from("student_batches").upsert(
+            carriedIds.slice(i, i + INSERT_CHUNK).map((studentId) => ({
+              institute_id: auth.instituteId,
+              student_id: studentId,
+              batch_id: newBatch.id,
+            })),
+            { onConflict: "student_id,batch_id", ignoreDuplicates: true }
+          );
+          if (memberErr) {
+            return Response.json(
+              {
+                error: `${newName} was created, but its roster could not be copied: ${memberErr.message}`,
+                created: created.map(({ from, to }) => ({ from: from.name, to: to.id })),
+              },
+              { status: 500 }
+            );
+          }
+        }
 
-    if (leftIds.length > 0) {
-      // Unticking a student is a roster change, not an exit. They leave this
-      // batch only: their other batches, attendance and invoices are untouched,
-      // and their account stays active.
-      for (let i = 0; i < leftIds.length; i += INSERT_CHUNK) {
-        const chunk = leftIds.slice(i, i + INSERT_CHUNK);
-        await admin
-          .from("student_batches")
-          .delete()
-          .eq("institute_id", auth.instituteId)
-          .eq("batch_id", batch.id)
-          .in("student_id", chunk);
-
-        // The old batch is about to be archived, so it must stop being their
-        // primary pointer for messages and exports.
-        await admin
-          .from("students")
-          .update({ batch_id: null })
-          .eq("institute_id", auth.instituteId)
-          .eq("batch_id", batch.id)
-          .in("id", chunk);
-
-        if (deactivateLeft) {
+        for (let i = 0; i < carriedIds.length; i += INSERT_CHUNK) {
           await admin
             .from("students")
-            .update({ is_active: false })
+            .update({ batch_id: newBatch.id })
             .eq("institute_id", auth.instituteId)
-            .in("id", chunk);
+            .eq("batch_id", batch.id)
+            .in("id", carriedIds.slice(i, i + INSERT_CHUNK));
         }
+        movedStudents += carriedIds.length;
       }
-      removedFromBatch += leftIds.length;
-      if (deactivateLeft) leftStudents += leftIds.length;
-    }
-  }
 
-  if (archivePrevious) {
-    const oldIds = created.map(({ from }) => from.id);
-    await admin
-      .from("batches")
-      .update({ is_active: false, deleted_at: new Date().toISOString() })
-      .in("id", oldIds)
-      .eq("institute_id", auth.instituteId);
+      if (leftIds.length > 0) {
+        for (let i = 0; i < leftIds.length; i += INSERT_CHUNK) {
+          const chunk = leftIds.slice(i, i + INSERT_CHUNK);
+          await admin
+            .from("student_batches")
+            .delete()
+            .eq("institute_id", auth.instituteId)
+            .eq("batch_id", batch.id)
+            .in("student_id", chunk);
+
+          await admin
+            .from("students")
+            .update({ batch_id: null })
+            .eq("institute_id", auth.instituteId)
+            .eq("batch_id", batch.id)
+            .in("id", chunk);
+
+          if (deactivateLeft) {
+            await admin
+              .from("students")
+              .update({ is_active: false })
+              .eq("institute_id", auth.instituteId)
+              .in("id", chunk);
+          }
+        }
+        removedFromBatch += leftIds.length;
+        if (deactivateLeft) leftStudents += leftIds.length;
+      }
+    }
+
+    if (archivePrevious) {
+      const oldIds = created.map(({ from }) => from.id);
+      await admin
+        .from("student_batches")
+        .delete()
+        .eq("institute_id", auth.instituteId)
+        .in("batch_id", oldIds);
+      await admin
+        .from("batches")
+        .update({ is_active: false, deleted_at: new Date().toISOString() })
+        .in("id", oldIds)
+        .eq("institute_id", auth.instituteId);
+    }
   }
 
   await logAudit({

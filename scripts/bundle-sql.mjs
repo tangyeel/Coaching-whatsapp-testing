@@ -12,12 +12,12 @@ const ORDER = [
   "supabase/schema_v2.sql",
   "supabase/migrations/all_mvp_migrations.sql",
   "supabase/migrations/2026_11_28_phase_a_alerts.sql",
+  "supabase/migrations/20261129_superadmin_billing_contacts.sql",
   "supabase/migrations/20261129_gupshup_ops_suite.sql",
   "supabase/migrations/20261129_manual_trial_message.sql",
   "supabase/migrations/20261129_onboarding_rollover.sql",
   "supabase/migrations/20261129_ops_round2.sql",
   "supabase/migrations/20261129_strict_quota_rpc.sql",
-  "supabase/migrations/20261129_superadmin_billing_contacts.sql",
   "supabase/migrations/20261130_cron_heartbeat.sql",
   "supabase/migrations/20261201_fee_packages_gst_multi_batch.sql",
   "supabase/migrations/20261202_document_numbers.sql",
@@ -26,6 +26,7 @@ const ORDER = [
   "supabase/migrations/20261216_admin_whatsapp_numbers.sql",
   "supabase/migrations/20261220_institutes_plan_tier_fkey.sql",
   "supabase/migrations/20261221_yearly_credit_plans.sql",
+  "supabase/migrations/20261223_production_hardening.sql",
   "supabase/seed.sql",
 ];
 
@@ -71,7 +72,7 @@ for (const path of ORDER) {
 
   // Walk the file in order so a table must exist before it is touched.
   const statement =
-    /create table (?:if not exists )?(?:public\.)?([a-z_][a-z0-9_]*)|alter table (?:if exists )?(?:public\.)?([a-z_][a-z0-9_]*)|create (?:unique )?index (?:if not exists )?[a-z_"]* on (?:public\.)?([a-z_][a-z0-9_]*)|create policy [\s\S]{0,120}? on (?:public\.)?([a-z_][a-z0-9_]*)|create trigger [a-z_]+[\s\S]{0,120}? on (?:public\.)?([a-z_][a-z0-9_]*)|insert into (?:public\.)?([a-z_][a-z0-9_]*)/gi;
+    /create table (?:if not exists )?(?:public\.)?([a-z_][a-z0-9_]*)|alter table (?:if exists )?(?:public\.)?([a-z_][a-z0-9_]*)|create (?:unique )?index (?:if not exists )?[a-z_"]* on (?:public\.)?([a-z_][a-z0-9_]*)|create policy [\s\S]{0,120}? on (?:public\.)?([a-z_][a-z0-9_]*)|create trigger [a-z_]+[\s\S]{0,120}? on (?:public\.)?([a-z_][a-z0-9_]*)|insert into (?:public\.)?((?:[a-z_][a-z0-9_]*\.)?[a-z_][a-z0-9_]*)/gi;
 
   let match;
   while ((match = statement.exec(sql)) !== null) {

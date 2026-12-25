@@ -1,8 +1,10 @@
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, assertBatchAccess, assertStudentsInInstitute } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { dispatchMarksAlerts } from "@/lib/whatsappSend";
 import { checkSendCooldown } from "@/lib/rateLimit.mjs";
 import { guardRoute } from "@/lib/monitor.mjs";
+
+export const maxDuration = 60;
 
 function calculateGrade(obtained, max) {
   const pct = (obtained / max) * 100;
@@ -33,6 +35,9 @@ async function handleGET(request, { params }) {
     return Response.json({ error: "Assessment not found" }, { status: 404 });
   }
 
+  const access = await assertBatchAccess(admin, auth, assessment.batch_id);
+  if (!access.ok) return Response.json({ error: access.error }, { status: access.status });
+
   const { data: results, error: rErr } = await admin
     .from("assessment_results")
     .select(`
@@ -54,7 +59,7 @@ async function handleSaveResults(request, { params }) {
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
 
   const assessmentId = params.id;
-  const { results } = await request.json();
+  const { results, defer_alerts = false } = await request.json();
 
   if (!Array.isArray(results)) {
     return Response.json({ error: "results array is required" }, { status: 400 });
@@ -65,13 +70,25 @@ async function handleSaveResults(request, { params }) {
   // Verify assessment exists and belongs to institute
   const { data: assessment, error: aErr } = await admin
     .from("assessments")
-    .select("id, max_marks")
+    .select("id, batch_id, max_marks")
     .eq("id", assessmentId)
     .eq("institute_id", auth.instituteId)
     .single();
 
   if (aErr || !assessment) {
     return Response.json({ error: "Assessment not found" }, { status: 404 });
+  }
+
+  const access = await assertBatchAccess(admin, auth, assessment.batch_id);
+  if (!access.ok) return Response.json({ error: access.error }, { status: access.status });
+
+  const studentCheck = await assertStudentsInInstitute(
+    admin,
+    auth.instituteId,
+    results.map((r) => r?.student_id)
+  );
+  if (!studentCheck.ok) {
+    return Response.json({ error: studentCheck.error }, { status: studentCheck.status });
   }
 
   const maxMarks = Number(assessment.max_marks);
@@ -105,11 +122,13 @@ async function handleSaveResults(request, { params }) {
     if (upsertErr) return Response.json({ error: upsertErr.message }, { status: 500 });
   }
 
-  // Every test notifies parents once, here rather than behind a button, so a
-  // busy teacher cannot forget. Marks still save if WhatsApp is unavailable:
-  // the record matters more than the notification.
+  // Every test notifies parents once. Callers may pass `defer_alerts: true` so
+  // the Save button returns immediately (< 200ms) while the browser triggers
+  // /api/messages/send asynchronously with per-chunk marks_sent_at stamping.
   let alerts = null;
-  if (records.length > 0) {
+  if (records.length > 0 && defer_alerts) {
+    alerts = { deferred: true };
+  } else if (records.length > 0) {
     const institute =
       auth.institute ||
       (await admin.from("institutes").select("*").eq("id", auth.instituteId).single()).data;

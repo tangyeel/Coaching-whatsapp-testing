@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { formatDate, getContrastInk, normalizePhone } from "@/lib/utils";
 import { toast } from "@/components/Toast";
 import { getPlanDetails } from "@/lib/plans";
+import { BRAND_FACTS } from "@/lib/content";
 import { formatCurrency } from "@/lib/money.mjs";
 import { inferSenderMode } from "@/lib/senderMode.mjs";
 import {
@@ -55,7 +56,7 @@ const TABS = [
   { id: "alerts", label: "Alerts", icon: Bell },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
   { id: "operator", label: "Operator Bot", icon: MessageCircle },
-  { id: "demos", label: "Demo Requests", icon: Inbox },
+  { id: "demos", label: "Enquiries", icon: Inbox },
   { id: "audit", label: "Audit Log", icon: FileText },
 ];
 
@@ -186,6 +187,7 @@ export default function GlobalAdminDashboard() {
   const [demoRequests, setDemoRequests] = useState([]);
   const [demoWarning, setDemoWarning] = useState("");
   const [loadingDemos, setLoadingDemos] = useState(false);
+  const [onboardingLeadId, setOnboardingLeadId] = useState(null);
   const [showLogDemoModal, setShowLogDemoModal] = useState(false);
   const [demoForm, setDemoForm] = useState(EMPTY_DEMO_FORM);
   const [savingDemo, setSavingDemo] = useState(false);
@@ -285,10 +287,13 @@ export default function GlobalAdminDashboard() {
   const [inviteResultModal, setInviteResultModal] = useState(null);
   const [generatingInviteId, setGeneratingInviteId] = useState(null);
 
-  // Link copy feedback state & Suspend confirm modal
+  // Link copy feedback state & Suspend / Permanent Purge confirm modals
   const [copiedId, setCopiedId] = useState(null);
   const [suspendModalInst, setSuspendModalInst] = useState(null);
   const [suspending, setSuspending] = useState(false);
+  const [purgeModalInst, setPurgeModalInst] = useState(null);
+  const [purgeConfirmSlug, setPurgeConfirmSlug] = useState("");
+  const [purging, setPurging] = useState(false);
 
   const fetchOperatorNumbers = useCallback(async () => {
     setLoadingOperator(true);
@@ -416,20 +421,16 @@ export default function GlobalAdminDashboard() {
     setLoadingDemos(true);
     setDemoWarning("");
     try {
-      const supabase = createClient();
-      const { data, error } = await supabase
-        .from("demo_requests")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(100);
-      if (error) {
-        setDemoWarning(error.message);
+      const res = await fetch("/api/demo-requests");
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setDemoWarning(json.error || "Unable to load enquiries");
         setDemoRequests([]);
       } else {
-        setDemoRequests(data || []);
+        setDemoRequests(json.data || []);
       }
     } catch (err) {
-      setDemoWarning(err.message || "Unable to load demo requests");
+      setDemoWarning(err.message || "Unable to load enquiries");
     } finally {
       setLoadingDemos(false);
     }
@@ -920,20 +921,21 @@ export default function GlobalAdminDashboard() {
 
   async function handleUpdateDemoStatus(lead, nextStatus) {
     try {
-      const supabase = createClient();
-      const { error } = await supabase
-        .from("demo_requests")
-        .update({ status: nextStatus })
-        .eq("id", lead.id);
+      const res = await fetch("/api/demo-requests", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: lead.id, status: nextStatus }),
+      });
+      const json = await res.json();
 
-      if (error) {
-        toast.error(error.message);
+      if (!res.ok || !json.success) {
+        toast.error(json.error || "Could not update enquiry status");
         return;
       }
       setDemoRequests((prev) =>
         prev.map((item) => (item.id === lead.id ? { ...item, status: nextStatus } : item))
       );
-      toast.success(`Lead marked ${nextStatus}.`);
+      toast.success(`Enquiry marked ${nextStatus}.`);
     } catch (err) {
       toast.error(err.message);
     }
@@ -965,15 +967,90 @@ export default function GlobalAdminDashboard() {
   }
 
   function handleConvertDemoToOnboard(lead) {
+    const planMatch = String(lead.notes || "").match(/Plan interest:\s*(starter|growth|pro)\b/i);
     setOnboardForm({
       ...emptyOnboardForm(),
       name: lead.institute_name || "",
       admin_name: lead.contact_name || "",
+      contact_person: lead.contact_name || "",
       email: lead.contact_email || "",
+      contact_email: lead.contact_email || "",
       contact_phone: lead.contact_phone || "",
+      contact_whatsapp: lead.contact_phone || "",
+      plan_tier: planMatch ? planMatch[1].toLowerCase() : "starter",
+      operator_notes: lead.notes || "",
     });
     setOnboardError("");
     setShowOnboardModal(true);
+  }
+
+  async function handleOneClickOnboard(lead) {
+    if (!lead.contact_email?.trim()) {
+      toast.info("Add an email address to onboard this institute.");
+      handleConvertDemoToOnboard(lead);
+      return;
+    }
+
+    setOnboardingLeadId(lead.id);
+    try {
+      const res = await fetch("/api/demo-requests/onboard", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enquiry_id: lead.id }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        if (json.code === "EMAIL_REQUIRED") {
+          toast.info(json.error);
+          handleConvertDemoToOnboard(lead);
+          return;
+        }
+        toast.error(json.error || "Could not onboard institute");
+        return;
+      }
+
+      setDemoRequests((prev) =>
+        prev.map((item) => (item.id === lead.id ? { ...item, status: "converted" } : item))
+      );
+      fetchInstitutes();
+      toast.success(json.message || `${lead.institute_name} onboarded.`);
+      setInviteResultModal({
+        instituteName: lead.institute_name,
+        email: json.email,
+        link: json.link,
+        whatsappShareUrl: json.whatsappShareUrl,
+      });
+    } catch (err) {
+      toast.error(err.message || "Could not onboard institute");
+    } finally {
+      setOnboardingLeadId(null);
+    }
+  }
+
+  async function handlePermanentPurge(e) {
+    e.preventDefault();
+    if (!purgeModalInst || purgeConfirmSlug.trim() !== purgeModalInst.slug) return;
+    setPurging(true);
+    try {
+      const res = await fetch(`/api/admin/institutes/${purgeModalInst.id}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirm_slug: purgeConfirmSlug.trim() }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        toast.error(json.error || "Could not permanently purge institute");
+        return;
+      }
+      toast.success(json.message || `Permanently deleted ${purgeModalInst.name}.`);
+      setPurgeModalInst(null);
+      setPurgeConfirmSlug("");
+      fetchInstitutes();
+    } catch (err) {
+      toast.error(err.message || "Could not permanently purge institute");
+    } finally {
+      setPurging(false);
+    }
   }
 
   function handleCopyLoginLink(inst) {
@@ -1058,7 +1135,7 @@ export default function GlobalAdminDashboard() {
     <>
     <PortalShell
       profile={profile}
-      institute={{ name: "CoachingPulse Control" }}
+      institute={{ name: `${BRAND_FACTS.name} Control` }}
       navItems={TABS.map((tab) => ({
         id: tab.id,
         label: tab.label,
@@ -1169,7 +1246,7 @@ export default function GlobalAdminDashboard() {
                     hint: unresolvedAlertsCount > 0 ? "Needs review" : "All clear",
                   },
                   {
-                    label: "New demo requests",
+                    label: "New enquiries",
                     value: newDemoCount.toLocaleString("en-IN"),
                     hint: `${totalPlatformStudents.toLocaleString("en-IN")} students platform wide`,
                   },
@@ -1178,7 +1255,7 @@ export default function GlobalAdminDashboard() {
               <div className="flex flex-wrap gap-2">
                 {[
                   { label: "Review alerts", tab: "alerts" },
-                  { label: "Demo requests", tab: "demos" },
+                  { label: "Enquiries", tab: "demos" },
                   { label: "Payments", tab: "payments" },
                 ].map((link) => (
                   <button
@@ -1288,7 +1365,7 @@ export default function GlobalAdminDashboard() {
                         const hasWhatsApp = senderMode === "shared" || hasGupshup || hasMeta;
                         const activeProviderLabel =
                           senderMode === "shared"
-                            ? "CoachingPulse"
+                            ? BRAND_FACTS.name
                             : hasGupshup
                             ? "Own: Gupshup"
                             : hasMeta
@@ -1535,6 +1612,15 @@ export default function GlobalAdminDashboard() {
                                     separatorBefore: true,
                                     onSelect: () => setSuspendModalInst(inst),
                                   },
+                                  {
+                                    label: "Permanently purge",
+                                    icon: X,
+                                    danger: true,
+                                    onSelect: () => {
+                                      setPurgeModalInst(inst);
+                                      setPurgeConfirmSlug("");
+                                    },
+                                  },
                                 ]}
                                 trigger={
                                   <button
@@ -1727,7 +1813,7 @@ export default function GlobalAdminDashboard() {
                           <KeyRound className="w-3 h-3" />
                           <span>
                             {senderMode === "shared"
-                              ? "CoachingPulse"
+                              ? BRAND_FACTS.name
                               : hasGupshup
                               ? "Gupshup"
                               : hasMeta
@@ -2411,7 +2497,7 @@ export default function GlobalAdminDashboard() {
             <PageHeader
               eyebrow="Operator bot"
               title="Operator WhatsApp bot"
-              sentence="Verified numbers get a menu-driven status and metrics bot on the shared CoachingPulse number."
+              sentence={`Verified numbers get a menu-driven status and metrics bot on the shared ${BRAND_FACTS.name} number.`}
               actions={
                 <button
                   type="button"
@@ -2543,9 +2629,9 @@ export default function GlobalAdminDashboard() {
             className="space-y-4"
           >
             <PageHeader
-              eyebrow="Demo requests"
-              title="Demo queue"
-              sentence="Inbound leads from the landing page walkthrough form and manual operator intake."
+              eyebrow="Institute enquiries"
+              title="Enquiry queue"
+              sentence="Inbound institute enquiries sent to your Telegram and email. Onboard any verified centre in one click."
               actions={
                 <>
                   <button
@@ -2566,7 +2652,7 @@ export default function GlobalAdminDashboard() {
                     className="btn-primary"
                   >
                     <Plus className="h-4 w-4" aria-hidden="true" />
-                    <span>Log demo lead</span>
+                    <span>Log enquiry</span>
                   </button>
                 </>
               }
@@ -2575,16 +2661,16 @@ export default function GlobalAdminDashboard() {
             {demoWarning && (
               <div className="p-3 bg-surface-2 border border-light-muted/25 rounded-lg text-xs text-light-muted flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>Demo queue notice: {demoWarning}</span>
+                <span>Enquiry queue notice: {demoWarning}</span>
               </div>
             )}
 
             <div className="panel overflow-hidden">
               {loadingDemos && demoRequests.length === 0 ? (
-                <div className="p-8 text-center text-xs text-light-muted">Loading demo requests...</div>
+                <div className="p-8 text-center text-xs text-light-muted">Loading enquiries...</div>
               ) : demoRequests.length === 0 ? (
                 <div className="p-8 text-center text-xs text-light-muted">
-                  No walkthrough requests found yet. Use &quot;Log Demo Lead&quot; or wait for inbound requests from the landing page.
+                  No institute enquiries yet. Use &quot;Log enquiry&quot; or wait for inbound submissions from the enquiry form.
                 </div>
               ) : (
                 <div className="divide-y divide-light/10">
@@ -2657,13 +2743,33 @@ export default function GlobalAdminDashboard() {
                             <option value="archived">Archived</option>
                           </select>
 
-                          <button
-                            type="button"
-                            onClick={() => handleConvertDemoToOnboard(lead)}
-                            className="px-3 min-h-[44px] bg-accent-soft hover:bg-accent hover:text-deep text-light border border-accent/25 rounded-md text-xs font-medium"
-                          >
-                            Provision Tenant
-                          </button>
+                          {lead.status === "converted" ? (
+                            <span className="inline-flex min-h-[44px] items-center gap-1.5 rounded-md border border-accent/25 bg-accent-soft px-3 text-xs font-semibold text-accent">
+                              <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Onboarded</span>
+                            </span>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                disabled={onboardingLeadId === lead.id}
+                                onClick={() => handleOneClickOnboard(lead)}
+                                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-md bg-accent px-3.5 text-xs font-bold text-deep hover:bg-accent-hover disabled:opacity-60"
+                              >
+                                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>
+                                  {onboardingLeadId === lead.id ? "Onboarding..." : "1-Click Onboard"}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleConvertDemoToOnboard(lead)}
+                                className="px-3 min-h-[44px] bg-surface-2 hover:bg-light/10 text-light border border-light/15 rounded-md text-xs font-medium"
+                              >
+                                Customize
+                              </button>
+                            </>
+                          )}
                         </div>
                       </div>
                     );
@@ -3546,7 +3652,7 @@ export default function GlobalAdminDashboard() {
                         : "bg-deep text-light-muted border-light/15 hover:border-light/30"
                     }`}
                   >
-                    <span className="block font-medium">CoachingPulse (shared)</span>
+                    <span className="block font-medium">{BRAND_FACTS.name} (shared)</span>
                     <span className="block text-[11px] mt-0.5 opacity-80">
                       One verified number, nothing to set up per institute
                     </span>
@@ -3694,7 +3800,7 @@ export default function GlobalAdminDashboard() {
                 </>
               ) : (
                 <div className="p-3 rounded-lg bg-surface-2 border border-light/10 text-[11px] text-light-muted">
-                  Sends from the shared CoachingPulse number. Credentials live in the server
+                  Sends from the shared {BRAND_FACTS.name} number. Credentials live in the server
                   environment, so there is nothing to paste for this institute. Switch to
                   the Own name via Gupshup option whenever the school wants its own number.
                 </div>
@@ -3998,6 +4104,83 @@ export default function GlobalAdminDashboard() {
               </HoldToConfirm>
             </div>
           </div>
+        </div>
+      )}
+
+      {purgeModalInst && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-deep/85 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="purge-modal-title"
+        >
+          <form
+            onSubmit={handlePermanentPurge}
+            className="w-full max-w-md rounded-[12px] border border-danger/35 bg-surface-1 p-6 space-y-4 shadow-modal"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-danger-soft text-danger border border-danger/30">
+                <AlertTriangle className="w-5 h-5" aria-hidden="true" />
+              </div>
+              <button
+                type="button"
+                aria-label="Close purge modal"
+                onClick={() => {
+                  setPurgeModalInst(null);
+                  setPurgeConfirmSlug("");
+                }}
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md text-light-muted hover:text-light hover:bg-surface-2"
+              >
+                <X className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div>
+              <h3 id="purge-modal-title" className="text-[22px] font-extrabold tracking-[-0.02em] text-light">
+                Permanently purge &quot;{purgeModalInst.name}&quot;?
+              </h3>
+              <p className="text-xs text-light-muted mt-1.5 leading-relaxed">
+                This fulfills DPDP / offboarding erasure and <strong className="text-danger">cannot be undone</strong>.
+                All students, attendance logs, marks, fee invoices, payments, uploaded logos, and tenant
+                login accounts will be permanently deleted.
+              </p>
+            </div>
+
+            <div>
+              <label htmlFor="purge-confirm-slug" className="block text-xs font-medium text-light mb-1.5">
+                Type <span className="tnum font-bold text-danger">{purgeModalInst.slug}</span> to confirm
+              </label>
+              <input
+                id="purge-confirm-slug"
+                type="text"
+                autoComplete="off"
+                placeholder={purgeModalInst.slug}
+                value={purgeConfirmSlug}
+                onChange={(e) => setPurgeConfirmSlug(e.target.value)}
+                className="field tnum"
+              />
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPurgeModalInst(null);
+                  setPurgeConfirmSlug("");
+                }}
+                className="flex-1 min-h-[44px] bg-surface-2 hover:bg-surface-3 text-light rounded-lg text-xs font-medium border border-light/20"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={purging || purgeConfirmSlug.trim() !== purgeModalInst.slug}
+                className="flex-1 min-h-[44px] rounded-lg bg-danger px-3 text-xs font-bold text-light hover:bg-danger/90 disabled:opacity-40"
+              >
+                {purging ? "Purging..." : "Purge Permanently"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </>

@@ -4,6 +4,7 @@ import { guardRoute } from "@/lib/monitor.mjs";
 import { isCronAuthorized, runDailyMaintenanceJob } from "@/lib/cronJobs.mjs";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 async function handleGET(request) {
   if (!isCronAuthorized(request)) {

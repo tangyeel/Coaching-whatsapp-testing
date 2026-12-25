@@ -1,23 +1,6 @@
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, publicInstitute } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { guardRoute } from "@/lib/monitor.mjs";
-
-// Provider credentials live on the institute row, and getAuthContext loads that
-// row with `*`. They must never leave the server: the portal only reads
-// branding, plan, quota and onboarding fields.
-function publicInstitute(institute) {
-  if (!institute) return null;
-  const {
-    gupshup_api_key,
-    whatsapp_token,
-    phone_number_id,
-    gupshup_app_id,
-    gupshup_app_name,
-    gupshup_source_number,
-    ...safe
-  } = institute;
-  return safe;
-}
 
 async function handleGET(request) {
   const auth = await getAuthContext(request);

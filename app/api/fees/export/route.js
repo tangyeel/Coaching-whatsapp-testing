@@ -1,15 +1,27 @@
-import { getAuthContext } from "@/lib/auth";
+import { getAuthContext, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import * as XLSX from "xlsx";
+import { neutralizeSpreadsheetCell } from "@/lib/sanitize";
 import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
 
+function sanitizeRows(rows) {
+  return (rows || []).map((row) => {
+    const out = {};
+    for (const [k, v] of Object.entries(row)) {
+      out[k] = neutralizeSpreadsheetCell(v);
+    }
+    return out;
+  });
+}
+
 function toCsv(rows, filename) {
-  const headers = Object.keys(rows[0] || {});
+  const safeRows = sanitizeRows(rows);
+  const headers = Object.keys(safeRows[0] || {});
   const lines = [
     headers.join(","),
-    ...rows.map((row) =>
+    ...safeRows.map((row) =>
       headers
         .map((header) => {
           const value = String(row[header] ?? "");
@@ -30,6 +42,8 @@ async function handleGET(request) {
   try {
     const auth = await getAuthContext(request);
     if (auth.error) return new Response(auth.error, { status: auth.status });
+    const forbidden = requireInstituteAdmin(auth, "Teachers cannot export fee records");
+    if (forbidden) return forbidden;
 
     const { searchParams } = new URL(request.url);
     const format = (searchParams.get("format") || "csv").toLowerCase();
@@ -170,12 +184,13 @@ async function handleGET(request) {
     }
 
     if (format === "xlsx") {
-      const worksheet = XLSX.utils.json_to_sheet(rows);
+      const safeRows = sanitizeRows(rows);
+      const worksheet = XLSX.utils.json_to_sheet(safeRows);
       const workbook = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(workbook, worksheet, "Fee Defaulters");
       
       // Auto-size columns
-      const colWidths = Object.keys(rows[0] || {}).map((key) => ({
+      const colWidths = Object.keys(safeRows[0] || {}).map((key) => ({
         wch: Math.max(key.length, 14),
       }));
       worksheet["!cols"] = colWidths;
@@ -200,29 +215,7 @@ async function handleGET(request) {
       });
     }
 
-    const headers = Object.keys(rows[0]);
-    const csvLines = [
-      headers.join(","),
-      ...rows.map((row) =>
-        headers
-          .map((h) => {
-            const val = String(row[h] ?? "");
-            // Escape quotes and commas
-            if (val.includes(",") || val.includes('"') || val.includes("\n")) {
-              return `"${val.replace(/"/g, '""')}"`;
-            }
-            return val;
-          })
-          .join(",")
-      ),
-    ];
-
-    return new Response(csvLines.join("\n"), {
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="fee_defaulters_${filenameDate}.csv"`,
-      },
-    });
+    return toCsv(rows, `fee_defaulters_${filenameDate}.csv`);
   } catch (err) {
     await reportFailure("Fees export failed", err);
     return Response.json({ error: err.message }, { status: 500 });
