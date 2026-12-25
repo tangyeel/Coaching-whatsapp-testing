@@ -41,27 +41,46 @@ export default function ProgressButton({
   const [pulseKey, setPulseKey] = useState(0);
   const mountedRef = useRef(true);
   const timersRef = useRef([]);
+  const rafsRef = useRef([]);
 
   const busy = loading || internalBusy;
   const isDone = done && !busy;
+
+  function cancelRafs() {
+    rafsRef.current.forEach(cancelAnimationFrame);
+    rafsRef.current = [];
+  }
+
+  function scheduleFill() {
+    cancelRafs();
+    const raf1 = requestAnimationFrame(() => {
+      const raf2 = requestAnimationFrame(() => {
+        if (mountedRef.current) setProgress(1);
+      });
+      rafsRef.current.push(raf2);
+    });
+    rafsRef.current.push(raf1);
+  }
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       timersRef.current.forEach(clearTimeout);
+      rafsRef.current.forEach(cancelAnimationFrame);
+      rafsRef.current = [];
     };
   }, []);
 
   useEffect(() => {
     if (!loading) {
+      cancelRafs();
       if (!internalBusy && !done) setProgress(0);
       return undefined;
     }
-    const frame = requestAnimationFrame(() => {
-      if (mountedRef.current) setProgress(1);
-    });
-    return () => cancelAnimationFrame(frame);
+    scheduleFill();
+    return () => cancelRafs();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, internalBusy, done]);
 
   async function handleClick(event) {
@@ -69,6 +88,7 @@ export default function ProgressButton({
 
     timersRef.current.forEach(clearTimeout);
     timersRef.current = [];
+    cancelRafs();
 
     try {
       const raw = onClick?.(event);
@@ -80,9 +100,7 @@ export default function ProgressButton({
       setProgress(0);
       setInternalBusy(true);
 
-      requestAnimationFrame(() => {
-        if (mountedRef.current) setProgress(1);
-      });
+      scheduleFill();
 
       const minimumWait = new Promise((resolve) => {
         const timer = setTimeout(resolve, progressMs);
@@ -141,12 +159,16 @@ export default function ProgressButton({
     >
       <span
         aria-hidden="true"
-        className="progress-plate"
-        style={{
-          transform: `scaleX(${progress})`,
-          transitionDuration: busy ? `${progressMs}ms` : "0ms",
-        }}
-      />
+        className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]"
+      >
+        <span
+          className="progress-plate"
+          style={{
+            transform: `scaleX(${progress})`,
+            transitionDuration: busy ? `${progressMs}ms` : "0ms",
+          }}
+        />
+      </span>
       <span className="relative z-10 inline-flex items-center justify-center gap-2">
         <span
           className={`inline-flex items-center justify-center gap-2 ${

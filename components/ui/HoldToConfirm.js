@@ -8,7 +8,8 @@ const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
 /**
  * HoldToConfirm: destructive action that fires only after an 800ms hold.
  * Release, pointer leave, blur, or Escape cancels. Keyboard users hold Space
- * or Enter. The ring fills through stroke-dashoffset.
+ * or Enter. Uses requestAnimationFrame so both the horizontal fill bar and
+ * circular ring animate smoothly in sync.
  */
 export default function HoldToConfirm({
   onConfirm,
@@ -18,29 +19,57 @@ export default function HoldToConfirm({
   className = "",
 }) {
   const [holding, setHolding] = useState(false);
+  const [progress, setProgress] = useState(0);
   const holdingRef = useRef(false);
-  const timerRef = useRef(null);
+  const rafRef = useRef(null);
+  const startTimeRef = useRef(0);
+  const onConfirmRef = useRef(onConfirm);
+
+  useEffect(() => {
+    onConfirmRef.current = onConfirm;
+  }, [onConfirm]);
+
+  const stopRaf = useCallback(() => {
+    if (rafRef.current !== null) {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+  }, []);
 
   const cancel = useCallback(() => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
+    stopRaf();
     holdingRef.current = false;
     setHolding(false);
-  }, []);
+    setProgress(0);
+  }, [stopRaf]);
 
   const start = useCallback(() => {
     if (disabled || holdingRef.current) return;
     holdingRef.current = true;
+    startTimeRef.current = performance.now();
     setHolding(true);
-    timerRef.current = setTimeout(() => {
-      timerRef.current = null;
-      holdingRef.current = false;
-      setHolding(false);
-      onConfirm?.();
-    }, holdMs);
-  }, [disabled, holdMs, onConfirm]);
+    setProgress(0);
+
+    const tick = (now) => {
+      if (!holdingRef.current) return;
+      const elapsed = Math.max(0, now - startTimeRef.current);
+      const next = Math.min(1, elapsed / Math.max(1, holdMs));
+      setProgress(next);
+
+      if (next >= 1) {
+        stopRaf();
+        holdingRef.current = false;
+        setHolding(false);
+        setProgress(0);
+        onConfirmRef.current?.();
+        return;
+      }
+
+      rafRef.current = requestAnimationFrame(tick);
+    };
+
+    rafRef.current = requestAnimationFrame(tick);
+  }, [disabled, holdMs, stopRaf]);
 
   useEffect(() => {
     if (!holding) return undefined;
@@ -48,12 +77,9 @@ export default function HoldToConfirm({
     return () => window.removeEventListener("blur", cancel);
   }, [holding, cancel]);
 
-  useEffect(
-    () => () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    },
-    []
-  );
+  useEffect(() => () => stopRaf(), [stopRaf]);
+
+  const dashOffset = CIRCUMFERENCE * (1 - progress);
 
   return (
     <button
@@ -87,13 +113,22 @@ export default function HoldToConfirm({
       onContextMenu={(event) => event.preventDefault()}
       data-holding={holding ? "true" : "false"}
       style={{ touchAction: "none" }}
-      className={`inline-flex min-h-[44px] select-none items-center justify-center gap-2 rounded-md border px-4 text-sm font-semibold ${
+      className={`relative inline-flex min-h-[44px] select-none items-center justify-center gap-2 overflow-hidden rounded-md border px-4 text-sm font-semibold ${
         holding
-          ? "border-danger/60 bg-danger/15 text-danger"
+          ? "border-danger/70 bg-danger/10 text-light"
           : "border-danger/35 bg-transparent text-danger hover:bg-danger/10"
       } disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
     >
-      <span className="relative inline-flex h-5 w-5 shrink-0 items-center justify-center">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 bg-danger/45"
+        style={{
+          transform: `scaleX(${progress})`,
+          transformOrigin: "left center",
+          willChange: "transform",
+        }}
+      />
+      <span className="relative z-10 inline-flex h-5 w-5 shrink-0 items-center justify-center">
         <svg viewBox="0 0 24 24" className="h-5 w-5 -rotate-90" aria-hidden="true">
           <circle
             cx="12"
@@ -101,7 +136,7 @@ export default function HoldToConfirm({
             r={RADIUS}
             fill="none"
             stroke="currentColor"
-            strokeOpacity="0.22"
+            strokeOpacity="0.25"
             strokeWidth="2.5"
           />
           <circle
@@ -113,14 +148,11 @@ export default function HoldToConfirm({
             strokeWidth="2.5"
             strokeLinecap="round"
             strokeDasharray={CIRCUMFERENCE}
-            strokeDashoffset={holding ? 0 : CIRCUMFERENCE}
-            style={{
-              transition: holding ? `stroke-dashoffset ${holdMs}ms linear` : "none",
-            }}
+            strokeDashoffset={dashOffset}
           />
         </svg>
       </span>
-      <span>{holding ? "Keep holding..." : children}</span>
+      <span className="relative z-10">{holding ? "Keep holding..." : children}</span>
     </button>
   );
 }

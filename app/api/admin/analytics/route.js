@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getPlanDetails } from "@/lib/plans";
 import { computeQuotaSnapshot } from "@/lib/quota.mjs";
 import { estimateMessageCostPaise } from "@/lib/whatsapp";
+import { inferSenderMode } from "@/lib/senderMode.mjs";
 import { guardRoute, reportFailure } from "@/lib/monitor.mjs";
 
 export const dynamic = "force-dynamic";
@@ -112,12 +113,15 @@ async function handleGET(request) {
       totalCostPaise += costPaise;
       totalRevenueThisMonthPaise += revPaise;
 
+      const senderMode = inferSenderMode(inst);
+
       perInstituteEconomics.push({
         id: inst.id,
         name: inst.name,
         slug: inst.slug,
         plan_tier: inst.plan_tier,
-        provider: inst.whatsapp_provider || "gupshup",
+        senderMode,
+        provider: senderMode === "shared" ? "shared" : inst.whatsapp_provider || "gupshup",
         used: snap.used,
         limit: snap.limit,
         remaining: snap.remaining,

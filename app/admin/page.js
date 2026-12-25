@@ -487,6 +487,10 @@ export default function GlobalAdminDashboard() {
   useDialogKeys(Boolean(metaModalInst), () => setMetaModalInst(null));
   useDialogKeys(showLogDemoModal, () => setShowLogDemoModal(false));
   useDialogKeys(Boolean(suspendModalInst), () => setSuspendModalInst(null));
+  useDialogKeys(Boolean(purgeModalInst), () => {
+    setPurgeModalInst(null);
+    setPurgeConfirmSlug("");
+  });
 
   useEffect(() => {
     async function init() {
@@ -4239,7 +4243,7 @@ export default function GlobalAdminDashboard() {
 
       {purgeModalInst && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-deep/85 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-deep/85 p-4 modal-fade"
           role="dialog"
           aria-modal="true"
           aria-labelledby="purge-modal-title"

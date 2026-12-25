@@ -70,9 +70,7 @@ async function handleGET(request) {
     const [instRes, jobsRes, broadcastsRes, subsRes, optOutCountRes] = await Promise.all([
       admin
         .from("institutes")
-        .select(
-          "id, name, slug, plan_tier, is_active, whatsapp_sender_mode, whatsapp_provider, phone_number_id, gupshup_source_number, gupshup_app_name, gupshup_api_key, whatsapp_token, msg_used_this_month, msg_limit_monthly, msg_limit_override, plan_defaults(*)"
-        ),
+        .select("*, plan_defaults(*)"),
       admin
         .from("message_jobs")
         .select("id, institute_id, template_key, status, success_count, failed_count, estimated_cost_paise, created_at")
