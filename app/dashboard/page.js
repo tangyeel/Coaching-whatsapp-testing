@@ -140,6 +140,8 @@ export default function InstituteAdminDashboard() {
     due_date: new Date().toISOString().split("T")[0],
   });
   const [creatingBulkInvoice, setCreatingBulkInvoice] = useState(false);
+  const [bulkPreview, setBulkPreview] = useState(null);
+  const [previewingBulk, setPreviewingBulk] = useState(false);
 
   // Archive & Soft Delete States
   const [showArchivedStudents, setShowArchivedStudents] = useState(false);
@@ -1446,19 +1448,54 @@ export default function InstituteAdminDashboard() {
     }
   }
 
+  async function handlePreviewBulkInvoice() {
+    if (!bulkInvoice.batch_id || !bulkInvoice.title.trim() || !bulkInvoice.due_date) {
+      toast.error("Choose a batch (or All Active Batches), a description and a due date");
+      return;
+    }
+    const isAll = bulkInvoice.batch_id === "__ALL__";
+    setPreviewingBulk(true);
+    setBulkPreview(null);
+    try {
+      const res = await fetch("/api/fees/invoices", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...(isAll ? { bulk_all_batches: true } : { bulk_batch_id: bulkInvoice.batch_id }),
+          preview: true,
+          package_id: bulkInvoice.package_id || null,
+          title: bulkInvoice.title.trim(),
+          amount_due: bulkInvoice.amount_due,
+          due_date: bulkInvoice.due_date,
+        }),
+      });
+      const json = await res.json();
+      if (json.success && json.preview) {
+        setBulkPreview(json);
+      } else {
+        toast.error(json.error || "Could not preview invoices");
+      }
+    } catch (err) {
+      toast.error(`Error: ${err.message}`);
+    } finally {
+      setPreviewingBulk(false);
+    }
+  }
+
   async function handleCreateBulkInvoice(e) {
     e.preventDefault();
     if (!bulkInvoice.batch_id || !bulkInvoice.title.trim() || !bulkInvoice.due_date) {
       toast.error("Choose a batch, a description and a due date");
       return;
     }
+    const isAll = bulkInvoice.batch_id === "__ALL__";
     setCreatingBulkInvoice(true);
     try {
       const res = await fetch("/api/fees/invoices", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          bulk_batch_id: bulkInvoice.batch_id,
+          ...(isAll ? { bulk_all_batches: true } : { bulk_batch_id: bulkInvoice.batch_id }),
           package_id: bulkInvoice.package_id || null,
           title: bulkInvoice.title.trim(),
           amount_due: bulkInvoice.amount_due,
@@ -1468,6 +1505,7 @@ export default function InstituteAdminDashboard() {
       const json = await res.json();
       if (json.success) {
         setShowBulkInvoiceModal(false);
+        setBulkPreview(null);
         setBulkInvoice({
           batch_id: "",
           package_id: "",
@@ -1476,7 +1514,9 @@ export default function InstituteAdminDashboard() {
           due_date: new Date().toISOString().split("T")[0],
         });
         fetchInvoices();
-        toast.success(`Generated ${json.createdCount} fee invoices for cohort!`);
+        toast.success(
+          `Generated ${json.createdCount} fee invoices${isAll ? " across all active batches" : " for cohort"}!`
+        );
       } else {
         toast.error(json.error || "Failed to generate bulk invoices");
       }
@@ -2795,8 +2835,16 @@ export default function InstituteAdminDashboard() {
                           )}
                         </div>
 
-                        <div className="text-xs tnum text-light-muted tnum">
-                          Guardian: {s.guardian_phone || "-"}
+                        <div className="text-xs tnum text-light-muted flex flex-wrap items-center gap-2">
+                          <span>Guardian: {s.guardian_phone || "-"}</span>
+                          {s.whatsapp_opted_out && (
+                            <span
+                              title="Parent replied STOP on WhatsApp. Ask them to reply START to resume alerts."
+                              className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                            >
+                              WA Paused (STOP)
+                            </span>
+                          )}
                         </div>
 
                         <div className="pt-2 border-t border-light/10 flex flex-wrap items-center gap-2">
@@ -2951,7 +2999,17 @@ export default function InstituteAdminDashboard() {
                                 {s.batch_names?.length ? s.batch_names.join(", ") : s.batches?.name || "General"}
                               </td>
                               <td className="tnum px-4 py-3 text-[13px] text-light-muted">
-                                {s.guardian_phone}
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span>{s.guardian_phone}</span>
+                                  {s.whatsapp_opted_out && (
+                                    <span
+                                      title="Parent replied STOP on WhatsApp. Ask them to reply START to resume alerts."
+                                      className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30 whitespace-nowrap"
+                                    >
+                                      WA Paused (STOP)
+                                    </span>
+                                  )}
+                                </div>
                               </td>
                               <td className="px-4 py-3 text-right">
                                 <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
@@ -3509,8 +3567,15 @@ export default function InstituteAdminDashboard() {
                                 type="button"
                                 onClick={() => openCollectModal(inv)}
                                 className="px-3 min-h-[44px] btn-solid text-xs font-semibold rounded-lg"
+                                title={
+                                  inv.student?.guardian_phone && !isQuotaReached
+                                    ? "Record payment and send WhatsApp receipt"
+                                    : "Record payment"
+                                }
                               >
-                                Collect
+                                {inv.student?.guardian_phone && !isQuotaReached
+                                  ? "Collect & Send"
+                                  : "Collect"}
                               </button>
                             </>
                           )}
@@ -3664,8 +3729,15 @@ export default function InstituteAdminDashboard() {
                                         type="button"
                                         onClick={() => openCollectModal(inv)}
                                         className="inline-flex min-h-[44px] items-center justify-center rounded-md border border-transparent bg-light px-3.5 text-[13px] font-semibold text-deep hover:bg-light/90"
+                                        title={
+                                          inv.student?.guardian_phone && !isQuotaReached
+                                            ? "Record payment and send WhatsApp receipt"
+                                            : "Record payment"
+                                        }
                                       >
-                                        Collect
+                                        {inv.student?.guardian_phone && !isQuotaReached
+                                          ? "Collect & Send"
+                                          : "Collect"}
                                       </button>
                                     </>
                                   )}
@@ -5749,10 +5821,16 @@ export default function InstituteAdminDashboard() {
                   id="bulk-invoice-batch"
                   required
                   value={bulkInvoice.batch_id}
-                  onChange={e => setBulkInvoice({ ...bulkInvoice, batch_id: e.target.value })}
+                  onChange={e => {
+                    setBulkInvoice({ ...bulkInvoice, batch_id: e.target.value });
+                    setBulkPreview(null);
+                  }}
                   className={`w-full ${SELECT_CLASS}`}
                 >
                   <option value="">Choose a batch...</option>
+                  <option value="__ALL__">
+                    All Active Batches (Entire Institute)
+                  </option>
                   {batches.filter(b => !b.deleted_at).map(b => (
                     <option key={b.id} value={b.id}>
                       {b.name} ({b.student_count || 0} enrolled)
@@ -5763,11 +5841,13 @@ export default function InstituteAdminDashboard() {
                   <div className="mt-1.5 text-xs text-light font-medium flex items-center gap-1.5">
                     <Users className="w-3.5 h-3.5" />
                     <span>
-                      Will generate invoices for{" "}
+                      Will check{" "}
                       <strong className="tnum">
-                        {studentOptions.filter(s => !s.deleted_at && (s.batch_ids || [s.batch_id]).includes(bulkInvoice.batch_id)).length}
+                        {bulkInvoice.batch_id === "__ALL__"
+                          ? studentOptions.filter(s => !s.deleted_at && s.is_active !== false).length
+                          : studentOptions.filter(s => !s.deleted_at && (s.batch_ids || [s.batch_id]).includes(bulkInvoice.batch_id)).length}
                       </strong>{" "}
-                      students
+                      active students
                     </span>
                   </div>
                 )}
@@ -5849,20 +5929,60 @@ export default function InstituteAdminDashboard() {
                 </div>
               </div>
 
-              <div className="flex gap-2 pt-2 border-t border-light/10">
+              {bulkPreview && (
+                <div
+                  className={`rounded-lg border p-3 text-xs space-y-1 ${
+                    bulkPreview.missingCount > 0
+                      ? "bg-amber-500/10 border-amber-500/30 text-amber-200"
+                      : "bg-accent/10 border-accent/30 text-light"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 font-semibold">
+                    <span>
+                      Preview: {bulkPreview.eligibleCount} / {bulkPreview.totalStudents} eligible
+                    </span>
+                    <span className="tnum">{formatCurrency(bulkPreview.totalAmountPaise)}</span>
+                  </div>
+                  {bulkPreview.missingCount > 0 && (
+                    <p className="text-[11px] leading-snug">
+                      Missing fee amount or package for {bulkPreview.missingCount} student(s):{" "}
+                      {(bulkPreview.missingNames || []).slice(0, 5).join(", ")}
+                      {bulkPreview.missingCount > 5 ? ` and ${bulkPreview.missingCount - 5} more` : ""}
+                      . Enter an amount or package above before issuing.
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-2 pt-2 border-t border-light/10">
                 <button
                   type="button"
-                  onClick={() => setShowBulkInvoiceModal(false)}
-                  className="flex-1 min-h-[44px] bg-deep hover:bg-surface-2 text-light border border-light/20 rounded-lg text-xs font-semibold"
+                  onClick={() => {
+                    setShowBulkInvoiceModal(false);
+                    setBulkPreview(null);
+                  }}
+                  className="min-h-[44px] px-4 bg-deep hover:bg-surface-2 text-light border border-light/20 rounded-lg text-xs font-semibold"
                 >
                   Cancel
                 </button>
                 <button
+                  type="button"
+                  onClick={handlePreviewBulkInvoice}
+                  disabled={previewingBulk || !bulkInvoice.batch_id}
+                  className="min-h-[44px] px-4 bg-surface-2 hover:bg-deep text-light border border-light/20 disabled:opacity-50 rounded-lg text-xs font-semibold"
+                >
+                  {previewingBulk ? "Checking..." : "Preview Count & Total"}
+                </button>
+                <button
                   type="submit"
                   disabled={creatingBulkInvoice}
-                  className="flex-1 min-h-[44px] bg-light hover:bg-light/90 disabled:opacity-50 text-deep rounded-md text-xs font-semibold"
+                  className="flex-1 min-h-[44px] px-4 bg-light hover:bg-light/90 disabled:opacity-50 text-deep rounded-md text-xs font-semibold"
                 >
-                  {creatingBulkInvoice ? "Generating..." : "Generate Batch Invoices"}
+                  {creatingBulkInvoice
+                    ? "Generating..."
+                    : bulkInvoice.batch_id === "__ALL__"
+                    ? "Issue to All Batches"
+                    : "Generate Batch Invoices"}
                 </button>
               </div>
             </form>

@@ -168,6 +168,27 @@ async function handleListStudents(request) {
     rows = rows.map(({ monthly_fee_paise, fee_package_id, ...safeStudent }) => safeStudent);
   }
 
+  // Flag students whose guardian phone replied STOP on WhatsApp (fail-open).
+  if (rows.length > 0) {
+    try {
+      const { data: optOuts } = await admin
+        .from("whatsapp_opt_outs")
+        .select("phone_tail")
+        .in("scope_key", ["shared", auth.instituteId]);
+      const optOutTails = new Set((optOuts || []).map((o) => String(o.phone_tail || "").trim()).filter(Boolean));
+      rows = rows.map((row) => {
+        const tail = String(row.guardian_phone || "").replace(/\D/g, "").slice(-10);
+        return {
+          ...row,
+          whatsapp_opted_out: Boolean(tail.length >= 7 && optOutTails.has(tail)),
+        };
+      });
+    } catch {
+      // Fail open so student list stays available even if opt-out lookup errors.
+      rows = rows.map((row) => ({ ...row, whatsapp_opted_out: false }));
+    }
+  }
+
   return Response.json({ data: rows, total: count || 0, page: page || 1, page_size: pageSize });
 }
 

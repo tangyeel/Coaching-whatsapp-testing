@@ -48,10 +48,12 @@ import LedgerStrip from "@/components/portal/LedgerStrip";
 import PageHeader from "@/components/ui/PageHeader";
 import HoldToConfirm from "@/components/ui/HoldToConfirm";
 import OnboardInstituteModal from "@/components/admin/OnboardInstituteModal";
+import MessagingMetricsTab from "@/components/admin/MessagingMetricsTab";
 import OriginMenu from "@/components/ui/OriginMenu";
 
 const TABS = [
   { id: "tenants", label: "Tenants", icon: School },
+  { id: "messaging", label: "Messaging & Cost", icon: Activity },
   { id: "payments", label: "Payments", icon: CreditCard },
   { id: "alerts", label: "Alerts", icon: Bell },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
@@ -63,6 +65,8 @@ const TABS = [
 const TENANT_FILTERS = [
   { id: "all", label: "All" },
   { id: "active", label: "Active" },
+  { id: "renewing_soon", label: "Renewing 30d" },
+  { id: "near_quota", label: "Near Limit (80%+)" },
   { id: "suspended", label: "Suspended" },
   { id: "dormant", label: "Dormant" },
   { id: "no_creds", label: "Needs Sender" },
@@ -263,6 +267,7 @@ export default function GlobalAdminDashboard() {
   });
   const [savingPayment, setSavingPayment] = useState(false);
   const [markingPaymentId, setMarkingPaymentId] = useState(null);
+  const [quickRenewingId, setQuickRenewingId] = useState(null);
 
   // Provider Credentials Modal (Gupshup + Meta)
   const [metaModalInst, setMetaModalInst] = useState(null);
@@ -1082,6 +1087,77 @@ export default function GlobalAdminDashboard() {
     return acc;
   }, {});
 
+  async function handleQuickRenew(inst) {
+    const plan = getPlanDetails(inst.plan_tier || "starter");
+    const today = todayIso();
+    const baseStart =
+      inst.current_period_end && inst.current_period_end > today
+        ? inst.current_period_end
+        : today;
+    const nextEnd = advanceBillingYear(baseStart);
+    setQuickRenewingId(inst.id);
+    try {
+      const res = await fetch("/api/admin/payments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          institute_id: inst.id,
+          plan_tier: inst.plan_tier || "starter",
+          amount_inr: String(plan.price_inr || 14999),
+          payment_method: "upi",
+          status: "paid",
+          billing_period_start: today,
+          billing_period_end: nextEnd,
+          renew_cycle: true,
+          reset_usage: true,
+          auto_renew: true,
+          notes: "Quick 1-year renewal",
+        }),
+      });
+      const json = await res.json();
+      if (json.success) {
+        toast.success(`Renewed ${inst.name} for 1 year (until ${nextEnd})`);
+        fetchInstitutes();
+        fetchPayments();
+      } else {
+        toast.error(json.error || "Quick renewal failed");
+      }
+    } catch (err) {
+      toast.error(err.message || "Quick renewal failed");
+    } finally {
+      setQuickRenewingId(null);
+    }
+  }
+
+  function openRenewalWhatsApp(inst) {
+    const raw = inst.contact_whatsapp || inst.contact_phone || "";
+    const normalized = normalizePhone(raw);
+    if (!normalized || normalized.length < 10) {
+      toast.error("No WhatsApp or phone number saved on this institute");
+      return;
+    }
+    const plan = getPlanDetails(inst.plan_tier || "starter");
+    const limit = resolveEffectiveLimit(inst);
+    const used = getEffectiveUsedForCurrentMonth(inst);
+    const remaining = Math.max(0, limit - used);
+    const endLabel = inst.current_period_end ? formatDate(inst.current_period_end) : "soon";
+    const text = [
+      `Hi ${inst.contact_person || inst.name} team,`,
+      `This is a quick reminder for your ${BRAND_FACTS.name} ${plan.name} plan (${inst.name}).`,
+      `Renewal date: ${endLabel}`,
+      `Credits remaining: ${remaining.toLocaleString("en-IN")} / ${limit.toLocaleString("en-IN")}`,
+      `Reply here whenever you are ready to renew for the next year.`,
+    ].join("\n");
+    window.open(
+      `https://wa.me/${normalized}?text=${encodeURIComponent(text)}`,
+      "_blank",
+      "noopener,noreferrer"
+    );
+  }
+
+  const nowMsForFilter = Date.now();
+  const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
+
   const filteredInstitutes = institutes.filter((inst) => {
     const query = search.trim().toLowerCase();
     const adminEmail = inst.profiles?.find((p) => p.role === "institute_admin")?.email || "";
@@ -1092,9 +1168,18 @@ export default function GlobalAdminDashboard() {
       adminEmail.toLowerCase().includes(query);
 
     const hasCreds = hasWhatsAppCredentials(inst);
+    const endMs = inst.current_period_end ? Date.parse(inst.current_period_end) : NaN;
+    const isRenewingSoon =
+      inst.is_active && !Number.isNaN(endMs) && endMs <= nowMsForFilter + thirtyDaysMs;
+    const limit = resolveEffectiveLimit(inst);
+    const used = getEffectiveUsedForCurrentMonth(inst);
+    const isNearQuota = limit > 0 && used / limit >= 0.8;
+
     const matchesStatus =
       statusFilter === "all" ||
       (statusFilter === "active" && inst.is_active) ||
+      (statusFilter === "renewing_soon" && isRenewingSoon) ||
+      (statusFilter === "near_quota" && isNearQuota) ||
       (statusFilter === "suspended" && !inst.is_active) ||
       (statusFilter === "dormant" && inst.isDormant) ||
       (statusFilter === "no_creds" && !hasCreds);
@@ -1606,6 +1691,19 @@ export default function GlobalAdminDashboard() {
                                     onSelect: () => openPaymentModal(inst),
                                   },
                                   {
+                                    label:
+                                      quickRenewingId === inst.id
+                                        ? "Renewing..."
+                                        : "Quick renew 1 yr",
+                                    icon: RefreshCw,
+                                    onSelect: () => handleQuickRenew(inst),
+                                  },
+                                  {
+                                    label: "WhatsApp reminder",
+                                    icon: MessageCircle,
+                                    onSelect: () => openRenewalWhatsApp(inst),
+                                  },
+                                  {
                                     label: inst.is_active ? "Suspend institute" : "Reactivate institute",
                                     icon: AlertTriangle,
                                     danger: inst.is_active,
@@ -1803,6 +1901,25 @@ export default function GlobalAdminDashboard() {
 
                         <button
                           type="button"
+                          onClick={() => handleQuickRenew(inst)}
+                          disabled={quickRenewingId === inst.id}
+                          className="min-h-[44px] px-2 rounded-md text-xs font-medium bg-accent/15 text-accent border border-accent/30 inline-flex items-center justify-center gap-1 disabled:opacity-50"
+                        >
+                          <RefreshCw className="w-3 h-3" />
+                          <span>{quickRenewingId === inst.id ? "..." : "Renew 1y"}</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => openRenewalWhatsApp(inst)}
+                          className="min-h-[44px] px-2 rounded-md text-xs font-medium bg-surface-2 text-light border border-light/15 inline-flex items-center justify-center gap-1"
+                        >
+                          <MessageCircle className="w-3 h-3" />
+                          <span>WA Remind</span>
+                        </button>
+
+                        <button
+                          type="button"
                           onClick={() => openProviderModal(inst)}
                           className={`min-h-[44px] px-2 rounded-md text-xs font-medium border inline-flex items-center justify-center gap-1 ${
                             hasWhatsApp
@@ -1849,6 +1966,19 @@ export default function GlobalAdminDashboard() {
                 })
               )}
             </div>
+          </section>
+        )}
+
+        {/* ============================================================ */}
+        {/* TAB 1B: MESSAGING & COST TELEMETRY DASHBOARD                  */}
+        {/* ============================================================ */}
+        {activeTab === "messaging" && (
+          <section
+            id="admin-tabpanel-messaging"
+            role="tabpanel"
+            aria-labelledby="admin-tab-messaging"
+          >
+            <MessagingMetricsTab />
           </section>
         )}
 

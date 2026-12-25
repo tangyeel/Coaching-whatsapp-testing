@@ -385,6 +385,23 @@ export default function ExcelStudentImportModal({
             </div>
           ) : (
             <>
+              <div className="rounded-lg border border-accent/25 bg-accent/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-light">New to Excel import?</div>
+                  <p className="text-[11px] text-light-muted mt-0.5">
+                    Start with <span className="text-light font-medium">student-roster-template.xlsx</span> pre-filled with the exact required columns.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleDownloadTemplate}
+                  className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-4 bg-accent text-deep rounded-md text-xs font-semibold shrink-0 hover:opacity-95"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Download Sample Excel</span>
+                </button>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="excel-target-batch" className="block text-xs font-semibold text-light mb-1">
@@ -460,15 +477,7 @@ export default function ExcelStudentImportModal({
                   />
                 </button>
 
-                <div className="flex flex-col gap-2 sm:w-52">
-                  <button
-                    type="button"
-                    onClick={handleDownloadTemplate}
-                    className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 bg-deep border border-light/20 rounded-md text-xs font-semibold text-light"
-                  >
-                    <Download className="w-3.5 h-3.5 text-light" />
-                    Download template
-                  </button>
+                <div className="flex flex-col gap-2 sm:w-52 justify-center">
                   <button
                     type="button"
                     onClick={() => setPasteMode((v) => !v)}

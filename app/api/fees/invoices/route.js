@@ -186,7 +186,16 @@ async function handleCreateInvoice(request) {
   }
 
   const body = await request.json();
-  const { student_id, bulk_batch_id, title, amount_due, due_date, package_id } = body;
+  const {
+    student_id,
+    bulk_batch_id,
+    bulk_all_batches,
+    preview = false,
+    title,
+    amount_due,
+    due_date,
+    package_id,
+  } = body;
 
   if (!title?.trim() || !due_date) {
     return Response.json({ error: "Title and due_date are required" }, { status: 400 });
@@ -208,35 +217,53 @@ async function handleCreateInvoice(request) {
   const year = new Date().getFullYear();
   const cleanTitle = title.trim();
 
-  // --- BRANCH 1: BULK INVOICE FOR AN ENTIRE BATCH ---
-  if (bulk_batch_id) {
-    const { data: memberships, error: memberErr } = await admin
-      .from("student_batches")
-      .select("student_id")
-      .eq("institute_id", auth.instituteId)
-      .eq("batch_id", bulk_batch_id);
-    if (memberErr) return Response.json({ error: memberErr.message }, { status: 500 });
-
-    let rosterIds = (memberships || []).map((row) => row.student_id);
-    if (rosterIds.length === 0) {
-      // Batches created before memberships existed still bill their primary roster.
-      const { data: primaryRows } = await admin
+  // --- BRANCH 1: BULK INVOICE FOR A BATCH OR ENTIRE INSTITUTE ---
+  if (bulk_batch_id || bulk_all_batches) {
+    let rosterIds = [];
+    if (bulk_all_batches) {
+      const { data: allActive, error: allErr } = await admin
         .from("students")
         .select("id")
         .eq("institute_id", auth.instituteId)
-        .eq("batch_id", bulk_batch_id)
         .is("deleted_at", null)
         .eq("is_active", true);
-      rosterIds = (primaryRows || []).map((row) => row.id);
-    }
+      if (allErr) return Response.json({ error: allErr.message }, { status: 500 });
+      rosterIds = (allActive || []).map((row) => row.id);
+      if (rosterIds.length === 0) {
+        return Response.json({ error: "No active students found in this institute" }, { status: 400 });
+      }
+    } else {
+      const { data: memberships, error: memberErr } = await admin
+        .from("student_batches")
+        .select("student_id")
+        .eq("institute_id", auth.instituteId)
+        .eq("batch_id", bulk_batch_id);
+      if (memberErr) return Response.json({ error: memberErr.message }, { status: 500 });
 
-    if (rosterIds.length === 0) {
-      return Response.json({ error: "No active students found in the selected batch" }, { status: 400 });
+      rosterIds = (memberships || []).map((row) => row.student_id);
+      if (rosterIds.length === 0) {
+        // Batches created before memberships existed still bill their primary roster.
+        const { data: primaryRows } = await admin
+          .from("students")
+          .select("id")
+          .eq("institute_id", auth.instituteId)
+          .eq("batch_id", bulk_batch_id)
+          .is("deleted_at", null)
+          .eq("is_active", true);
+        rosterIds = (primaryRows || []).map((row) => row.id);
+      }
+
+      if (rosterIds.length === 0) {
+        return Response.json({ error: "No active students found in the selected batch" }, { status: 400 });
+      }
     }
 
     const batchStudents = await fetchStudentsByIds(admin, auth.instituteId, rosterIds);
     if (batchStudents.length === 0) {
-      return Response.json({ error: "No active students found in the selected batch" }, { status: 400 });
+      return Response.json(
+        { error: bulk_all_batches ? "No active students found in this institute" : "No active students found in the selected batch" },
+        { status: 400 }
+      );
     }
 
     const packageMap = await fetchPackageMap(admin, auth.instituteId);
@@ -274,6 +301,18 @@ async function handleCreateInvoice(request) {
         gstin: totals.gstin,
       });
     });
+
+    if (preview === true) {
+      return Response.json({
+        success: true,
+        preview: true,
+        totalStudents: batchStudents.length,
+        eligibleCount: rows.length,
+        missingCount: missing.length,
+        missingNames: missing.slice(0, 10),
+        totalAmountPaise: rows.reduce((sum, r) => sum + (Number(r.amount_due) || 0), 0),
+      });
+    }
 
     if (missing.length > 0) {
       return Response.json(
@@ -314,11 +353,12 @@ async function handleCreateInvoice(request) {
       actor_id: auth.user.id,
       actor_email: auth.user.email,
       action: "invoice.bulk_created",
-      entity_type: "batch",
-      entity_id: bulk_batch_id,
+      entity_type: bulk_all_batches ? "institute" : "batch",
+      entity_id: bulk_all_batches ? auth.instituteId : bulk_batch_id,
       entity_name: cleanTitle,
       metadata: {
         count: createdInvoices.length,
+        all_batches: Boolean(bulk_all_batches),
         package_id: package_id || null,
         gst_applied: gst.rate > 0,
       },
