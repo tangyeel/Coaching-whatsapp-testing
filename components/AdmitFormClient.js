@@ -231,7 +231,7 @@ export default function AdmitFormClient({
               {institute.logo_url ? (
                 <img
                   src={institute.logo_url}
-                  alt={institute.name}
+                  alt={`${institute.name || "Institute"} logo`}
                   className="h-14 w-auto max-w-[96px] shrink-0 rounded-md border border-black/10 bg-white object-contain p-1.5"
                 />
               ) : (

@@ -1,6 +1,11 @@
+import { BRAND_FACTS } from "@/lib/content";
+
 export default function sitemap() {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://coachingpulse.in";
-  const lastModified = new Date("2026-11-27");
+  const siteUrl = (
+    process.env.NEXT_PUBLIC_SITE_URL || `https://${BRAND_FACTS.plannedDomain}`
+  ).replace(/\/+$/, "");
+  const parsedDate = new Date(BRAND_FACTS.effectiveLegalDate);
+  const lastModified = Number.isNaN(parsedDate.getTime()) ? new Date() : parsedDate;
 
   return [
     { url: `${siteUrl}/`, lastModified, changeFrequency: "weekly", priority: 1.0 },

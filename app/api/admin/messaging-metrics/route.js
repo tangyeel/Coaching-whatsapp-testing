@@ -233,7 +233,7 @@ async function handleGET(request) {
       configured: sharedCfg.configured,
       label: sharedCfg.label,
       phoneNumberIdMasked: maskId(sharedCfg.phoneNumberId),
-      language: process.env.WHATSAPP_TEMPLATE_LANGUAGE || "en_US",
+      language: (process.env.META_TEMPLATE_LANGUAGE || "en").trim(),
       hasToken: Boolean(sharedCfg.accessToken),
       hasPhoneNumberId: Boolean(sharedCfg.phoneNumberId),
     };

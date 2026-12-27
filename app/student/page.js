@@ -267,7 +267,7 @@ export default function StudentPortalPage() {
             {institute.logo_url ? (
               <img
                 src={institute.logo_url}
-                alt={institute.name || "Institute"}
+                alt={`${institute.name || "Institute"} logo`}
                 className="h-10 w-10 shrink-0 rounded-md border border-light/10 bg-white object-contain p-0.5"
               />
             ) : (
@@ -671,7 +671,7 @@ export default function StudentPortalPage() {
                   {institute.logo_url ? (
                     <img
                       src={institute.logo_url}
-                      alt={institute.name || "Institute"}
+                      alt={`${institute.name || "Institute"} logo`}
                       className="h-14 w-auto max-w-[96px] object-contain rounded border border-light/10 p-1 bg-deep"
                     />
                   ) : (

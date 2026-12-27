@@ -1,5 +1,7 @@
 import { ImageResponse } from "next/og";
 
+const PRODUCT_NAME = process.env.NEXT_PUBLIC_PRODUCT_NAME || "CoachingPulse";
+
 export const runtime = "edge";
 export const size = {
   width: 32,
@@ -25,7 +27,7 @@ export default function Icon() {
           lineHeight: 1,
         }}
       >
-        C
+        {PRODUCT_NAME.charAt(0).toUpperCase()}
       </div>
     ),
     { ...size }

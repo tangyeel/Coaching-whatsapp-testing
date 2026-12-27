@@ -1,4 +1,5 @@
 import Link from "next/link";
+import CookieSettingsTrigger from "@/components/CookieSettingsTrigger";
 import { BRAND_FACTS } from "@/lib/content";
 
 const COLUMNS = [
@@ -93,6 +94,11 @@ export default function MarketingFooter() {
                       )}
                     </li>
                   ))}
+                  {col.title === "Legal" && (
+                    <li>
+                      <CookieSettingsTrigger />
+                    </li>
+                  )}
                 </ul>
               </div>
             ))}

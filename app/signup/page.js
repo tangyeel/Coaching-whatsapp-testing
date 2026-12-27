@@ -301,12 +301,12 @@ function OnboardingRequestForm() {
                 </span>
                 <div className="grid grid-cols-3 gap-2">
                   {PLAN_LIST.map((plan) => {
-                    const active = formData.plan_tier === plan.id;
+                    const active = formData.plan_tier === plan.tier;
                     return (
                       <button
-                        key={plan.id}
+                        key={plan.tier}
                         type="button"
-                        onClick={() => updateField("plan_tier", plan.id)}
+                        onClick={() => updateField("plan_tier", plan.tier)}
                         className={`min-h-[54px] rounded-md border px-2.5 py-2 text-left ${
                           active
                             ? "border-accent bg-accent-soft text-light"
@@ -318,7 +318,7 @@ function OnboardingRequestForm() {
                           {active ? <Check className="h-3.5 w-3.5 text-accent" /> : null}
                         </div>
                         <div className="tnum mt-0.5 text-[11px] text-light-muted">
-                          {plan.priceFormatted}/yr
+                          ₹{plan.price_inr.toLocaleString("en-IN")}/yr
                         </div>
                       </button>
                     );

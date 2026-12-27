@@ -271,9 +271,33 @@ async function handleCreateInvoice(request) {
       return Response.json({ error: "That fee package no longer exists" }, { status: 400 });
     }
 
+    // Duplicate-invoice guard: skip students who already have a non-cancelled
+    // invoice with the same title and due date.
+    const studentIds = batchStudents.map((s) => s.id);
+    const existingDupIds = new Set();
+    const { data: existingInvs, error: dupErr } = await admin
+      .from("fee_invoices")
+      .select("student_id, title")
+      .eq("institute_id", auth.instituteId)
+      .eq("due_date", due_date)
+      .neq("status", "cancelled")
+      .in("student_id", studentIds);
+    if (dupErr) return Response.json({ error: dupErr.message }, { status: 500 });
+    const normalizedTitle = cleanTitle.toLowerCase();
+    for (const inv of existingInvs || []) {
+      if (String(inv.title || "").trim().toLowerCase() === normalizedTitle) {
+        existingDupIds.add(inv.student_id);
+      }
+    }
+
     const rows = [];
     const missing = [];
+    const skippedDuplicates = [];
     batchStudents.forEach((student) => {
+      if (existingDupIds.has(student.id)) {
+        skippedDuplicates.push(student.full_name);
+        return;
+      }
       const base = resolveBasePaise(student, {
         packageId: package_id || null,
         packageMap,
@@ -308,6 +332,8 @@ async function handleCreateInvoice(request) {
         preview: true,
         totalStudents: batchStudents.length,
         eligibleCount: rows.length,
+        skippedDuplicateCount: skippedDuplicates.length,
+        skippedDuplicateNames: skippedDuplicates.slice(0, 10),
         missingCount: missing.length,
         missingNames: missing.slice(0, 10),
         totalAmountPaise: rows.reduce((sum, r) => sum + (Number(r.amount_due) || 0), 0),
@@ -323,6 +349,17 @@ async function handleCreateInvoice(request) {
         },
         { status: 400 }
       );
+    }
+
+    if (rows.length === 0) {
+      return Response.json({
+        success: true,
+        bulk: true,
+        createdCount: 0,
+        skippedDuplicateCount: skippedDuplicates.length,
+        data: [],
+        alerts: { queued: 0 },
+      });
     }
 
     // Reserve counter numbers only AFTER all students are validated so errors
@@ -358,6 +395,7 @@ async function handleCreateInvoice(request) {
       entity_name: cleanTitle,
       metadata: {
         count: createdInvoices.length,
+        skipped_duplicates: skippedDuplicates.length,
         all_batches: Boolean(bulk_all_batches),
         package_id: package_id || null,
         gst_applied: gst.rate > 0,
@@ -370,6 +408,7 @@ async function handleCreateInvoice(request) {
       success: true,
       bulk: true,
       createdCount: createdInvoices.length,
+      skippedDuplicateCount: skippedDuplicates.length,
       data: createdInvoices,
       alerts: { queued: createdInvoices.length },
     });

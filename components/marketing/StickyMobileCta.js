@@ -1,13 +1,24 @@
 "use client";
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { readCookieConsent } from "@/components/CookieConsent";
 
 export default function StickyMobileCta() {
   const [visible, setVisible] = useState(false);
+  const [cookieBannerOpen, setCookieBannerOpen] = useState(false);
 
   useEffect(() => {
+    setCookieBannerOpen(!readCookieConsent());
+
+    const handleConsent = () => {
+      setCookieBannerOpen(false);
+    };
+    window.addEventListener("cookie-consent-updated", handleConsent);
+
     const target = document.getElementById("hero-primary-ctas") || document.getElementById("hero-section");
-    if (!target) return;
+    if (!target) {
+      return () => window.removeEventListener("cookie-consent-updated", handleConsent);
+    }
 
     const observer = new IntersectionObserver(
       ([entry]) => {
@@ -17,10 +28,13 @@ export default function StickyMobileCta() {
     );
 
     observer.observe(target);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("cookie-consent-updated", handleConsent);
+    };
   }, []);
 
-  if (!visible) return null;
+  if (!visible || cookieBannerOpen) return null;
 
   return (
     <div
@@ -33,7 +47,7 @@ export default function StickyMobileCta() {
           href="/signup"
           className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-md bg-light px-3 text-sm font-bold text-deep"
         >
-          Start free · ₹14,999/yr
+          Enquire now · ₹14,999/yr
         </Link>
         <a
           href="#demo"

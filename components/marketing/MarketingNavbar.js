@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { ArrowRight, Menu, X } from "lucide-react";
+import { ArrowRight, Mail, Menu, Phone, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { BRAND_FACTS } from "@/lib/content";
 import IconSwap from "@/components/ui/IconSwap";
@@ -160,6 +160,24 @@ export default function MarketingNavbar() {
                   </Link>
                 </>
               )}
+              <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 border-t border-light/10 pt-3 text-xs font-medium text-light-muted">
+                {BRAND_FACTS.supportPhone ? (
+                  <a
+                    href={`tel:${BRAND_FACTS.supportPhone.replace(/\s+/g, "")}`}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 hover:text-light"
+                  >
+                    <Phone className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                    <span className="tnum">{BRAND_FACTS.supportPhone}</span>
+                  </a>
+                ) : null}
+                <a
+                  href={`mailto:${BRAND_FACTS.supportEmail}`}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 break-all hover:text-light"
+                >
+                  <Mail className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                  <span>{BRAND_FACTS.supportEmail}</span>
+                </a>
+              </div>
             </div>
           </div>
         </>

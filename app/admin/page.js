@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import dynamic from "next/dynamic";
 import { createClient } from "@/lib/supabase/client";
 import { formatDate, getContrastInk, normalizePhone } from "@/lib/utils";
 import { toast } from "@/components/Toast";
@@ -40,6 +41,7 @@ import {
   Bell,
   Link2,
   MoreHorizontal,
+  Eye,
 } from "lucide-react";
 import useDialogKeys from "@/components/ui/useDialogKeys";
 import PortalSkeleton from "@/components/ui/PortalSkeleton";
@@ -47,9 +49,14 @@ import PortalShell from "@/components/portal/PortalShell";
 import LedgerStrip from "@/components/portal/LedgerStrip";
 import PageHeader from "@/components/ui/PageHeader";
 import HoldToConfirm from "@/components/ui/HoldToConfirm";
-import OnboardInstituteModal from "@/components/admin/OnboardInstituteModal";
-import MessagingMetricsTab from "@/components/admin/MessagingMetricsTab";
 import OriginMenu from "@/components/ui/OriginMenu";
+
+const OnboardInstituteModal = dynamic(() => import("@/components/admin/OnboardInstituteModal"), { ssr: false });
+const MessagingMetricsTab = dynamic(() => import("@/components/admin/MessagingMetricsTab"), { ssr: false });
+const InspectInstituteDrawer = dynamic(() => import("@/components/admin/InspectInstituteDrawer"), { ssr: false });
+const AdminAnalyticsTab = dynamic(() => import("@/components/admin/AdminAnalyticsTab"), { ssr: false });
+const AdminOperatorTab = dynamic(() => import("@/components/admin/AdminOperatorTab"), { ssr: false });
+const AdminAuditTab = dynamic(() => import("@/components/admin/AdminAuditTab"), { ssr: false });
 
 const TABS = [
   { id: "tenants", label: "Tenants", icon: School },
@@ -299,6 +306,7 @@ export default function GlobalAdminDashboard() {
   const [purgeModalInst, setPurgeModalInst] = useState(null);
   const [purgeConfirmSlug, setPurgeConfirmSlug] = useState("");
   const [purging, setPurging] = useState(false);
+  const [inspectInst, setInspectInst] = useState(null);
 
   const fetchOperatorNumbers = useCallback(async () => {
     setLoadingOperator(true);
@@ -1487,7 +1495,7 @@ export default function GlobalAdminDashboard() {
                                 {inst.logo_url ? (
                                   <img
                                     src={inst.logo_url}
-                                    alt=""
+                                    alt={`${inst.name || "Institute"} logo`}
                                     className="h-9 w-9 shrink-0 rounded-md border border-light/10 bg-deep object-contain p-0.5"
                                   />
                                 ) : (
@@ -1683,6 +1691,11 @@ export default function GlobalAdminDashboard() {
                                     label: "Plan and quota",
                                     icon: Sliders,
                                     onSelect: () => openQuotaModal(inst),
+                                  },
+                                  {
+                                    label: "Inspect (read-only)",
+                                    icon: Eye,
+                                    onSelect: () => setInspectInst(inst),
                                   },
                                   {
                                     label: "Contact details",
@@ -1920,6 +1933,15 @@ export default function GlobalAdminDashboard() {
                         >
                           <MessageCircle className="w-3 h-3" />
                           <span>WA Remind</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setInspectInst(inst)}
+                          className="min-h-[44px] px-2 rounded-md text-xs font-medium bg-deep text-light border border-light/20 inline-flex items-center justify-center gap-1"
+                        >
+                          <Eye className="w-3 h-3 text-accent" />
+                          <span>Inspect</span>
                         </button>
 
                         <button
@@ -2341,420 +2363,32 @@ export default function GlobalAdminDashboard() {
         {/* TAB 4: PLATFORM ANALYTICS                                    */}
         {/* ============================================================ */}
         {activeTab === "analytics" && (
-          <section
-            id="admin-tabpanel-analytics"
-            className="space-y-4"
-          >
-            <PageHeader
-              eyebrow="Analytics"
-              title="Analytics"
-              sentence="Subscription distribution, zero-dispatch watchlist, and estimated unit economics."
-              actions={
-                <button
-                  type="button"
-                  onClick={fetchAnalytics}
-                  disabled={loadingAnalytics}
-                  className="btn-secondary"
-                >
-                  <RefreshCw className={`h-4 w-4 ${loadingAnalytics ? "animate-spin" : ""}`} aria-hidden="true" />
-                  <span>Reload</span>
-                </button>
-              }
-            />
-
-            {loadingAnalytics && !analytics ? (
-              <div className="panel p-8 text-center text-xs text-light-muted">
-                Loading analytics ledger...
-              </div>
-            ) : analytics ? (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {/* Plan Tier Distribution */}
-                <div className="panel p-5 space-y-4">
-                  <div className="flex items-center justify-between border-b border-light/10 pb-3">
-                    <div>
-                      <h3 className="text-sm font-medium text-light">Active Plan Distribution</h3>
-                      <p className="text-xs text-light-muted">
-                        Yearly run-rate: <span className="tnum font-semibold text-light tnum">₹{(analytics.mrrINR || 0).toLocaleString("en-IN")}</span>
-                      </p>
-                    </div>
-                    <span className="text-xs tnum text-light-muted tnum">
-                      {analytics.activeInstitutes || 0} active
-                    </span>
-                  </div>
-
-                  <div className="space-y-3">
-                    {Object.entries(analytics.planCounts || {}).map(([tier, count]) => {
-                      const totalActive = Math.max(1, analytics.activeInstitutes || 1);
-                      const pct = Math.round((count / totalActive) * 100);
-                      const tierPrice = getPlanDetails(tier).price_inr || 0;
-                      return (
-                        <div key={tier} className="space-y-1">
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="capitalize font-medium text-light">
-                              {tier}
-                              {tierPrice > 0 && (
-                                <span className="text-light-muted font-normal ml-1.5 tnum">
-                                  (₹{tierPrice.toLocaleString("en-IN")}/yr)
-                                </span>
-                              )}
-                            </span>
-                            <span className="tnum text-light-muted tnum">
-                              {count} ({pct}%)
-                            </span>
-                          </div>
-                          <div className="w-full bg-surface-2 border border-light/10 rounded-full h-1.5 overflow-hidden">
-                            <div
-                              className="h-full w-full origin-left bg-accent transition-transform duration-150"
-                              style={{ transform: `scaleX(${Math.max(0, Math.min(1, pct / 100))})` }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Zero-Message / Dormant Watchlist */}
-                <div className="panel p-5 space-y-4">
-                  <div className="flex items-center justify-between border-b border-light/10 pb-3">
-                    <div>
-                      <h3 className="text-sm font-medium text-light">Zero-Dispatch Watchlist</h3>
-                      <p className="text-xs text-light-muted">
-                        Active institutes with 0 WhatsApp credits used this cycle
-                      </p>
-                    </div>
-                    <span className="px-2 py-0.5 rounded-md bg-surface-2 text-light-muted border border-light-muted/20 text-xs tnum tnum">
-                      {analytics.dormantCount || 0} flagged
-                    </span>
-                  </div>
-
-                  {!analytics.dormantInstitutes || analytics.dormantInstitutes.length === 0 ? (
-                    <div className="py-6 text-center text-xs text-light font-medium">
-                      Every active institute has used credits this cycle.
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-light/10">
-                      {analytics.dormantInstitutes.map((inst) => (
-                        <div
-                          key={inst.id}
-                          className="py-2.5 flex items-center justify-between gap-3 text-xs"
-                        >
-                          <div className="min-w-0">
-                            <div className="font-medium text-light truncate">{inst.name}</div>
-                            <div className="tnum text-[11px] text-light-muted">
-                              {inst.slug} · {inst.tier || "starter"}
-                            </div>
-                          </div>
-                          <span className="text-[11px] text-light-subtle tnum tnum shrink-0">
-                            Joined {formatDate(inst.created_at)}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Per-Institute Revenue vs Gupshup Cost & Net Margin */}
-                <div className="panel p-5 space-y-4 lg:col-span-2">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-light/10 pb-3">
-                    <div>
-                      <h3 className="text-sm font-medium text-light">
-                        Institute Economics: Revenue vs. Est. Gupshup Cost
-                      </h3>
-                      <p className="text-xs text-light-muted">
-                        Monthly collected subscription revenue minus estimated WhatsApp template spend
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-4 text-xs tnum tnum">
-                      <span>
-                        Rev:{" "}
-                        <strong className="text-light">
-                          {formatCurrency(analytics.totalRevenueThisMonthPaise || 0)}
-                        </strong>
-                      </span>
-                      <span>
-                        Est. Cost:{" "}
-                        <strong className="text-danger">
-                          {formatCurrency(analytics.totalCostPaise || 0)}
-                        </strong>
-                      </span>
-                      <span>
-                        Net Margin:{" "}
-                        <strong className="text-light">
-                          {formatCurrency(analytics.netMarginPaise || 0)}
-                        </strong>
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Mobile Economics Cards */}
-                  <div className="space-y-2.5 md:hidden">
-                    {(analytics.perInstituteEconomics || []).map((row) => (
-                      <div
-                        key={row.id}
-                        className="rounded-[10px] border border-light/10 bg-deep p-3.5 space-y-2 text-xs"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="truncate font-semibold text-light">{row.name}</div>
-                            <div className="capitalize text-[11px] text-light-muted">
-                              {row.plan_tier} · {row.provider}
-                            </div>
-                          </div>
-                          <span
-                            className={`tnum shrink-0 font-bold ${
-                              row.netMarginPaise >= 0 ? "text-light" : "text-danger"
-                            }`}
-                          >
-                            {formatCurrency(row.netMarginPaise)}
-                          </span>
-                        </div>
-                        <div className="tnum text-[11px] text-light-muted">
-                          {row.used.toLocaleString("en-IN")} / {row.limit.toLocaleString("en-IN")} used ({row.remaining.toLocaleString("en-IN")} left)
-                        </div>
-                        <div className="flex items-center justify-between border-t border-light/10 pt-2 text-[11px] tnum">
-                          <span className="text-light-muted">
-                            Rev: <strong className="text-light">{formatCurrency(row.revenueThisMonthPaise)}</strong>
-                          </span>
-                          <span className="text-light-muted">
-                            Cost: <strong className="text-danger">{formatCurrency(row.estimatedCostPaise)}</strong>
-                          </span>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="hidden overflow-x-auto md:block">
-                    <table className="w-full text-left border-collapse text-xs">
-                      <thead className="border-b border-light/10 text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
-                        <tr>
-                          <th className="py-2 px-3">Institute</th>
-                          <th className="py-2 px-3">Plan &amp; Gateway</th>
-                          <th className="py-2 px-3 text-right">Used / Limit (Leftover)</th>
-                          <th className="py-2 px-3 text-right">Revenue (Mo)</th>
-                          <th className="py-2 px-3 text-right">Est. Cost</th>
-                          <th className="py-2 px-3 text-right">Net Margin</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-light/10 text-[13px]">
-                        {(analytics.perInstituteEconomics || []).map((row) => (
-                          <tr key={row.id} className="hover:bg-surface-2/70">
-                            <td className="py-2 px-3 font-medium text-light">{row.name}</td>
-                            <td className="py-2 px-3 capitalize text-light-muted">
-                              {row.plan_tier} · {row.provider}
-                            </td>
-                            <td className="py-2 px-3 text-right tnum tnum text-light-muted">
-                              {row.used.toLocaleString("en-IN")} / {row.limit.toLocaleString("en-IN")}{" "}
-                              <span className="text-light">({row.remaining.toLocaleString("en-IN")} left)</span>
-                            </td>
-                            <td className="py-2 px-3 text-right tnum tnum text-light">
-                              {formatCurrency(row.revenueThisMonthPaise)}
-                            </td>
-                            <td className="py-2 px-3 text-right tnum tnum text-danger">
-                              {formatCurrency(row.estimatedCostPaise)}
-                            </td>
-                            <td
-                              className={`py-2 px-3 text-right tnum font-semibold tnum ${
-                                row.netMarginPaise >= 0 ? "text-light" : "text-danger"
-                              }`}
-                            >
-                              {formatCurrency(row.netMarginPaise)}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                {/* Recent Audit Events Snapshot */}
-                <div className="panel p-5 space-y-3 lg:col-span-2">
-                  <div className="flex items-center justify-between border-b border-light/10 pb-3">
-                    <h3 className="text-sm font-medium text-light">Recent Platform Events</h3>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab("audit")}
-                      className="min-h-[44px] px-2 text-xs font-medium text-light hover:underline inline-flex items-center gap-1"
-                    >
-                      <span>Open Full Audit Log</span>
-                      <ArrowUpRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  {!analytics.recentAuditEvents || analytics.recentAuditEvents.length === 0 ? (
-                    <div className="py-4 text-xs text-light-muted">
-                      No recent audit events logged yet.
-                    </div>
-                  ) : (
-                    <div className="divide-y divide-light/10">
-                      {analytics.recentAuditEvents.map((ev) => (
-                        <div
-                          key={ev.id}
-                          className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="tnum text-[11px] px-1.5 py-0.5 rounded-md bg-surface-2 border border-light/10 text-light shrink-0">
-                              {ev.action}
-                            </span>
-                            <span className="text-light truncate">
-                              {ev.entity_name || ev.entity_type || "System event"}
-                            </span>
-                            <span className="text-light-muted tnum text-[11px] truncate">
-                              by {ev.actor_email}
-                            </span>
-                          </div>
-                          <span className="text-[11px] tnum text-light-subtle tnum shrink-0">
-                            {formatTimestamp(ev.created_at)}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div className="panel p-6 text-xs text-light-muted">
-                Analytics data unavailable.
-              </div>
-            )}
-          </section>
+          <AdminAnalyticsTab
+            analytics={analytics}
+            loadingAnalytics={loadingAnalytics}
+            onReload={fetchAnalytics}
+            onOpenAudit={() => setActiveTab("audit")}
+            formatTimestamp={formatTimestamp}
+          />
         )}
 
         {/* ============================================================ */}
-        {/* TAB 3: DEMO REQUESTS QUEUE                                   */}
+        {/* TAB 5: OPERATOR WHATSAPP BOT                                 */}
         {/* ============================================================ */}
         {activeTab === "operator" && (
-          <section
-            id="admin-tabpanel-operator"
-            className="space-y-4"
-          >
-            <PageHeader
-              eyebrow="Operator bot"
-              title="Operator WhatsApp bot"
-              sentence={`Verified numbers get a menu-driven status and metrics bot on the shared ${BRAND_FACTS.name} number.`}
-              actions={
-                <button
-                  type="button"
-                  onClick={fetchOperatorNumbers}
-                  disabled={loadingOperator}
-                  className="btn-secondary"
-                >
-                  <RefreshCw className={`h-4 w-4 ${loadingOperator ? "animate-spin" : ""}`} aria-hidden="true" />
-                  <span>Reload</span>
-                </button>
-              }
-            />
-
-            {operatorWarning && (
-              <div className="p-3 bg-surface-2 border border-light-muted/25 rounded-lg text-xs text-light-muted flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{operatorWarning}</span>
-              </div>
-            )}
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div className="panel p-4 sm:p-5 space-y-3">
-                <div>
-                  <h3 className="font-medium text-sm text-light">Verified numbers</h3>
-                  <p className="text-xs text-light-muted">
-                    Only these numbers can reach the admin bot. Other numbers keep the parent help reply.
-                  </p>
-                </div>
-                <form onSubmit={handleAddOperatorNumber} className="space-y-3">
-                  <div>
-                    <label htmlFor="operator-phone" className="block text-xs font-medium text-light mb-1">
-                      Phone number
-                    </label>
-                    <input
-                      id="operator-phone"
-                      type="tel"
-                      inputMode="tel"
-                      placeholder="9876543210 or +91 98765 43210"
-                      value={operatorForm.phone}
-                      onChange={(e) => setOperatorForm({ ...operatorForm, phone: e.target.value })}
-                      className="field w-full"
-                    />
-                  </div>
-                  <div>
-                    <label htmlFor="operator-label" className="block text-xs font-medium text-light mb-1">
-                      Name (optional)
-                    </label>
-                    <input
-                      id="operator-label"
-                      type="text"
-                      placeholder="Founder, support, etc."
-                      value={operatorForm.label}
-                      onChange={(e) => setOperatorForm({ ...operatorForm, label: e.target.value })}
-                      className="field w-full"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={savingOperator}
-                    className="w-full min-h-[44px] btn-solid rounded-lg text-xs font-medium disabled:opacity-50"
-                  >
-                    {savingOperator ? "Adding..." : "Add number"}
-                  </button>
-                </form>
-              </div>
-
-              <div className="panel p-4 sm:p-5 space-y-2">
-                <h3 className="font-medium text-sm text-light">Bot menu</h3>
-                <p className="text-xs text-light-muted">
-                  Text the shared number from a verified phone. Reply with a number or keyword.
-                </p>
-                <ul className="text-xs text-light space-y-1.5">
-                  <li><span className="tnum font-semibold">1 STATUS</span>: API status, webhook secrets, cron heartbeats, open alerts</li>
-                  <li><span className="tnum font-semibold">2 METRICS</span>: client totals, students, credits used this year</li>
-                  <li><span className="tnum font-semibold">3 CLIENTS</span>: every client with plan and quota usage</li>
-                  <li><span className="tnum font-semibold">4 QUOTA</span>: clients near or over limit, paused or suspended</li>
-                  <li><span className="tnum font-semibold">5 MESSAGES</span>: monthly sends, jobs, today count, estimated cost</li>
-                  <li><span className="tnum font-semibold">6 HELP</span>: show the menu again</li>
-                </ul>
-              </div>
-            </div>
-
-            <div className="panel overflow-hidden">
-              <div className="px-4 py-3 border-b border-light/10 bg-surface-2/60 flex items-center justify-between">
-                <span className="text-xs font-semibold text-light">Verified list</span>
-                <span className="text-xs tnum text-light-muted tnum">{operatorNumbers.length} numbers</span>
-              </div>
-              {loadingOperator && operatorNumbers.length === 0 ? (
-                <div className="p-8 text-center text-xs text-light-muted">Loading verified numbers...</div>
-              ) : operatorNumbers.length === 0 ? (
-                <div className="p-8 text-center text-xs text-light-muted">
-                  No verified numbers yet. Add one above to enable the admin bot on WhatsApp.
-                </div>
-              ) : (
-                <div className="divide-y divide-light/10">
-                  {operatorNumbers.map((entry) => (
-                    <div key={entry.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-surface-2/60">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="tnum text-sm text-light tnum">+91 {entry.phone}</span>
-                          {entry.label && (
-                            <span className="px-2 py-0.5 rounded-md bg-surface-2 border border-light/10 text-[11px] font-medium text-light">
-                              {entry.label}
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[11px] text-light-muted mt-1">
-                          Added {formatTimestamp(entry.created_at)}
-                        </div>
-                      </div>
-                      <HoldToConfirm
-                        onConfirm={() => handleRemoveOperatorNumber(entry)}
-                        disabled={removingOperatorId === entry.id}
-                        className="shrink-0 px-3 text-xs"
-                      >
-                        {removingOperatorId === entry.id ? "Removing..." : "Hold to remove"}
-                      </HoldToConfirm>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </section>
+          <AdminOperatorTab
+            operatorNumbers={operatorNumbers}
+            operatorForm={operatorForm}
+            setOperatorForm={setOperatorForm}
+            loadingOperator={loadingOperator}
+            savingOperator={savingOperator}
+            removingOperatorId={removingOperatorId}
+            operatorWarning={operatorWarning}
+            onReload={fetchOperatorNumbers}
+            onAddNumber={handleAddOperatorNumber}
+            onRemoveNumber={handleRemoveOperatorNumber}
+            formatTimestamp={formatTimestamp}
+          />
         )}
 
         {activeTab === "demos" && (
@@ -2915,167 +2549,23 @@ export default function GlobalAdminDashboard() {
         )}
 
         {/* ============================================================ */}
-        {/* TAB 4: AUDIT LOG VIEWER                                      */}
+        {/* TAB 7: AUDIT LOG VIEWER                                      */}
         {/* ============================================================ */}
         {activeTab === "audit" && (
-          <section
-            id="admin-tabpanel-audit"
-            className="space-y-4"
-          >
-            <PageHeader
-              eyebrow="Audit log"
-              title="Audit trail"
-              sentence="Recent administrative actions across tenants and platform settings."
-              actions={
-                <>
-                  <select
-                    aria-label="Filter audit logs by institute"
-                    value={auditInstituteFilter}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setAuditInstituteFilter(val);
-                      fetchAuditLogs(val);
-                    }}
-                    className="field sm:w-52"
-                  >
-                    <option value="">All Institutes</option>
-                    {institutes.map((inst) => (
-                      <option key={inst.id} value={inst.id}>
-                        {inst.name}
-                      </option>
-                    ))}
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => fetchAuditLogs(auditInstituteFilter)}
-                    disabled={loadingAudit}
-                    className="btn-secondary shrink-0"
-                  >
-                    <RefreshCw className={`h-4 w-4 ${loadingAudit ? "animate-spin" : ""}`} aria-hidden="true" />
-                    <span>Reload</span>
-                  </button>
-                </>
-              }
-            />
-
-            {auditWarning && (
-              <div className="p-3 bg-surface-2 border border-light-muted/25 rounded-lg text-xs text-light-muted flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>Audit log notice: {auditWarning}</span>
-              </div>
-            )}
-
-            {/* Mobile Audit Log Cards */}
-            <div className="space-y-2.5 md:hidden">
-              {loadingAudit && auditLogs.length === 0 ? (
-                <div className="panel p-6 text-center text-xs text-light-muted">
-                  Loading audit records...
-                </div>
-              ) : auditLogs.length === 0 ? (
-                <div className="panel p-6 text-center text-xs text-light-muted">
-                  No audit log entries found for this filter.
-                </div>
-              ) : (
-                auditLogs.map((log) => (
-                  <div
-                    key={log.id}
-                    className="rounded-[10px] border border-light/10 bg-surface-1 p-4 space-y-2 text-xs"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="inline-block rounded-md border border-light/10 bg-surface-2 px-2 py-0.5 tnum text-[11px] text-light">
-                        {log.action}
-                      </span>
-                      <span className="tnum shrink-0 text-[11px] text-light-muted">
-                        {formatTimestamp(log.created_at)}
-                      </span>
-                    </div>
-                    <div>
-                      <div className="font-semibold text-light">
-                        {log.entity_name || log.entity_type || "-"}
-                      </div>
-                      {log.entity_id ? (
-                        <div className="tnum truncate text-[11px] text-light-subtle">
-                          {log.entity_id}
-                        </div>
-                      ) : null}
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-light/10 pt-2 text-[11px] text-light-muted">
-                      <span className="tnum truncate">{log.actor_email || "-"}</span>
-                      <span className="shrink-0">
-                        {log.institute_id
-                          ? instituteNameById[log.institute_id] || log.institute_id
-                          : "Platform"}
-                      </span>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-
-            <div className="hidden panel overflow-hidden md:block">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead className="border-b border-light/10 text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
-                    <tr>
-                      <th className="py-2.5 px-4">Timestamp</th>
-                      <th className="py-2.5 px-4">Action</th>
-                      <th className="py-2.5 px-4">Entity</th>
-                      <th className="py-2.5 px-4">Actor</th>
-                      <th className="py-2.5 px-4">Institute</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-light/10 text-[13px]">
-                    {loadingAudit && auditLogs.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="py-8 text-center text-light-muted">
-                          Loading audit records...
-                        </td>
-                      </tr>
-                    ) : auditLogs.length === 0 ? (
-                      <tr>
-                        <td colSpan={5} className="py-8 text-center text-light-muted">
-                          No audit log entries found for this filter.
-                        </td>
-                      </tr>
-                    ) : (
-                      auditLogs.map((log) => (
-                        <tr key={log.id} className="hover:bg-surface-2/80 min-h-[44px]">
-                          <td className="py-2.5 px-4 tnum text-[11px] text-light-muted tnum whitespace-nowrap">
-                            {formatTimestamp(log.created_at)}
-                          </td>
-                          <td className="py-2.5 px-4">
-                            <span className="inline-block px-2 py-0.5 rounded-md bg-surface-2 border border-light/10 tnum text-[11px] text-light">
-                              {log.action}
-                            </span>
-                          </td>
-                          <td className="py-2.5 px-4">
-                            <div className="font-medium text-light">
-                              {log.entity_name || log.entity_type || "-"}
-                            </div>
-                            {log.entity_id && (
-                              <div className="tnum text-[11px] text-light-subtle">
-                                {log.entity_id}
-                              </div>
-                            )}
-                          </td>
-                          <td className="py-2.5 px-4 tnum text-[11px] text-light-muted">
-                            {log.actor_email || "-"}
-                          </td>
-                          <td className="py-2.5 px-4 text-light-muted">
-                            {log.institute_id
-                              ? instituteNameById[log.institute_id] || (
-                                  <span className="tnum text-[11px]">{log.institute_id}</span>
-                                )
-                              : "Platform"}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </section>
+          <AdminAuditTab
+            auditLogs={auditLogs}
+            loadingAudit={loadingAudit}
+            auditWarning={auditWarning}
+            auditInstituteFilter={auditInstituteFilter}
+            institutes={institutes}
+            instituteNameById={instituteNameById}
+            onFilterChange={(val) => {
+              setAuditInstituteFilter(val);
+              fetchAuditLogs(val);
+            }}
+            onReload={() => fetchAuditLogs(auditInstituteFilter)}
+            formatTimestamp={formatTimestamp}
+          />
         )}
     </PortalShell>
 
@@ -4317,6 +3807,10 @@ export default function GlobalAdminDashboard() {
           </form>
         </div>
       )}
+      <InspectInstituteDrawer
+        institute={inspectInst}
+        onClose={() => setInspectInst(null)}
+      />
     </>
   );
 }

@@ -115,7 +115,7 @@ The database is built from `supabase/setup_all.sql`, the generated bundle of `su
 | `fee_invoices` | Invoices with auto-incrementing numbers and balance due |
 | `fee_payments` | Payment receipts with payment mode (Cash, UPI, Cheque, Bank Transfer) |
 | `message_jobs` & `message_recipients` | Queue, idempotency keys, delivery status, and Meta message IDs |
-| `plan_defaults` | Pre-configured message tiers (Starter: 500, Growth: 2,000, Pro: 5,000, Enterprise: 15,000, Custom) |
+| `plan_defaults` | Yearly credit plans (Starter: 12,000, Growth: 36,000, Pro: 100,000 credits) |
 
 ---
 
@@ -125,10 +125,11 @@ The database is built from `supabase/setup_all.sql`, the generated bundle of `su
 1. Create a project on [Supabase](https://supabase.com).
 2. Open **SQL Editor** in your Supabase dashboard.
 3. Paste the contents of `supabase/setup_all.sql` and click **Run**. It is safe to rerun. After editing a migration, regenerate the bundle with `npm run db:bundle`.
-4. Elevate your primary developer account to `global_admin` using `supabase/seed.sql`:
+4. Create your account in Supabase Auth, then promote it in the SQL Editor:
    ```sql
-   SELECT public.make_global_admin('your-email@example.com');
+   UPDATE public.profiles SET role = 'global_admin', institute_id = NULL WHERE email = 'you@example.com';
    ```
+   Self-serve signup is closed. Institutes request onboarding at `/signup`, and the operator provisions them from `/admin`.
 
 ### 2. Environment Variables
 Create a `.env.local` file in the root directory. Copy `.env.example` for the full list. The core values are:

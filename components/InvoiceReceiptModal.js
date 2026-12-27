@@ -133,7 +133,7 @@ export default function InvoiceReceiptModal({
               {institute?.logo_url ? (
                 <img
                   src={institute.logo_url}
-                  alt={institute.name || "Institute"}
+                  alt={`${institute.name || "Institute"} logo`}
                   className="h-14 w-auto max-w-[100px] rounded border border-light/10 bg-surface-2 object-contain p-1"
                 />
               ) : (
@@ -300,7 +300,18 @@ export default function InvoiceReceiptModal({
             </div>
           </div>
 
-          <div className="mt-10 flex items-end justify-between text-xs text-light-muted print-keep">
+          {isReceipt && (
+            <div className="mt-5 rounded-md border border-light/15 bg-surface-2 px-4 py-2.5 text-center text-[11px] leading-relaxed text-light-muted print-keep">
+              <strong className="text-light">WhatsApp Self-Service:</strong> Reply{" "}
+              <strong className="text-light">FEES</strong>,{" "}
+              <strong className="text-light">ATTENDANCE</strong>,{" "}
+              <strong className="text-light">PAID</strong>, or{" "}
+              <strong className="text-light">REPORT</strong> on WhatsApp anytime for instant
+              updates. Reply <strong className="text-light">STOP</strong> to opt out.
+            </div>
+          )}
+
+          <div className="mt-8 flex items-end justify-between text-xs text-light-muted print-keep">
             <div>
               <div className="tnum text-[11px] uppercase tracking-wider text-light-subtle">
                 Document ID: {isReceipt ? data.receipt_no : invoice.invoice_no}

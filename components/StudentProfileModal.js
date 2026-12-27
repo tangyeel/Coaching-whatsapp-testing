@@ -1,32 +1,53 @@
 "use client";
 import { useState, useEffect } from "react";
 import { formatCurrency, formatDate } from "@/lib/utils";
-import { User, Receipt, X } from "lucide-react";
+import { User, Receipt, X, MessageCircle, CheckCircle2, AlertCircle, Clock } from "lucide-react";
 import useDialogKeys from "@/components/ui/useDialogKeys";
+
+const TEMPLATE_LABELS = {
+  attendance_absent: "Absent alert",
+  attendance_present: "Present alert",
+  attendance_summary: "Attendance summary",
+  marks_update: "Marks update",
+  fee_reminder: "Fee reminder",
+  fee_paid: "Fee receipt",
+  test_message: "Announcement",
+  broadcast: "Broadcast",
+};
 
 export default function StudentProfileModal({ isOpen, onClose, student }) {
   const [activeSubTab, setActiveSubTab] = useState("overview");
   const [invoices, setInvoices] = useState([]);
+  const [waLogs, setWaLogs] = useState([]);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (!student || !isOpen) {
       setInvoices([]);
+      setWaLogs([]);
       setActiveSubTab("overview");
       return undefined;
     }
 
     let active = true;
     setInvoices([]);
+    setWaLogs([]);
     setActiveSubTab("overview");
 
     async function fetchStudentHistory() {
       setLoading(true);
       try {
-        const invRes = await fetch(`/api/fees/invoices?student_id=${student.id}`);
-        const invJson = await invRes.json().catch(() => ({}));
+        const [invRes, waRes] = await Promise.all([
+          fetch(`/api/fees/invoices?student_id=${student.id}`),
+          fetch(`/api/messages/history?student_id=${student.id}&limit=10`),
+        ]);
+        const [invJson, waJson] = await Promise.all([
+          invRes.json().catch(() => ({})),
+          waRes.json().catch(() => ({})),
+        ]);
         if (!active) return;
         if (invJson.data) setInvoices(invJson.data);
+        if (waJson.data) setWaLogs(waJson.data);
       } catch (err) {
         console.error(err);
       } finally {
@@ -116,9 +137,19 @@ export default function StudentProfileModal({ isOpen, onClose, student }) {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-deep p-4 rounded-md border border-light/10 text-xs">
                 <div>
                   <span className="text-light-subtle block">Guardian Phone (WhatsApp)</span>
-                  <span className="text-light tnum font-medium tnum block mt-0.5">
-                    {student.guardian_phone}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2 mt-0.5">
+                    <span className="text-light tnum font-medium">
+                      {student.guardian_phone || "-"}
+                    </span>
+                    {student.whatsapp_opted_out && (
+                      <span
+                        title="Parent replied STOP on WhatsApp. Ask them to reply START to resume alerts."
+                        className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                      >
+                        WA Paused (STOP)
+                      </span>
+                    )}
+                  </div>
                 </div>
                 <div>
                   <span className="text-light-subtle block">Guardian Name</span>
@@ -159,6 +190,85 @@ export default function StudentProfileModal({ isOpen, onClose, student }) {
                     {formatCurrency(balanceRemaining)}
                   </span>
                 </div>
+              </div>
+
+              {/* Inline Per-Student WhatsApp Delivery Timeline */}
+              <div className="bg-deep border border-light/10 rounded-md p-4 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-xs font-semibold uppercase tracking-wider text-light-muted flex items-center gap-1.5">
+                    <MessageCircle className="w-3.5 h-3.5 text-accent" />
+                    <span>Recent WhatsApp Delivery</span>
+                  </h4>
+                  <span className="text-[11px] text-light-subtle tnum">
+                    Last {waLogs.length} message{waLogs.length === 1 ? "" : "s"}
+                  </span>
+                </div>
+
+                {loading && waLogs.length === 0 ? (
+                  <p className="text-xs text-light-subtle py-2">Loading delivery log...</p>
+                ) : waLogs.length === 0 ? (
+                  <p className="text-xs text-light-subtle py-2">
+                    No WhatsApp messages logged for this student yet.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-light/10">
+                    {waLogs.map((log) => {
+                      const isSent = log.status === "sent";
+                      const isFailed = log.status === "failed";
+                      const StatusIcon = isSent ? CheckCircle2 : isFailed ? AlertCircle : Clock;
+                      return (
+                        <div
+                          key={log.id}
+                          className="py-2.5 flex items-start justify-between gap-3 text-xs"
+                        >
+                          <div className="flex items-start gap-2 min-w-0">
+                            <StatusIcon
+                              className={`w-3.5 h-3.5 mt-0.5 shrink-0 ${
+                                isSent
+                                  ? "text-accent"
+                                  : isFailed
+                                  ? "text-danger"
+                                  : "text-light-muted"
+                              }`}
+                            />
+                            <div className="min-w-0">
+                              <p className="text-light font-medium truncate">
+                                {TEMPLATE_LABELS[log.template_key] || log.template_key}
+                              </p>
+                              <p className="text-[11px] text-light-subtle tnum">
+                                {log.sent_at
+                                  ? new Date(log.sent_at).toLocaleString("en-IN", {
+                                      day: "2-digit",
+                                      month: "short",
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })
+                                  : "Queued"}
+                                {log.phone ? ` · ${log.phone}` : ""}
+                              </p>
+                              {isFailed && log.error_message && (
+                                <p className="text-[11px] text-danger mt-0.5 break-words">
+                                  {log.error_message}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border uppercase shrink-0 ${
+                              isSent
+                                ? "bg-accent/10 border-accent/30 text-accent"
+                                : isFailed
+                                ? "bg-danger-soft border-danger/30 text-danger"
+                                : "bg-surface-2 border-light/15 text-light-muted"
+                            }`}
+                          >
+                            {log.status}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
           )}

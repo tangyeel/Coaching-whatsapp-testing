@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import MarketingNavbar from "@/components/marketing/MarketingNavbar";
 import MarketingFooter from "@/components/marketing/MarketingFooter";
+import CookieSettingsTrigger from "@/components/CookieSettingsTrigger";
 import { BRAND_FACTS } from "@/lib/content";
 
 export const metadata = {
@@ -18,7 +19,8 @@ const SECTIONS = [
   { id: "section-2", title: "2. How We Use Information" },
   { id: "section-3", title: "3. WhatsApp Business API, Opt-In & Opt-Out" },
   { id: "section-4", title: "4. Data Retention, Deletion Requests & Rights" },
-  { id: "section-5", title: "5. Contact Us, Legal Entity & Grievance Officer" },
+  { id: "section-5", title: "5. Cookies, Local Storage & Analytics" },
+  { id: "section-6", title: "6. Contact Us, Legal Entity & Grievance Officer" },
 ];
 
 export default function PrivacyPolicyPage() {
@@ -204,7 +206,33 @@ export default function PrivacyPolicyPage() {
                 className="scroll-mt-24 border-t border-light/10 pt-6"
               >
                 <h2 className="mb-3 text-[22px] font-extrabold tracking-[-0.01em] text-light sm:text-[26px]">
-                  5. Contact Us, Legal Entity &amp; Grievance Officer
+                  5. Cookies, Local Storage &amp; Analytics
+                </h2>
+                <p className="text-light-muted mb-3">
+                  We minimize browser storage and never run third-party advertising trackers:
+                </p>
+                <ul className="list-disc pl-5 space-y-2 text-light-muted">
+                  <li>
+                    <strong className="text-light font-semibold">Essential Storage:</strong> Required for Supabase sign-in sessions, security protections, and saving your cookie consent selection.
+                  </li>
+                  <li>
+                    <strong className="text-light font-semibold">Optional Analytics:</strong> Privacy-friendly pageview analytics stay completely disabled until you explicitly opt in through our Cookie Settings banner or modal.
+                  </li>
+                </ul>
+                <div className="mt-4">
+                  <CookieSettingsTrigger
+                    label="Open Cookie Settings"
+                    className="inline-flex min-h-[44px] items-center rounded-md border border-light/20 bg-surface-1 px-4 text-sm font-semibold text-light hover:border-accent/40 hover:bg-surface-2"
+                  />
+                </div>
+              </section>
+
+              <section
+                id="section-6"
+                className="scroll-mt-24 border-t border-light/10 pt-6"
+              >
+                <h2 className="mb-3 text-[22px] font-extrabold tracking-[-0.01em] text-light sm:text-[26px]">
+                  6. Contact Us, Legal Entity &amp; Grievance Officer
                 </h2>
                 <p className="text-light-muted mb-4">
                   Parents and students requesting access, correction, or deletion of academic or contact records should reach out directly to their respective coaching institute administrator or email our privacy desk below. Institute administrators or prospective partners can also reach us via the{" "}

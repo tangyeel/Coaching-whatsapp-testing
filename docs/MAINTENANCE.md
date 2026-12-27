@@ -6,25 +6,17 @@ place instead of five.
 
 ## Applying migrations
 
-Nothing in `supabase/migrations/` has been applied to a live database yet. Run
-them in filename order, once, against the project database:
-
-```
-2026_11_28_phase_a_alerts.sql
-20261129_strict_quota_rpc.sql
-20261129_gupshup_ops_suite.sql
-20261129_manual_trial_message.sql
-20261129_onboarding_rollover.sql
-20261129_ops_round2.sql
-20261129_superadmin_billing_contacts.sql
-20261130_cron_heartbeat.sql
-20261201_fee_packages_gst_multi_batch.sql
-20261202_document_numbers.sql
-```
+`supabase/setup_all.sql` is the full bundle. For an existing project, run new
+files in `supabase/migrations/` in filename order. The newest files cover the
+yearly credit plans (`20261221_yearly_credit_plans.sql`), production hardening
+(`20261223_production_hardening.sql`) and function search path hardening
+(`20261225_function_search_path_hardening.sql`). These are already applied to
+the live project as of 27 Dec 2026.
 
 Every file is written to be re-runnable (`CREATE ... IF NOT EXISTS`,
 `DROP POLICY IF EXISTS`, and a `DROP TRIGGER IF EXISTS` before each trigger), so a
-failed run can be repeated instead of hand-repaired.
+failed run can be repeated instead of hand-repaired. After a new migration, run
+`npm run db:bundle`.
 
 `20261202_document_numbers.sql` adds two unique indexes:
 

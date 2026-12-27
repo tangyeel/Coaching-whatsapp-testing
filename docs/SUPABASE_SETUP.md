@@ -56,21 +56,26 @@ Authentication, URL Configuration:
   (`https://*-your-team.vercel.app/**`). Add the custom domain here when you buy
   it, otherwise invite and password links bounce to localhost.
 
-Email confirmation can stay on. Signup already sends the welcome mail through
-Resend when `RESEND_API_KEY` is set, and skips it silently when it is not.
+Self-serve signup is closed (`/api/auth/signup` returns 410). The `/signup` page
+is an onboarding enquiry form. The operator creates accounts from Supabase Auth
+or from `/admin` and sends an activation link.
 
 ## 5. First admin and first institute
 
-1. `npm run dev`, open `/signup`, create the account you want to own the portal.
-2. Promote it. In SQL Editor:
+1. In Supabase Auth, create the account you want to own the portal.
+2. Promote it in the SQL Editor (the old `make_global_admin` function is removed):
 
 ```sql
-select public.make_global_admin('you@example.com');
+UPDATE public.profiles SET role = 'global_admin', institute_id = NULL WHERE email = 'you@example.com';
 ```
 
-3. Sign out and back in. You now land on `/admin`.
+3. Sign in at `/login`. You land on `/admin`.
 4. Create the first institute there. Everything else, batches, students, fees,
    teachers, happens inside `/dashboard` for that institute.
+
+Migration order for an existing project is the file list in `supabase/migrations/`
+sorted by name (newest files include yearly credit plans and production hardening).
+Regenerate `supabase/setup_all.sql` with `npm run db:bundle` after any migration change.
 
 ## 6. Prove it works
 

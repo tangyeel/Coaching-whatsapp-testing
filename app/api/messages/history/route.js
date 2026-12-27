@@ -8,9 +8,54 @@ async function handleGET(request) {
 
   const { searchParams } = new URL(request.url);
   const singleJobId = searchParams.get("job_id");
+  const studentId = searchParams.get("student_id");
   const limit = Math.min(50, Math.max(1, parseInt(searchParams.get("limit") || "25", 10) || 25));
 
   const admin = createAdminClient();
+
+  // Optional per-student delivery timeline lookup (lean capped query).
+  if (studentId) {
+    const studentLimit = Math.min(20, Math.max(1, parseInt(searchParams.get("limit") || "10", 10) || 10));
+    const { data: student } = await admin
+      .from("students")
+      .select("id")
+      .eq("id", studentId)
+      .eq("institute_id", auth.instituteId)
+      .maybeSingle();
+    if (!student) return Response.json({ error: "Student not found" }, { status: 404 });
+
+    let recQuery = admin
+      .from("message_recipients")
+      .select(
+        "id, phone, status, provider_message_id, error_message, sent_at, job:message_jobs!inner(id, institute_id, template_key, status, created_by, created_at)"
+      )
+      .eq("student_id", student.id)
+      .eq("job.institute_id", auth.instituteId)
+      .order("sent_at", { ascending: false, nullsFirst: false })
+      .order("id", { ascending: false })
+      .limit(studentLimit);
+
+    if (auth.isTeacher) {
+      recQuery = recQuery.eq("job.created_by", auth.user.id);
+    }
+
+    const { data: rows, error: recErr } = await recQuery;
+    if (recErr) return Response.json({ error: recErr.message }, { status: 500 });
+
+    const timeline = (rows || [])
+      .filter((r) => !auth.isTeacher || !String(r.job?.template_key || "").startsWith("fee_"))
+      .map((r) => ({
+        id: r.id,
+        template_key: r.job?.template_key || "notification",
+        phone: r.phone,
+        status: r.status,
+        error_message: r.error_message || null,
+        provider_message_id: r.provider_message_id || null,
+        sent_at: r.sent_at || r.job?.created_at || null,
+      }));
+
+    return Response.json({ data: timeline });
+  }
 
   // Optional single-job detail lookup returns full recipients for one job.
   if (singleJobId) {

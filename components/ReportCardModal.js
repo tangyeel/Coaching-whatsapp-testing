@@ -98,7 +98,7 @@ export default function ReportCardModal({
               {institute?.logo_url ? (
                 <img
                   src={institute.logo_url}
-                  alt={institute.name || "Institute"}
+                  alt={`${institute.name || "Institute"} logo`}
                   className="h-14 w-auto max-w-[100px] rounded border border-light/10 bg-surface-2 object-contain p-1"
                 />
               ) : (

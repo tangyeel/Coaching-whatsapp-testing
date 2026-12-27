@@ -188,6 +188,14 @@ export default function MessagingMetricsTab() {
   const [loadingOptOuts, setLoadingOptOuts] = useState(false);
   const [clearingKey, setClearingKey] = useState(null);
 
+  // Template Health & Send-All-to-Verified-Admin state
+  const [tplHealth, setTplHealth] = useState(null);
+  const [checkingHealth, setCheckingHealth] = useState(false);
+  const [selectedAdminNumId, setSelectedAdminNumId] = useState("");
+  const [includeBroadcastTpl, setIncludeBroadcastTpl] = useState(false);
+  const [sendingAllTemplates, setSendingAllTemplates] = useState(false);
+  const [sendAllResult, setSendAllResult] = useState(null);
+
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem(TIER_STORAGE_KEY);
@@ -243,10 +251,60 @@ export default function MessagingMetricsTab() {
     }
   }, []);
 
+  const fetchTemplateHealth = useCallback(async () => {
+    setCheckingHealth(true);
+    try {
+      const res = await fetch("/api/admin/template-health");
+      const json = await res.json();
+      if (json.success) {
+        setTplHealth(json);
+        const list = json.verifiedAdminNumbers || [];
+        if (list.length > 0) {
+          setSelectedAdminNumId((prev) => (prev && list.some((n) => n.id === prev) ? prev : list[0].id));
+        }
+      } else {
+        toast.error(json.error || "Could not check templates");
+      }
+    } catch (err) {
+      toast.error(err.message || "Could not check templates");
+    } finally {
+      setCheckingHealth(false);
+    }
+  }, []);
+
+  async function handleSendAllTemplates() {
+    setSendingAllTemplates(true);
+    setSendAllResult(null);
+    try {
+      const res = await fetch("/api/admin/template-health", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          admin_number_id: selectedAdminNumId || undefined,
+          include_broadcast: includeBroadcastTpl,
+        }),
+      });
+      const json = await res.json();
+      setSendAllResult(json);
+      if (json.success) {
+        toast.success(`Sent ${json.sentCount} template(s), ${json.failedCount} failed`);
+      } else {
+        toast.error(json.error || "Failed to send template health check");
+      }
+    } catch (err) {
+      const fallback = { success: false, error: err.message || "Network error" };
+      setSendAllResult(fallback);
+      toast.error(fallback.error);
+    } finally {
+      setSendingAllTemplates(false);
+    }
+  }
+
   useEffect(() => {
     fetchMetrics();
     fetchOptOuts("");
-  }, [fetchMetrics, fetchOptOuts]);
+    fetchTemplateHealth();
+  }, [fetchMetrics, fetchOptOuts, fetchTemplateHealth]);
 
   function handleTierChange(nextTier) {
     setTierLimit(nextTier);
@@ -827,6 +885,12 @@ export default function MessagingMetricsTab() {
               Sender: <strong className="text-light">{metrics?.sharedSender?.label || "Shared Number"}</strong>
             </span>
             <span className="tabular-nums">
+              Lang:{" "}
+              <strong className="text-light">
+                {metrics?.sharedSender?.language || "en"}
+              </strong>
+            </span>
+            <span className="tabular-nums">
               Phone ID:{" "}
               <strong className="text-light">
                 {metrics?.sharedSender?.phoneNumberIdMasked || "missing"}
@@ -990,6 +1054,206 @@ export default function MessagingMetricsTab() {
             )}
           </div>
         </div>
+      </div>
+
+      {/* Row 5: Template Health Check & Send All Templates to Verified Global Admin */}
+      <div className="rounded-2xl bg-surface-1 border border-light/10 p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-light flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-accent" />
+              <span>Template Health &amp; Language Check</span>
+            </h3>
+            <p className="text-xs text-light-muted mt-0.5">
+              Compares required templates against Meta WABA using{" "}
+              <strong className="text-light">
+                META_TEMPLATE_LANGUAGE={tplHealth?.configuredLanguage || metrics?.sharedSender?.language || "en"}
+              </strong>
+              , and lets you send every template to your verified Global Admin number.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={fetchTemplateHealth}
+            disabled={checkingHealth}
+            className="min-h-[44px] px-4 rounded-xl bg-surface-2 border border-light/15 text-xs font-semibold text-light inline-flex items-center justify-center gap-2 hover:border-light/30 shrink-0 disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${checkingHealth ? "animate-spin" : ""}`} />
+            <span>{checkingHealth ? "Checking..." : "Check Templates"}</span>
+          </button>
+        </div>
+
+        {tplHealth?.metaError && (
+          <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 px-4 py-3 text-xs text-amber-200 flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-300" />
+            <span>Meta check note: {tplHealth.metaError}</span>
+          </div>
+        )}
+
+        {tplHealth?.summary?.mismatches > 0 && (
+          <div className="rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 text-xs text-red-200 flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-400" />
+            <span>
+              Language mismatch detected on {tplHealth.summary.mismatches} template(s). Meta rejects sends with error 132001 when the template language differs from META_TEMPLATE_LANGUAGE ({tplHealth.configuredLanguage}).
+            </span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">
+          {(tplHealth?.templates || []).map((tpl) => {
+            const badgeMap = {
+              healthy: "bg-accent/15 border-accent/35 text-accent",
+              language_mismatch: "bg-red-500/15 border-red-500/35 text-red-300",
+              pending_or_rejected: "bg-amber-500/15 border-amber-500/35 text-amber-300",
+              missing: "bg-red-500/10 border-red-500/25 text-red-300",
+              unknown: "bg-surface-2 border-light/15 text-light-muted",
+            };
+            const labelMap = {
+              healthy: "Ready",
+              language_mismatch: "Lang mismatch",
+              pending_or_rejected: tpl.metaStatus || "Pending",
+              missing: "Missing",
+              unknown: "Unchecked",
+            };
+            return (
+              <div
+                key={tpl.name}
+                className="rounded-xl bg-surface-2 border border-light/10 p-3 space-y-1.5"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-light truncate">{tpl.name}</p>
+                    <p className="text-[11px] text-light-subtle truncate">
+                      {tpl.label}
+                      {tpl.optional ? " (optional)" : ""}
+                    </p>
+                  </div>
+                  <span
+                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${
+                      badgeMap[tpl.health] || badgeMap.unknown
+                    }`}
+                  >
+                    {labelMap[tpl.health] || "Unchecked"}
+                  </span>
+                </div>
+                {tpl.metaLanguage && (
+                  <p className="text-[11px] text-light-muted tabular-nums">
+                    Meta: {tpl.metaStatus} ({tpl.metaLanguage})
+                  </p>
+                )}
+                {tpl.fixHint && (
+                  <p className="text-[11px] leading-snug text-amber-200">{tpl.fixHint}</p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="border-t border-light/10 pt-4 flex flex-col lg:flex-row lg:items-end gap-3 justify-between">
+          <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-2xl">
+            <div>
+              <label className="block text-[11px] uppercase tracking-wider text-light-muted mb-1">
+                Verified Global Admin Number
+              </label>
+              {(tplHealth?.verifiedAdminNumbers || []).length === 0 ? (
+                <p className="text-xs text-amber-200 min-h-[44px] flex items-center rounded-xl bg-amber-500/10 border border-amber-500/25 px-3">
+                  Add a verified number in the Operator Bot tab first.
+                </p>
+              ) : (
+                <select
+                  value={selectedAdminNumId}
+                  onChange={(e) => setSelectedAdminNumId(e.target.value)}
+                  className="w-full min-h-[44px] px-3 rounded-xl bg-deep border border-light/15 text-sm text-light focus:outline-none focus:border-accent"
+                >
+                  {(tplHealth?.verifiedAdminNumbers || []).map((num) => (
+                    <option key={num.id} value={num.id}>
+                      {num.label ? `${num.label} (+91 ${num.phone})` : `+91 ${num.phone}`}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+
+            <label className="flex items-center gap-2.5 min-h-[44px] sm:mt-5 px-3 rounded-xl bg-surface-2 border border-light/10 cursor-pointer text-xs text-light">
+              <input
+                type="checkbox"
+                checked={includeBroadcastTpl}
+                onChange={(e) => setIncludeBroadcastTpl(e.target.checked)}
+                className="w-4 h-4 accent-[#21CF44]"
+              />
+              <span>Include broadcast (test_message)</span>
+            </label>
+          </div>
+
+          <button
+            type="button"
+            disabled={
+              sendingAllTemplates ||
+              (tplHealth?.verifiedAdminNumbers || []).length === 0
+            }
+            onClick={handleSendAllTemplates}
+            className="min-h-[44px] px-5 rounded-xl bg-accent text-deep text-sm font-semibold inline-flex items-center justify-center gap-2 hover:opacity-95 disabled:opacity-50 shrink-0"
+          >
+            <Send className="w-4 h-4" />
+            <span>
+              {sendingAllTemplates
+                ? "Sending all templates..."
+                : `Send All Templates (${includeBroadcastTpl ? 7 : 6})`}
+            </span>
+          </button>
+        </div>
+
+        {sendAllResult && (
+          <div className="rounded-xl bg-deep border border-light/10 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-light">
+                {sendAllResult.success
+                  ? `Dispatched to ${sendAllResult.recipientLabel ? `${sendAllResult.recipientLabel} ` : ""}(${sendAllResult.recipient})`
+                  : "Template test failed"}
+              </span>
+              {sendAllResult.success && (
+                <span className="tabular-nums text-light-muted">
+                  <strong className="text-accent">{sendAllResult.sentCount} sent</strong>
+                  {sendAllResult.failedCount > 0 ? (
+                    <span className="text-red-400"> · {sendAllResult.failedCount} failed</span>
+                  ) : null}
+                  {` · lang ${sendAllResult.configuredLanguage}`}
+                </span>
+              )}
+            </div>
+
+            {!sendAllResult.success && (
+              <p className="text-xs text-red-300">{sendAllResult.error}</p>
+            )}
+
+            {Array.isArray(sendAllResult.results) && sendAllResult.results.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {sendAllResult.results.map((r) => (
+                  <div
+                    key={r.name}
+                    className={`rounded-lg border px-3 py-2 text-xs flex items-start justify-between gap-2 ${
+                      r.status === "sent"
+                        ? "bg-accent/10 border-accent/25 text-light"
+                        : "bg-red-500/10 border-red-500/25 text-red-200"
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold truncate">{r.name}</p>
+                      <p className="text-[11px] opacity-80 break-all">
+                        {r.status === "sent"
+                          ? `ID: ${r.messageId || "accepted"}`
+                          : `${r.metaCode ? `[${r.metaCode}] ` : ""}${r.error || "Failed"}`}
+                      </p>
+                    </div>
+                    <span className="uppercase text-[10px] font-bold shrink-0">
+                      {r.status}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -70,6 +70,38 @@ export default function TeacherPortal() {
   const absenceCooldown = useSendCooldown(10, absenceScopeKey);
   const [alertsProgress, setAlertsProgress] = useState("");
   const [attMessage, setAttMessage] = useState("");
+  const [restoredDraft, setRestoredDraft] = useState(false);
+
+  const draftKey = selectedBatchId && attDate ? `att_draft:${selectedBatchId}:${attDate}` : null;
+
+  function saveDraftToStorage(map) {
+    if (!draftKey) return;
+    try {
+      window.localStorage.setItem(
+        draftKey,
+        JSON.stringify({ attendance: map, updatedAt: Date.now() })
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  function clearDraftFromStorage(batchId = selectedBatchId, date = attDate) {
+    if (!batchId || !date) return;
+    try {
+      window.localStorage.removeItem(`att_draft:${batchId}:${date}`);
+    } catch {
+      // ignore storage errors
+    }
+    setRestoredDraft(false);
+  }
+
+  function discardLocalDraft() {
+    clearDraftFromStorage(selectedBatchId, attDate);
+    setAttendanceDirty(false);
+    fetchAttendanceForDate(selectedBatchId, attDate);
+    toast.info("Discarded local draft");
+  }
 
   // Roll-call & Roster filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -209,7 +241,25 @@ export default function TeacherPortal() {
           return reset;
         });
       }
-      setAttendanceDirty(false);
+      // Restore unsaved offline draft for this batch/date if present.
+      let draftRestored = false;
+      try {
+        const raw = window.localStorage.getItem(`att_draft:${batchId}:${date}`);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.attendance && typeof parsed.attendance === "object") {
+            setAttendance((prev) => ({ ...prev, ...parsed.attendance }));
+            setAttendanceDirty(true);
+            draftRestored = true;
+          }
+        }
+      } catch {
+        // ignore storage errors
+      }
+      setRestoredDraft(draftRestored);
+      if (!draftRestored) {
+        setAttendanceDirty(false);
+      }
     } catch (err) {
       if (seq === attSeqRef.current) toast.error(err.message || "Failed to load attendance");
     }
@@ -358,17 +408,22 @@ export default function TeacherPortal() {
     setAttendance(updated);
     setAttendanceDirty(true);
     setAbsentOnly(false);
+    saveDraftToStorage(updated);
   }
 
   function toggleAttendance(studentId) {
-    setAttendance((prev) => ({
-      ...prev,
-      [studentId]: prev[studentId] === "absent" ? "present" : "absent",
-    }));
+    setAttendance((prev) => {
+      const next = {
+        ...prev,
+        [studentId]: prev[studentId] === "absent" ? "present" : "absent",
+      };
+      saveDraftToStorage(next);
+      return next;
+    });
     setAttendanceDirty(true);
   }
 
-  async function handleSaveAttendance() {
+  async function handleSaveAttendance({ promptAlerts = true } = {}) {
     setSavingAtt(true);
     setAttMessage("");
     try {
@@ -396,11 +451,12 @@ export default function TeacherPortal() {
         throw new Error(msg);
       }
 
+      clearDraftFromStorage(selectedBatchId, attDate);
       setAttendanceDirty(false);
       const savedAbsent = records.filter((r) => r.status === "absent").length;
       setAttMessage(isHoliday ? "Marked as holiday" : "Attendance saved");
       toast.success(isHoliday ? "Date marked as holiday." : "Attendance saved successfully.");
-      if (!isHoliday && savedAbsent > 0 && !absenceCooldown.locked) {
+      if (promptAlerts && !isHoliday && savedAbsent > 0 && !absenceCooldown.locked) {
         setConfirmDialog({
           title: "Send WhatsApp absence alerts?",
           description: `${savedAbsent} student${savedAbsent === 1 ? " was" : "s were"} marked absent. Notify their parents on WhatsApp now?`,
@@ -417,6 +473,18 @@ export default function TeacherPortal() {
     } finally {
       setSavingAtt(false);
     }
+  }
+
+  async function handleSaveAndSendAttendance() {
+    const saved = await handleSaveAttendance({ promptAlerts: false });
+    if (!saved || isHoliday) return false;
+    const savedAbsent = students.filter((s) => attendance[s.id] === "absent").length;
+    if (savedAbsent === 0) return true;
+    if (absenceCooldown.locked) {
+      toast.info(`Saved. Please wait ${absenceCooldown.remaining}s before sending absence alerts again.`);
+      return true;
+    }
+    return executeSendAbsenceAlerts();
   }
 
   async function executeSendAbsenceAlerts() {
@@ -1227,6 +1295,18 @@ export default function TeacherPortal() {
                           {presentCount} present · {absentCount} absent
                         </span>
                       )}
+                      {restoredDraft && (
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[11px] font-medium text-amber-200">
+                          <span>Restored unsaved local draft</span>
+                          <button
+                            type="button"
+                            onClick={discardLocalDraft}
+                            className="underline underline-offset-2 hover:text-light"
+                          >
+                            Discard
+                          </button>
+                        </span>
+                      )}
                       {attMessage && (
                         <span
                           role="status"
@@ -1241,8 +1321,8 @@ export default function TeacherPortal() {
                       )}
                     </div>
 
-                    <div className="flex w-full items-center gap-2 sm:w-auto">
-                      {!isHoliday && (
+                    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+                      {!isHoliday && !attendanceDirty && absentCount > 0 && (
                         <ProgressButton
                           type="button"
                           variant="secondary"
@@ -1272,17 +1352,40 @@ export default function TeacherPortal() {
 
                       <ProgressButton
                         type="button"
+                        variant={!isHoliday && absentCount > 0 && !absenceCooldown.locked ? "secondary" : "primary"}
                         icon={Check}
                         className="flex-1 sm:flex-initial"
-                        onClick={handleSaveAttendance}
+                        onClick={() => handleSaveAttendance({ promptAlerts: false })}
                         onError={(err) => toast.error(err.message)}
-                        loading={savingAtt}
+                        loading={savingAtt && !sendingAlerts}
                         loadingLabel="Saving"
                         successLabel="Saved"
-                        disabled={savingAtt || batches.length === 0}
+                        disabled={savingAtt || sendingAlerts || batches.length === 0}
                       >
-                        <span>{isHoliday ? "Save holiday" : "Save attendance"}</span>
+                        <span>
+                          {isHoliday
+                            ? "Save holiday"
+                            : absentCount > 0 && !absenceCooldown.locked
+                            ? "Save only"
+                            : "Save attendance"}
+                        </span>
                       </ProgressButton>
+
+                      {!isHoliday && absentCount > 0 && !absenceCooldown.locked && (
+                        <ProgressButton
+                          type="button"
+                          icon={Send}
+                          className="w-full sm:w-auto"
+                          onClick={handleSaveAndSendAttendance}
+                          onError={(err) => toast.error(err.message)}
+                          loading={savingAtt || sendingAlerts}
+                          loadingLabel={sendingAlerts ? "Sending alerts" : "Saving"}
+                          successLabel="Saved & sent"
+                          disabled={savingAtt || sendingAlerts || batches.length === 0}
+                        >
+                          <span>Save &amp; Send Alerts ({absentCount})</span>
+                        </ProgressButton>
+                      )}
                     </div>
                   </div>
                 </div>

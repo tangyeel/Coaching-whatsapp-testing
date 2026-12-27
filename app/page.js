@@ -18,11 +18,34 @@ import {
 } from "@/lib/content";
 
 export const metadata = {
-  title: `${BRAND_FACTS.name} | Attendance and fee reminders on WhatsApp`,
+  title: {
+    absolute: `${BRAND_FACTS.name} | Attendance and fee reminders on WhatsApp`,
+  },
   description:
     "Coaching institutes mark attendance once and parents get absent notices, fee reminders and receipts on WhatsApp. No app to download.",
   alternates: {
     canonical: "/",
+  },
+  openGraph: {
+    title: `${BRAND_FACTS.name} | Attendance and fee reminders on WhatsApp`,
+    description:
+      "Mark roll-call once. Parents get absent notices, fee reminders and receipts on WhatsApp. No app to download.",
+    url: "/",
+    images: [
+      {
+        url: "/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: `${BRAND_FACTS.name} - Attendance and fee reminders on WhatsApp`,
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${BRAND_FACTS.name} | Attendance and fee reminders on WhatsApp`,
+    description:
+      "Mark roll-call once. Parents get absent notices, fee reminders and receipts on WhatsApp.",
+    images: ["/opengraph-image"],
   },
 };
 
@@ -48,8 +71,11 @@ export default function HomePage() {
       {
         "@type": "Organization",
         name: BRAND_FACTS.name,
+        legalName: BRAND_FACTS.legalEntity,
         url: siteUrl,
         description: BRAND_FACTS.tagline,
+        email: BRAND_FACTS.supportEmail,
+        ...(BRAND_FACTS.supportPhone ? { telephone: BRAND_FACTS.supportPhone } : {}),
       },
       {
         "@type": "SoftwareApplication",

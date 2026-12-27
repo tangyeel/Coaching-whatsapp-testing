@@ -1,60 +1,52 @@
 # PRODUCT.md - CoachingPulse
 
-## Platform & Stack
-- **Product Name:** CoachingPulse (target domain: `coachingpulse.in`, planned)
-- **Repository:** `E:\Whatsapp_Production\school-portal`
-- **Framework:** Next.js 14.2.3 (App Router) + React 18.3.1
-- **Styling:** Tailwind CSS 3.4.3, `lucide-react` 0.383.0, `clsx`, `tailwind-merge`, `next/font/google` (zero new npm dependencies)
-- **Backend & Integrations:** Supabase (PostgreSQL with Row Level Security + SSR Auth), WhatsApp delivery from the shared CoachingPulse number via Meta Cloud API by default, or an institute's own Gupshup app or Meta token in custom mode, manual subscription receipts and billing cycles, `xlsx` for roster and marks spreadsheets
+## Platform and Stack
+- **Product:** CoachingPulse (Helion Labs). Planned domain: `coachingpulse.in`.
+- **Repo:** `E:\Whatsapp_Production\school-portal`
+- **Stack:** Next.js 14.2 (App Router), React 18, Tailwind CSS 3.4, `lucide-react`,
+  `next/font/google` Gabarito. Supabase Postgres with RLS and Auth.
+- **WhatsApp:** shared CoachingPulse Meta number by default; own Gupshup app or own Meta
+  number in custom mode. `xlsx` for roster and marks imports.
 
-## Users & Role Surfaces
-1. **Coaching Institute Owners & Administrators (`/`, `/pricing`, `/signup`, `/dashboard`):** Manage batches, student enrollments, `.xlsx` imports, teachers, bulk invoicing, fee autopilot reminders, WhatsApp broadcasts/templates, and 2-slot white-label branding (logo + accent ink).
-2. **Teachers & Faculty (`/teacher`, `/setup-password`):** Mobile-first classroom roll-call, holiday flags, marks entry (manual and `.xlsx`), and student report card preview. Strictly isolated from financial metrics and billing controls.
-3. **Parents & Students (`/student`, `/admit/[instituteSlug]`, WhatsApp Auto-Desk):** Check attendance, download print-isolated A4 academic report cards and fee receipts, submit online admission inquiries, and query `FEES`, `ATTENDANCE`, `PAID`, and `HELP` directly on WhatsApp without installing a third-party app.
-4. **Global Platform Admins (`/admin`):** Manage multi-tenant institute onboarding, subscription tiers, monthly WhatsApp quotas, Meta Phone Number IDs, and demo requests.
+## Users and Surfaces
+1. **Institute owners (`/`, `/pricing`, `/signup`, `/dashboard`):** `/signup` sends an
+   onboarding enquiry. The operator provisions the institute from `/admin`, then the owner
+   signs in at `/login`.
+2. **Teachers (`/teacher`, `/setup-password`, `/activate`):** roll-call, holiday flag, marks
+   entry and report card preview. No money, fees or billing.
+3. **Parents and students (`/student`, `/admit/[instituteSlug]`, WhatsApp replies):**
+   attendance, printable A4 report card and fee receipts, admission form, and replies for
+   fees, attendance, report card, receipts and help.
+4. **Platform admin (`/admin`):** tenants, payments, alerts, analytics, messaging metrics,
+   operator bot, demo requests, audit log.
 
-## Product Purpose
-Operate daily Indian coaching institute administration (attendance, absent notifications, fee collection reminders, marks, report cards, and admissions) over an approved WhatsApp Business channel (shared CoachingPulse number by default; own Gupshup app or Meta number in custom mode) paired with calm, role-scoped web portals.
+## Plans (yearly, prices exclude 18% GST)
+`lib/plans.js` is the source of truth. Price is in INR per year.
 
-## Positioning (What Is True Without Invention)
-- **Transparent INR Pricing (`lib/plans.js`):** Starter (`₹1,499/mo`, 500 msgs, 2 batches / 50 students), Growth (`₹3,499/mo`, 2,000 msgs, 10 batches / 250 students), Pro (`₹6,999/mo`, 5,000 msgs, unlimited batches & students), Enterprise (`₹14,999/mo`, 15,000+ msgs). `+ 18% GST` tax invoice clarity.
-- **Fee Packages & GST Invoices:** Institutes save reusable fee packages (monthly, quarterly, half-yearly, yearly, one time) or raise a custom amount per student. When a GSTIN is saved in Settings, every invoice automatically adds GST at the configured rate and prints the breakdown; without a GSTIN no tax line appears at all.
-- **Multi-Batch Students:** A child enrolled in Science and Maths belongs to both rosters independently, through `student_batches`, and still has one primary batch for messages and exports.
-- **No Forced Parent App:** Works inside native WhatsApp that Indian parents already check daily, backed by a lightweight web portal for printable A4 report cards and fee receipts.
-- **Zero-Financial-Clutter Teacher Isolation:** Teachers never see revenue numbers or pending dues on `/teacher`.
-- **Two-Slot White-Label Parity:** Institutes add their crest logo and primary accent color once, automatically styling `/admit/[instituteSlug]`, `/student`, fee receipts, and report cards.
+| Plan | Price | Credits | Students | Batches |
+| --- | --- | --- | --- | --- |
+| Starter | 14,999 | 12,000 | 100 | 5 |
+| Growth | 34,999 | 36,000 | 350 | 20 |
+| Pro | 69,999 | 100,000 | 1,000 | unlimited |
 
-## Operating Context
-- **Market:** Indian coaching centres, private tuitions, test-prep batches (Class 8-12, JEE/NEET/Foundation, commerce academies).
-- **Primary Devices:** Institute owners on laptop (`1280px` / `1440px`) + mobile; teachers in classroom on Android phones (`390px` portrait); parents receiving WhatsApp links on mobile (`390x664` in-app browser) and printing A4 PDFs.
+- 1 credit = 1 utility template message. An announcement costs 8 credits and is paused.
+- Plan limits live in `lib/planLimits.mjs`. Legacy `enterprise` accounts map to Pro.
+- Billing is by invoice, UPI or bank transfer. No online checkout.
 
-## Capabilities & Constraints
-- No invented testimonials, client institute names, customer logos, stock photography, office addresses, GSTINs, or unverified telemetry (`99.8%`, `6x faster`, `1.1s`, `< 60s`, `24h` onboarding are banned).
-- Sample simulation previews must be explicitly marked `Sample Simulation`.
-- Public SSR marketing routes (`/`, `/pricing`, `/admit/[slug]`) use React Server Components wrapping focused Client Islands.
-- No breaking changes to existing Supabase auth flows, form field contracts, API endpoints (`/api/**`), or database queries.
+## Core Features
+- Attendance with holiday exclusion, absent alerts and parent replies.
+- Marks entry and Excel import. Report card PDF links signed for 7 days (Latin text only).
+- Student roster, Excel import, multi-batch membership and audited batch transfers.
+- Fee packages, GST invoices when a GSTIN is set, payments and receipts, fee reminder cron.
+- Two-slot white label: logo and accent color for admission, student, receipts and report cards.
+- Opt-out list, per-institute daily send cap, rate limits and cron heartbeat in `cron_runs`.
 
-## Brand Commitments
-- **Aesthetic Direction:** Warm Academic Craft - high-trust stationery and editorial clarity for Indian parents and coaching institutes.
-- **Tactile & Honest UI:** Warm paper surfaces, archival charcoal ink, tabular numerals on every score and rupee amount, hairline ledgers, and clean A4 print parity.
+## Look and Feel
+Dark only: deep `#010303`, light `#F9F9EF`, accent `#21CF44`. Gabarito type.
+White-label pages and print use white paper with dark ink. See `DESIGN.md`.
 
-## Evidence on Hand
-- Full source codebase in `E:\Whatsapp_Production\school-portal` (14 page routes + 47 API route handlers).
-- Verified research synthesis across 24 external direct, premium, adjacent, and acquisition benchmarks in `.bunshin/research/synthesis.md`.
-- Harvested factual inventory and missing-facts boundaries in `.bunshin/harvest/`.
-
-## Product Principles
-1. Show real artifacts (roll-call slip, WhatsApp thread, fee receipt, report card) instead of decorative blobs or stock photos.
-2. Separate self-serve trial (`/signup`) from guided walkthrough (`#demo`), never hiding INR prices behind demo gates.
-3. Make teacher roll-call present-by-default and mobile-thumb ergonomic.
-4. Keep `/admit/[instituteSlug]` and `/student` clean, chrome-free institute stationery.
-
-## Accessibility & Inclusion
-- Minimum contrast >= 4.5:1 body text, >= 3:1 large text and hairline controls.
-- Mobile inputs >= `16px` (`text-base sm:text-sm`) to prevent iOS Safari zoom; touch targets >= `44x44px` (`48px` on primary roll-call rows).
-- Unified `+91` phone input (`inputMode="numeric"`, `onBlur`/`onSubmit` validation only).
-- Explicit `prefers-reduced-motion` degradation in CSS.
-- Full keyboard focus indicators (`:focus-visible`) on every control.
-
-## Must Never Be Invented (Strict Boundary)
-- Customer testimonials, partner logos, review counts (`aggregateRating`), unverified SLA latencies or fee recovery multipliers, physical street addresses, support phone numbers, or founding years.
+## Boundaries
+- No invented customer names, testimonials, SLAs, uptime numbers, addresses or metrics.
+- No new login methods. No parent app.
+- Keep `/teacher` free of financial data.
+- Keep existing API field names, routes and RLS. For details see `AGENTS.md`.

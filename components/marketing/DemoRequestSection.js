@@ -1,7 +1,8 @@
 "use client";
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { CheckCircle2, ArrowRight, ChevronDown } from "lucide-react";
+import { CheckCircle2, ArrowRight, ChevronDown, Phone } from "lucide-react";
+import { BRAND_FACTS } from "@/lib/content";
 import PhoneInputIN, { isValidIndianMobile } from "@/components/ui/PhoneInputIN";
 import ProgressButton from "@/components/ui/ProgressButton";
 import PillGlide from "@/components/ui/PillGlide";
@@ -143,12 +144,21 @@ export default function DemoRequestSection({ preselectedPlan = "" }) {
                   </p>
                   <div className="flex flex-wrap gap-3 pt-2">
                     <Link
-                      href="/signup"
+                      href="/pricing"
                       className="inline-flex min-h-[48px] items-center gap-2 rounded-md bg-light px-5 text-sm font-bold text-deep hover:bg-light/90"
                     >
-                      <span>Start free</span>
+                      <span>Compare plans</span>
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </Link>
+                    {BRAND_FACTS.supportPhone ? (
+                      <a
+                        href={`tel:${BRAND_FACTS.supportPhone.replace(/\s+/g, "")}`}
+                        className="inline-flex min-h-[48px] items-center gap-2 rounded-md border border-light/20 bg-surface-2 px-4 text-sm font-semibold text-light hover:bg-surface-3"
+                      >
+                        <Phone className="h-4 w-4 text-accent" aria-hidden="true" />
+                        <span className="tnum">Call {BRAND_FACTS.supportPhone}</span>
+                      </a>
+                    ) : null}
                     <button
                       type="button"
                       onClick={() => {
@@ -164,7 +174,7 @@ export default function DemoRequestSection({ preselectedPlan = "" }) {
                           notes: "",
                         });
                       }}
-                      className="inline-flex min-h-[48px] items-center rounded-md border border-light/20 bg-surface-2 px-4 text-sm font-semibold text-light hover:bg-surface-3"
+                      className="inline-flex min-h-[48px] items-center rounded-md border border-light/20 bg-deep px-4 text-sm font-semibold text-light hover:bg-surface-2"
                     >
                       Submit another request
                     </button>

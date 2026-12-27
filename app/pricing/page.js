@@ -5,6 +5,7 @@ import MarketingFooter from "@/components/marketing/MarketingFooter";
 import PricingSection from "@/components/marketing/PricingSection";
 import InteractiveFeeCalculator from "@/components/marketing/InteractiveFeeCalculator";
 import DemoRequestSection from "@/components/marketing/DemoRequestSection";
+import StickyMobileCta from "@/components/marketing/StickyMobileCta";
 import PlanLedger from "@/components/marketing/PlanLedger";
 import Reveal from "@/components/ui/Reveal";
 import { BRAND_FACTS } from "@/lib/content";
@@ -82,12 +83,15 @@ export default function PricingPage() {
                 <p className="mt-5 max-w-2xl text-base leading-relaxed text-light-muted sm:text-lg">
                   Start on Starter, Growth, or Pro today. Yearly plans. Prices exclude 18% GST.
                 </p>
-                <div className="mt-8 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:gap-6">
+                <div
+                  id="hero-primary-ctas"
+                  className="mt-8 flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:gap-6"
+                >
                   <Link
                     href="/signup?plan=starter"
                     className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-md bg-light px-7 text-sm font-bold text-deep hover:bg-light/90"
                   >
-                    <span>Start free · from ₹14,999/yr</span>
+                    <span>Enquire now · from ₹14,999/yr</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                   <a
@@ -148,6 +152,7 @@ export default function PricingPage() {
       </div>
 
       <MarketingFooter />
+      <StickyMobileCta />
     </div>
   );
 }

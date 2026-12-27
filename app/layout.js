@@ -1,6 +1,8 @@
 import "./globals.css";
 import { Gabarito } from "next/font/google";
 import { ToastContainer } from "@/components/Toast";
+import CookieConsent from "@/components/CookieConsent";
+import AnalyticsProvider from "@/components/AnalyticsProvider";
 import { BRAND_FACTS } from "@/lib/content";
 
 // Variable family (400..900) so 500, 600, 700, and 800 render natively without faux bold.
@@ -20,6 +22,10 @@ export const metadata = {
   },
   description:
     "Daily classroom roll-call, Meta WhatsApp absent notifications, fee reminder autopilot, printable A4 report cards, and batch portals for Indian coaching institutes.",
+  icons: {
+    icon: "/icon",
+    apple: "/apple-icon",
+  },
   openGraph: {
     type: "website",
     locale: "en_IN",
@@ -27,7 +33,14 @@ export const metadata = {
     title: `${BRAND_FACTS.name} | WhatsApp Operations OS for Indian Coaching Institutes`,
     description:
       "Attendance alerts, fee autopilot reminders, and white-labeled report cards built for Indian coaching centres over official Meta WhatsApp Cloud API.",
-    images: [{ url: "/opengraph-image", width: 1200, height: 630 }],
+    images: [
+      {
+        url: "/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: `${BRAND_FACTS.name} - WhatsApp Operations for Indian Coaching Institutes`,
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
@@ -64,6 +77,8 @@ export default function RootLayout({ children }) {
         </noscript>
         {children}
         <ToastContainer />
+        <CookieConsent />
+        <AnalyticsProvider />
       </body>
     </html>
   );

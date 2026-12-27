@@ -3,9 +3,7 @@ import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import { createClient } from "@/lib/supabase/client";
-import OnboardingChecklist from "@/components/OnboardingChecklist";
 import UsageBanners from "@/components/UsageBanners";
-import FirstRunSetup from "@/components/FirstRunSetup";
 import PhoneInputIN, { isValidIndianMobile } from "@/components/ui/PhoneInputIN";
 import PortalSkeleton from "@/components/ui/PortalSkeleton";
 import PortalShell from "@/components/portal/PortalShell";
@@ -16,6 +14,13 @@ import OriginMenu from "@/components/ui/OriginMenu";
 import ToggleSquash from "@/components/ui/ToggleSquash";
 import ConfirmDialog from "@/components/ui/ConfirmDialog";
 
+const OnboardingChecklist = dynamic(() => import("@/components/OnboardingChecklist"), { ssr: false });
+const FirstRunSetup = dynamic(() => import("@/components/FirstRunSetup"), { ssr: false });
+const FeePackagesPanel = dynamic(() => import("@/components/fees/FeePackagesPanel"), { ssr: false });
+const BatchMembersModal = dynamic(() => import("@/components/batches/BatchMembersModal"), { ssr: false });
+const RolloverPlanModal = dynamic(() => import("@/components/batches/RolloverPlanModal"), { ssr: false });
+const DashboardMessagesTab = dynamic(() => import("@/components/dashboard/DashboardMessagesTab"), { ssr: false });
+const DashboardSettingsTab = dynamic(() => import("@/components/dashboard/DashboardSettingsTab"), { ssr: false });
 const InvoiceReceiptModal = dynamic(() => import("@/components/InvoiceReceiptModal"), { ssr: false });
 const TransferStudentModal = dynamic(() => import("@/components/TransferStudentModal"), { ssr: false });
 const ExcelStudentImportModal = dynamic(() => import("@/components/ExcelStudentImportModal"), { ssr: false });
@@ -23,6 +28,7 @@ const StudentProfileModal = dynamic(() => import("@/components/StudentProfileMod
 const StudentBatchesModal = dynamic(() => import("@/components/students/StudentBatchesModal"), { ssr: false });
 const TemplateEditorModal = dynamic(() => import("@/components/TemplateEditorModal"), { ssr: false });
 const PlanUpgradeModal = dynamic(() => import("@/components/PlanUpgradeModal"), { ssr: false });
+const ReceptionPostersModal = dynamic(() => import("@/components/ReceptionPostersModal"), { ssr: false });
 const AttendanceAnalyticsView = dynamic(() => import("@/components/charts/AttendanceAnalyticsView"), { ssr: false });
 import { toast } from "@/components/Toast";
 import useDialogKeys from "@/components/ui/useDialogKeys";
@@ -30,9 +36,7 @@ import TablePager from "@/components/ui/TablePager";
 import HoldToConfirm from "@/components/ui/HoldToConfirm";
 import { formatCurrency, formatDate, getContrastInk } from "@/lib/utils";
 import { resolveEffectiveLimit, getEffectiveUsedForCurrentMonth } from "@/lib/quota.mjs";
-import FeePackagesPanel from "@/components/fees/FeePackagesPanel";
-import BatchMembersModal from "@/components/batches/BatchMembersModal";
-import RolloverPlanModal from "@/components/batches/RolloverPlanModal";
+import { sendMessagesInChunks } from "@/lib/chunkedSend.mjs";
 import { PACKAGE_PERIOD_SHORT_LABELS, gstPreviewFromRupees } from "@/lib/feePackages.mjs";
 import { PAYMENT_MODE_OPTIONS, formatPaymentModeLabel } from "@/lib/feeReceipt.mjs";
 import { INPUT_CLASS, SELECT_CLASS } from "@/lib/uiClasses.mjs";
@@ -46,7 +50,7 @@ import {
   Archive, RotateCcw, AlertTriangle, KeyRound, Sparkles, Sliders,
   Palette, Image as ImageIcon, Lock, ArrowUpDown,
   ArrowUp, ArrowDown, ChevronLeft, ChevronRight, FileSpreadsheet,
-  Filter, Calendar, RefreshCw, Download, TrendingUp, Copy, Check, Link2, MessageCircle, MoreHorizontal
+  Filter, Calendar, RefreshCw, Download, TrendingUp, Copy, Check, Link2, MessageCircle, MoreHorizontal, QrCode
 } from "lucide-react";
 
 const EMPTY_NEW_STUDENT = {
@@ -156,9 +160,14 @@ export default function InstituteAdminDashboard() {
   const [modalDocData, setModalDocData] = useState(null);
   const [modalDocType, setModalDocType] = useState("receipt");
   const [showExcelImportModal, setShowExcelImportModal] = useState(false);
+  const [showPostersModal, setShowPostersModal] = useState(false);
+  const [postersInitialTab, setPostersInitialTab] = useState("qr");
+  const [studentQuickFilter, setStudentQuickFilter] = useState("all"); // "all" | "unassigned" | "multi_batch" | "wa_paused" | "no_phone"
   const [selectedStudentForProfile, setSelectedStudentForProfile] = useState(null);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [sendingReminderId, setSendingReminderId] = useState(null);
+  const [remindingAllOverdue, setRemindingAllOverdue] = useState(false);
+  const [remindOverdueProgress, setRemindOverdueProgress] = useState("");
   const [cancellingInvoiceId, setCancellingInvoiceId] = useState(null);
   const [reversingPaymentId, setReversingPaymentId] = useState(null);
   const [confirmDialog, setConfirmDialog] = useState(null);
@@ -420,6 +429,7 @@ export default function InstituteAdminDashboard() {
     profileModalOpen ||
     showTemplateEditorModal ||
     showPlanUpgradeModal ||
+    showPostersModal ||
     Boolean(confirmDialog)
   );
 
@@ -470,7 +480,12 @@ export default function InstituteAdminDashboard() {
         dir: studentSortDir,
       });
       if (searchStudent.trim()) params.set("q", searchStudent.trim());
-      if (filterBatchId) params.set("batch_id", filterBatchId);
+      if (filterBatchId && studentQuickFilter !== "unassigned") {
+        params.set("batch_id", filterBatchId);
+      }
+      if (studentQuickFilter === "unassigned") {
+        params.set("unassigned", "1");
+      }
       const res = await fetch(`/api/students?${params.toString()}`);
       const json = await res.json();
       if (json.data) {
@@ -1514,9 +1529,21 @@ export default function InstituteAdminDashboard() {
           due_date: new Date().toISOString().split("T")[0],
         });
         fetchInvoices();
-        toast.success(
-          `Generated ${json.createdCount} fee invoices${isAll ? " across all active batches" : " for cohort"}!`
-        );
+        const skipped = Number(json.skippedDuplicateCount) || 0;
+        const created = Number(json.createdCount) || 0;
+        if (created === 0 && skipped > 0) {
+          toast.info(
+            `All ${skipped} student${skipped === 1 ? "" : "s"} already have this invoice (0 duplicates created).`
+          );
+        } else if (skipped > 0) {
+          toast.success(
+            `Generated ${created} fee invoice${created === 1 ? "" : "s"} (${skipped} already billed, skipped).`
+          );
+        } else {
+          toast.success(
+            `Generated ${created} fee invoice${created === 1 ? "" : "s"}${isAll ? " across all active batches" : " for cohort"}!`
+          );
+        }
       } else {
         toast.error(json.error || "Failed to generate bulk invoices");
       }
@@ -1722,6 +1749,102 @@ export default function InstituteAdminDashboard() {
     });
   }
 
+  async function executeRemindAllOverdue(targetInvoices) {
+    const remaining = Math.max(0, effectiveLimit - messagesUsedThisMonth);
+    const eligible = targetInvoices
+      .filter((inv) => inv.student?.guardian_phone)
+      .slice(0, remaining);
+
+    if (eligible.length === 0) {
+      toast.info(
+        remaining === 0
+          ? "WhatsApp quota reached. Top up or upgrade before sending reminders."
+          : "No overdue invoices have a guardian phone number."
+      );
+      return;
+    }
+
+    const recipients = eligible.map((inv) => {
+      const balancePaise = Math.max(0, Number(inv.amount_due) - Number(inv.amount_paid));
+      return {
+        student_id: inv.student_id,
+        student_name: inv.student?.full_name || "Student",
+        guardian_name: inv.student?.guardian_name || inv.student?.full_name || "Parent",
+        guardian_phone: inv.student.guardian_phone,
+        invoice_no: inv.invoice_no,
+        amount_due: formatCurrency(balancePaise),
+        due_date: formatDate(inv.due_date),
+      };
+    });
+
+    setRemindingAllOverdue(true);
+    setRemindOverdueProgress(`0/${recipients.length}`);
+    try {
+      const result = await sendMessagesInChunks({
+        templateKey: "fee_reminder",
+        recipients,
+        onProgress: ({ processed, total }) => {
+          setRemindOverdueProgress(`${processed}/${total}`);
+        },
+      });
+      if (result.usedThisMonth !== undefined && institute) {
+        setInstitute({ ...institute, messages_sent_this_month: result.usedThisMonth });
+      }
+      fetchMessageJobs();
+      if (result.success) {
+        toast.success(
+          `Overdue reminders finished: ${result.successCount} sent, ${result.failedCount} failed.`
+        );
+      } else {
+        toast.error(
+          `${result.partial ? `Sent ${result.successCount} before stopping: ` : ""}${result.error || "Failed to send overdue reminders"}`
+        );
+      }
+    } catch (err) {
+      toast.error(`Error: ${err.message}`);
+    } finally {
+      setRemindingAllOverdue(false);
+      setRemindOverdueProgress("");
+    }
+  }
+
+  function handleRemindAllOverdue() {
+    if (isQuotaReached) {
+      toast.info("WhatsApp quota reached. Upgrade or renew to send reminders.");
+      return;
+    }
+    const batchOverdue = feeFilterBatchId
+      ? overdueInvoices.filter((inv) => {
+          const opt = studentOptions.find((o) => String(o.id) === String(inv.student_id));
+          if (opt && Array.isArray(opt.batch_ids) && opt.batch_ids.length > 0) {
+            return opt.batch_ids.map(String).includes(String(feeFilterBatchId));
+          }
+          if (inv.student?.batch_id) return String(inv.student.batch_id) === String(feeFilterBatchId);
+          const bName = batches.find((b) => String(b.id) === String(feeFilterBatchId))?.name;
+          return Boolean(bName && inv.student?.batches?.name === bName);
+        })
+      : overdueInvoices;
+    const withPhone = batchOverdue.filter((inv) => inv.student?.guardian_phone);
+    if (withPhone.length === 0) {
+      toast.info("No overdue invoices with a guardian phone number found.");
+      return;
+    }
+    const remaining = Math.max(0, effectiveLimit - messagesUsedThisMonth);
+    const sendCount = Math.min(withPhone.length, remaining);
+    const cappedNote =
+      withPhone.length > remaining
+        ? ` Capped to ${sendCount} due to your remaining quota (${remaining} left).`
+        : "";
+    setConfirmDialog({
+      title: `Remind ${sendCount} overdue parent${sendCount === 1 ? "" : "s"}?`,
+      description: `Sends WhatsApp fee reminders in safe batches for ${sendCount} overdue invoice${sendCount === 1 ? "" : "s"}.${cappedNote}`,
+      confirmLabel: `Remind ${sendCount}`,
+      danger: false,
+      holdToConfirm: false,
+      onConfirm: () => executeRemindAllOverdue(withPhone),
+    });
+  }
+
   // --- Handlers: Settings & Branding ---
   async function handleSaveSettings(e) {
     e.preventDefault();
@@ -1916,7 +2039,7 @@ export default function InstituteAdminDashboard() {
   // Reset student pagination when filters change
   useEffect(() => {
     setStudentPage(1);
-  }, [searchStudent, filterBatchId, showArchivedStudents, studentSortField, studentSortDir]);
+  }, [searchStudent, filterBatchId, showArchivedStudents, studentSortField, studentSortDir, studentQuickFilter]);
 
   // Search, filter, sort and paging run on the server; the roster never has to
   // be loaded whole just to show 25 rows.
@@ -1932,6 +2055,7 @@ export default function InstituteAdminDashboard() {
     showArchivedStudents,
     studentSortField,
     studentSortDir,
+    studentQuickFilter,
   ]);
 
   useEffect(() => {
@@ -2172,18 +2296,31 @@ export default function InstituteAdminDashboard() {
           </button>
 
           {institute?.slug && (
-            <button
-              type="button"
-              onClick={handleCopyAdmitLink}
-              className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-md border border-light/10 px-3 text-[11px] font-medium text-light hover:bg-surface-2"
-            >
-              <span className="tnum truncate">/admit/{institute.slug}</span>
-              {copiedAdmitLink ? (
-                <Check className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
-              ) : (
-                <Copy className="h-3.5 w-3.5 shrink-0 text-light-muted" aria-hidden="true" />
-              )}
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={handleCopyAdmitLink}
+                className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-md border border-light/10 px-3 text-[11px] font-medium text-light hover:bg-surface-2"
+              >
+                <span className="tnum truncate">/admit/{institute.slug}</span>
+                {copiedAdmitLink ? (
+                  <Check className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5 shrink-0 text-light-muted" aria-hidden="true" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setPostersInitialTab("qr");
+                  setShowPostersModal(true);
+                }}
+                className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-md border border-light/10 px-3 text-[11px] font-medium text-light hover:bg-surface-2"
+              >
+                <span className="truncate">Reception QR &amp; Guide</span>
+                <QrCode className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+              </button>
+            </>
           )}
         </>
       }
@@ -2229,10 +2366,16 @@ export default function InstituteAdminDashboard() {
                 onUpgrade={() => setShowPlanUpgradeModal(true)}
               />
 
-              {!activeBatchList.length && (
+              {(!activeBatchList.length || rosterTotal === 0) && (
                 <FirstRunSetup
+                  hasBatches={activeBatchList.length > 0}
                   onBatchCreated={() => fetchBatches(showArchivedBatches)}
                   onNavigate={(tab) => setActiveTab(tab)}
+                  onOpenExcelImport={() => setShowExcelImportModal(true)}
+                  onOpenPosters={() => {
+                    setPostersInitialTab("qr");
+                    setShowPostersModal(true);
+                  }}
                 />
               )}
 
@@ -2498,14 +2641,27 @@ export default function InstituteAdminDashboard() {
                 actions={
                   <>
                     {institute?.slug && (
-                      <button
-                        type="button"
-                        onClick={handleCopyAdmitLink}
-                        className="btn-secondary"
-                      >
-                        {copiedAdmitLink ? <Check className="h-4 w-4 text-accent" aria-hidden="true" /> : <Copy className="h-4 w-4 text-light-muted" aria-hidden="true" />}
-                        <span className="tnum">/admit/{institute.slug}</span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleCopyAdmitLink}
+                          className="btn-secondary"
+                        >
+                          {copiedAdmitLink ? <Check className="h-4 w-4 text-accent" aria-hidden="true" /> : <Copy className="h-4 w-4 text-light-muted" aria-hidden="true" />}
+                          <span className="tnum">/admit/{institute.slug}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPostersInitialTab("qr");
+                            setShowPostersModal(true);
+                          }}
+                          className="btn-secondary"
+                        >
+                          <QrCode className="h-4 w-4 text-accent" aria-hidden="true" />
+                          <span>QR &amp; Parent Guide</span>
+                        </button>
+                      </>
                     )}
 
                     <label className="flex min-h-[44px] cursor-pointer items-center gap-2 px-1 text-xs text-light-muted">
@@ -2737,6 +2893,56 @@ export default function InstituteAdminDashboard() {
                 </label>
               </div>
 
+              {/* One-tap Roster Clarity Filter Pills */}
+              {(() => {
+                const multiCountOnPage = students.filter(
+                  (s) => (Array.isArray(s.batch_names) ? s.batch_names.length : 0) >= 2
+                ).length;
+                const pausedCountOnPage = students.filter((s) => Boolean(s.whatsapp_opted_out)).length;
+                const noPhoneCountOnPage = students.filter(
+                  (s) => !String(s.guardian_phone || "").trim()
+                ).length;
+                const pills = [
+                  { id: "all", label: "All", count: rosterTotal },
+                  { id: "unassigned", label: "Unassigned", count: unassignedTotal },
+                  { id: "multi_batch", label: "Multi-Batch", count: multiCountOnPage },
+                  { id: "wa_paused", label: "WA Paused (STOP)", count: pausedCountOnPage },
+                  { id: "no_phone", label: "No Phone", count: noPhoneCountOnPage },
+                ];
+                return (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {pills.map((pill) => {
+                      const active = studentQuickFilter === pill.id;
+                      const warn =
+                        (pill.id === "unassigned" || pill.id === "wa_paused" || pill.id === "no_phone") &&
+                        pill.count > 0;
+                      return (
+                        <button
+                          key={pill.id}
+                          type="button"
+                          onClick={() => {
+                            setStudentQuickFilter(pill.id);
+                            if (pill.id === "unassigned") setFilterBatchId("");
+                          }}
+                          className={`min-h-[38px] rounded-full border px-3 text-xs font-semibold inline-flex items-center gap-1.5 ${
+                            active
+                              ? "border-accent bg-accent text-deep"
+                              : warn
+                              ? "border-amber-500/35 bg-amber-500/10 text-amber-200 hover:border-amber-400"
+                              : "border-light/15 bg-surface-1 text-light-muted hover:text-light hover:border-light/30"
+                          }`}
+                        >
+                          <span>{pill.label}</span>
+                          <span className={`tnum ${active ? "opacity-80" : "opacity-75"}`}>
+                            {pill.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+
               <UsageBanners
                 trialState={trialState}
                 isQuotaReached={isQuotaReached}
@@ -2801,8 +3007,18 @@ export default function InstituteAdminDashboard() {
                     No students found matching your criteria.
                   </div>
                 ) : (
-                  students.map(s => {
+                  students.filter(s => {
+                    if (studentQuickFilter === "multi_batch") return (Array.isArray(s.batch_names) ? s.batch_names.length : 0) >= 2;
+                    if (studentQuickFilter === "wa_paused") return Boolean(s.whatsapp_opted_out);
+                    if (studentQuickFilter === "no_phone") return !String(s.guardian_phone || "").trim();
+                    return true;
+                  }).map(s => {
                     const isArchived = Boolean(s.deleted_at);
+                    const batchList = Array.isArray(s.batch_names) && s.batch_names.length > 0
+                      ? s.batch_names
+                      : s.batches?.name
+                      ? [s.batches.name]
+                      : [];
                     return (
                       <div
                         key={s.id}
@@ -2822,10 +3038,34 @@ export default function InstituteAdminDashboard() {
                             >
                               {s.full_name}
                             </button>
-                            <div className="text-xs text-light-muted mt-0.5 flex flex-wrap items-center gap-2">
+                            <div className="text-xs text-light-muted mt-0.5 flex flex-wrap items-center gap-1.5">
                               <span className="tnum">Roll: {s.roll_no || "-"}</span>
                               <span>·</span>
-                              <span>{s.batch_names?.length ? s.batch_names.join(", ") : s.batches?.name || "General"}</span>
+                              {batchList.length === 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => openStudentBatches(s)}
+                                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold border border-amber-500/35 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                                >
+                                  Unassigned · Assign
+                                </button>
+                              ) : (
+                                <>
+                                  {batchList.map((bName) => (
+                                    <span
+                                      key={bName}
+                                      className="inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-medium bg-surface-2 border border-light/10 text-light"
+                                    >
+                                      {bName}
+                                    </span>
+                                  ))}
+                                  {batchList.length >= 2 && (
+                                    <span className="text-[10px] font-semibold text-accent">
+                                      Multi ({batchList.length})
+                                    </span>
+                                  )}
+                                </>
+                              )}
                             </div>
                           </div>
                           {isArchived && (
@@ -2965,8 +3205,18 @@ export default function InstituteAdminDashboard() {
                           </td>
                         </tr>
                       ) : (
-                        students.map(s => {
+                        students.filter(s => {
+                          if (studentQuickFilter === "multi_batch") return (Array.isArray(s.batch_names) ? s.batch_names.length : 0) >= 2;
+                          if (studentQuickFilter === "wa_paused") return Boolean(s.whatsapp_opted_out);
+                          if (studentQuickFilter === "no_phone") return !String(s.guardian_phone || "").trim();
+                          return true;
+                        }).map(s => {
                           const isArchived = Boolean(s.deleted_at);
+                          const batchList = Array.isArray(s.batch_names) && s.batch_names.length > 0
+                            ? s.batch_names
+                            : s.batches?.name
+                            ? [s.batches.name]
+                            : [];
                           return (
                             <tr
                               key={s.id}
@@ -2996,7 +3246,32 @@ export default function InstituteAdminDashboard() {
                                 </div>
                               </td>
                               <td className="px-4 py-3 text-[13px] text-light">
-                                {s.batch_names?.length ? s.batch_names.join(", ") : s.batches?.name || "General"}
+                                {batchList.length === 0 ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => openStudentBatches(s)}
+                                    className="inline-flex min-h-[32px] items-center gap-1 rounded px-2 py-0.5 text-[11px] font-semibold border border-amber-500/35 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25"
+                                    title="Assign this student to one or more batches"
+                                  >
+                                    Unassigned · Assign
+                                  </button>
+                                ) : (
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    {batchList.map((bName) => (
+                                      <span
+                                        key={bName}
+                                        className="inline-flex items-center rounded px-2 py-0.5 text-[11px] font-medium bg-surface-2 border border-light/10 text-light"
+                                      >
+                                        {bName}
+                                      </span>
+                                    ))}
+                                    {batchList.length >= 2 && (
+                                      <span className="text-[10px] font-semibold text-accent whitespace-nowrap">
+                                        Multi ({batchList.length})
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
                               </td>
                               <td className="tnum px-4 py-3 text-[13px] text-light-muted">
                                 <div className="flex flex-wrap items-center gap-2">
@@ -3403,6 +3678,68 @@ export default function InstituteAdminDashboard() {
                 gstActive={gstActive}
                 gstRate={gstRate}
               />
+
+              {/* Dedicated Fee Defaulters Action Queue */}
+              {overdueInvoices.length > 0 && (() => {
+                const scopedOverdue = feeFilterBatchId
+                  ? overdueInvoices.filter((inv) => {
+                      const opt = studentOptions.find((o) => String(o.id) === String(inv.student_id));
+                      if (opt && Array.isArray(opt.batch_ids) && opt.batch_ids.length > 0) {
+                        return opt.batch_ids.map(String).includes(String(feeFilterBatchId));
+                      }
+                      if (inv.student?.batch_id) return String(inv.student.batch_id) === String(feeFilterBatchId);
+                      const bName = batches.find((b) => String(b.id) === String(feeFilterBatchId))?.name;
+                      return Boolean(bName && inv.student?.batches?.name === bName);
+                    })
+                  : overdueInvoices;
+                const scopedBalance = scopedOverdue.reduce(
+                  (sum, inv) => sum + Math.max(0, Number(inv.amount_due) - Number(inv.amount_paid)),
+                  0
+                );
+                if (scopedOverdue.length === 0) return null;
+                const showingDefaulters = feeFilterStatus === "overdue";
+                return (
+                  <div className="rounded-lg border border-danger/30 bg-danger-soft/60 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-danger">
+                        Fee Defaulters Queue
+                      </p>
+                      <p className="text-sm text-light mt-0.5 tnum">
+                        <strong>{scopedOverdue.length}</strong> overdue invoice{scopedOverdue.length === 1 ? "" : "s"} totaling{" "}
+                        <strong>{formatCurrency(scopedBalance)}</strong>
+                        {feeFilterBatchId ? " in selected batch" : ""}.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFeeFilterStatus(showingDefaulters ? "" : "overdue");
+                          setInvoicePage(1);
+                        }}
+                        className="min-h-[44px] px-4 rounded-md border border-light/20 bg-deep text-xs font-semibold text-light hover:bg-surface-2"
+                      >
+                        {showingDefaulters ? "Show All Invoices" : "View Defaulters"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleRemindAllOverdue}
+                        disabled={remindingAllOverdue || isQuotaReached}
+                        className="min-h-[44px] px-4 rounded-md bg-light text-deep text-xs font-semibold inline-flex items-center gap-1.5 hover:bg-light/90 disabled:opacity-50"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        <span>
+                          {remindingAllOverdue
+                            ? `Sending ${remindOverdueProgress}`
+                            : isQuotaReached
+                            ? "Quota Reached"
+                            : "Remind All Overdue"}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* Filter Bar: Batch & Status */}
               <div className="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3 bg-surface-1 p-3.5 rounded-lg border border-light/10">
@@ -3885,897 +4222,67 @@ export default function InstituteAdminDashboard() {
           {/* TAB 6: WHATSAPP DISPATCH OUTBOX & USAGE METER                */}
           {/* ============================================================ */}
           {activeTab === "messages" && (
-            <div className="space-y-6 fade-in">
-              <PageHeader
-                eyebrow="Messages"
-                title="Messages"
-                sentence="Track WhatsApp delivery jobs, manage utility templates, and monitor your yearly credit allowance."
-              />
-
-              {/* Yearly Credit Governance Meter */}
-              <div className="p-5 sm:p-6 panel space-y-4">
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-md bg-accent-soft text-light border border-accent/20 flex items-center justify-center shrink-0">
-                      <MessageSquare className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <h2 className="text-[22px] sm:text-[26px] font-extrabold tracking-[-0.02em] text-light">
-                        Yearly WhatsApp Credits &amp; Usage
-                      </h2>
-                      <p className="text-xs text-light-muted">
-                        Tier:{" "}
-                        <span className="capitalize font-semibold text-light">
-                          {institute?.plan_tier || "Starter"} Plan
-                        </span>
-                        {institute?.msg_limit_override !== null && institute?.msg_limit_override !== undefined && (
-                          <span className="text-light-subtle ml-1">(Custom cap)</span>
-                        )}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
-                    <div className="sm:text-right">
-                      <div className="tnum text-sm font-semibold text-light tnum">
-                        {messagesUsedThisMonth.toLocaleString()} /{" "}
-                        {effectiveLimit === 0 ? "0 credits (Paused)" : `${effectiveLimit.toLocaleString()} credits`}
-                      </div>
-                      <div className="text-[11px] text-light-muted tnum">
-                        {effectiveLimit > 0 ? `${usagePercentage}% utilized this cycle` : "Outbound messaging paused"}
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowPlanUpgradeModal(true)}
-                      className="px-3.5 min-h-[44px] bg-light hover:bg-light/90 text-deep text-xs font-semibold rounded-md inline-flex items-center gap-1.5"
-                    >
-                      <Sparkles className="w-3.5 h-3.5 text-deep/70" />
-                      <span>Request More Credits</span>
-                    </button>
-                  </div>
-                </div>
-
-                {effectiveLimit > 0 && (
-                  <div className="w-full bg-surface-2 rounded-full h-2 overflow-hidden border border-light/10">
-                    <div
-                      className={`h-full w-full origin-left transition-transform duration-300 ${usageBarColor}`}
-                      style={{ transform: `scaleX(${Math.max(0, Math.min(1, usagePercentage / 100))})` }}
-                    />
-                  </div>
-                )}
-
-                {usagePercentage >= 80 && (
-                  <div
-                    className={`p-3.5 rounded-md border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
-                      isQuotaReached
-                        ? "bg-danger-soft/50 border-danger/25 text-danger"
-                        : "bg-surface-2/60 border-light-muted/25 text-light-muted"
-                    }`}
-                  >
-                    <div className="flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 shrink-0" />
-                      <span>
-                        {isQuotaReached
-                          ? "You have reached your yearly WhatsApp credit limit. Outbound notifications are temporarily paused."
-                          : `You have used ${usagePercentage}% of your yearly credit allowance (${Math.max(
-                              0,
-                              effectiveLimit - messagesUsedThisMonth
-                            ).toLocaleString("en-IN")} credits left). Request extra credits to avoid disruption.`}
-                      </span>
-                    </div>
-                    <a
-                      href={`mailto:${supportEmail}?subject=WhatsApp Allowance Request - ${institute?.name}`}
-                      className="underline font-semibold hover:opacity-80 text-xs shrink-0"
-                    >
-                      Contact Account Manager
-                    </a>
-                  </div>
-                )}
-              </div>
-
-              {/* Outbox Header */}
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 pb-2 border-b border-light/10">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">Messages</p><h2 className="mt-1 text-[34px] font-extrabold leading-[1.04] tracking-[-0.03em] text-light sm:text-[52px]">Messages</h2>
-                  <p className="mt-1 text-sm leading-relaxed text-light-muted">
-                    Auditable dispatch log of marks updates, absence alerts, and fee reminders
-                  </p>
-                </div>
-                <span className="text-xs text-light-muted">
-                  Announcements are paused. Only utility templates are available.
-                </span>
-              </div>
-
-              <TablePager
-                page={safeJobPage}
-                pageSize={JOBS_PER_PAGE}
-                total={messageJobs.length}
-                onChange={setJobPage}
-                noun="messages"
-              />
-
-              {/* Mobile Outbox Cards */}
-              <div className="md:hidden space-y-3">
-                {messageJobs.length === 0 ? (
-                  <div className="panel py-8 text-center text-light-muted text-xs">
-                    No WhatsApp message jobs recorded yet.
-                  </div>
-                ) : (
-                  paginatedJobs.map(job => (
-                    <div
-                      key={job.id}
-                      className="bg-surface-1 border border-light/10 border-l-[3px] border-l-accent rounded-[10px] p-4 space-y-2"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="tnum min-w-0 truncate text-xs font-semibold text-light">
-                          {job.template_key}
-                        </span>
-                        <span className="shrink-0 px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase bg-accent-soft text-light">
-                          {job.status}
-                        </span>
-                      </div>
-                      {job.kind === "broadcast" && job.body ? (
-                        <p className="truncate text-[11px] text-light-muted">{job.body}</p>
-                      ) : null}
-                      <div className="flex items-center justify-between text-xs text-light-muted tnum">
-                        <span>{formatDate(job.created_at)}</span>
-                        <span>
-                          <strong className="text-light">{job.success_count}</strong> /{" "}
-                          <strong className="text-danger">{job.failed_count}</strong> ({job.total_count})
-                        </span>
-                      </div>
-                      <div className="text-xs text-light-muted">
-                        Dispatched by: <span className="text-light font-medium">{job.creator?.full_name || "Admin"}</span>
-                      </div>
-                      {job.failed_count > 0 && job.can_retry !== false && (
-                        <button
-                          type="button"
-                          onClick={() => handleRetryJob(job)}
-                          disabled={retryingJobId === job.id}
-                          className="w-full min-h-[44px] bg-deep hover:bg-surface-2 text-light border border-light/20 text-xs font-medium rounded-md inline-flex items-center justify-center gap-1 disabled:opacity-50"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5 text-light" />
-                          <span>{retryingJobId === job.id ? "Retrying..." : `Retry ${job.failed_count} failed`}</span>
-                        </button>
-                      )}
-                    </div>
-                  ))
-                )}
-              </div>
-
-              {/* Desktop Outbox Table */}
-              <div className="hidden md:block panel overflow-hidden">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm border-collapse">
-                    <thead className="bg-surface-2 text-light-muted text-[11px] uppercase tracking-wider font-semibold border-b border-light/10">
-                      <tr>
-                        <th className="py-3 px-4">Date</th>
-                        <th className="py-3 px-4">Template</th>
-                        <th className="py-3 px-4 text-center">Status</th>
-                        <th className="py-3 px-4 text-center">Success / Failed</th>
-                        <th className="py-3 px-4">Dispatched By</th>
-                        <th className="py-3 px-4 text-right">Recovery</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-light/10">
-                      {messageJobs.length === 0 ? (
-                        <tr>
-                          <td colSpan={6} className="py-10 text-center text-light-muted text-xs">
-                            No WhatsApp message jobs recorded yet.
-                          </td>
-                        </tr>
-                      ) : (
-                        paginatedJobs.map(job => (
-                          <tr key={job.id} className="hover:bg-surface-2">
-                            <td className="py-3 px-4 text-xs tnum text-light-muted tnum">
-                              {formatDate(job.created_at)}
-                            </td>
-                            <td className="py-3 px-4">
-                              <div className="tnum text-xs font-semibold text-light">
-                                {job.template_key}
-                              </div>
-                              {job.kind === "broadcast" && job.body ? (
-                                <div className="mt-0.5 max-w-[260px] truncate text-[11px] text-light-muted">
-                                  {job.body}
-                                </div>
-                              ) : null}
-                            </td>
-                            <td className="py-3 px-4 text-center">
-                              <span className="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-semibold uppercase bg-accent-soft text-light">
-                                {job.status}
-                              </span>
-                            </td>
-                            <td className="py-3 px-4 text-center tnum text-xs">
-                              <span className="text-light font-semibold">{job.success_count}</span>
-                              {" / "}
-                              <span className="text-danger font-semibold">{job.failed_count}</span>
-                              <span className="text-light-subtle"> ({job.total_count} total)</span>
-                            </td>
-                            <td className="py-3 px-4 text-xs text-light">
-                              {job.creator?.full_name || "Admin"}
-                            </td>
-                            <td className="py-3 px-4 text-right whitespace-nowrap">
-                              {job.failed_count > 0 && job.can_retry !== false ? (
-                                <button
-                                  type="button"
-                                  onClick={() => handleRetryJob(job)}
-                                  disabled={retryingJobId === job.id}
-                                  className="px-3 min-h-[44px] bg-deep hover:bg-surface-2 text-light border border-light/20 text-xs font-medium rounded-md inline-flex items-center gap-1 disabled:opacity-50"
-                                  title="Re-send only the failed recipients"
-                                >
-                                  <RefreshCw className="w-3.5 h-3.5 text-light" />
-                                  <span>{retryingJobId === job.id ? "Retrying..." : `Retry ${job.failed_count}`}</span>
-                                </button>
-                              ) : job.failed_count > 0 ? (
-                                <span className="text-[11px] text-danger">Partial broadcast</span>
-                              ) : (
-                                <span className="text-[11px] text-light-subtle">All delivered</span>
-                              )}
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
+            <DashboardMessagesTab
+              institute={institute}
+              messagesUsedThisMonth={messagesUsedThisMonth}
+              effectiveLimit={effectiveLimit}
+              usagePercentage={usagePercentage}
+              usageBarColor={usageBarColor}
+              isQuotaReached={isQuotaReached}
+              supportEmail={supportEmail}
+              messageJobs={messageJobs}
+              paginatedJobs={paginatedJobs}
+              safeJobPage={safeJobPage}
+              jobsPerPage={JOBS_PER_PAGE}
+              retryingJobId={retryingJobId}
+              onChangeJobPage={setJobPage}
+              onRetryJob={handleRetryJob}
+              onOpenUpgrade={() => setShowPlanUpgradeModal(true)}
+            />
           )}
 
           {/* ============================================================ */}
           {/* TAB 7: INSTITUTE SETTINGS & 2-SLOT BRANDING                  */}
           {/* ============================================================ */}
           {activeTab === "settings" && (
-            <div className="space-y-6 fade-in">
-              <PageHeader
-                eyebrow="Settings"
-                title="Settings"
-                sentence="Manage campus particulars, 2-slot letterhead branding, fee autopilot, account security, and WhatsApp connectivity."
-              />
-
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                {/* Column 1: Basic Info & Automations */}
-                <div className="space-y-6">
-                  {/* Card 1: Basic Info */}
-                  <div className="panel p-5 sm:p-6 space-y-4">
-                    <h3 className="text-xs font-semibold text-light uppercase tracking-wider flex items-center gap-2">
-                      <School className="w-4 h-4 text-light" />
-                      <span>Basic Campus Information</span>
-                    </h3>
-
-                    <form onSubmit={handleSaveSettings} className="space-y-4">
-                      <div>
-                        <label htmlFor="settings-institute-name" className="block text-xs font-medium text-light-muted mb-1">
-                          Institute Display Name
-                        </label>
-                        <input
-                          id="settings-institute-name"
-                          type="text"
-                          value={settingsForm.name}
-                          onChange={e => setSettingsForm({ ...settingsForm, name: e.target.value })}
-                          className={INPUT_CLASS}
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label htmlFor="settings-contact-phone" className="block text-xs font-medium text-light-muted mb-1">
-                            Contact Phone
-                          </label>
-                          <input
-                            id="settings-contact-phone"
-                            type="text"
-                            value={settingsForm.contact_phone}
-                            onChange={e => setSettingsForm({ ...settingsForm, contact_phone: e.target.value })}
-                            placeholder="+91 9876543210"
-                            className={INPUT_CLASS}
-                          />
-                        </div>
-                        <div>
-                          <label htmlFor="settings-campus-address" className="block text-xs font-medium text-light-muted mb-1">
-                            Campus Address
-                          </label>
-                          <input
-                            id="settings-campus-address"
-                            type="text"
-                            value={settingsForm.address}
-                            onChange={e => setSettingsForm({ ...settingsForm, address: e.target.value })}
-                            placeholder="MG Road, City"
-                            className={INPUT_CLASS}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label htmlFor="settings-invoice-prefix" className="block text-xs font-medium text-light-muted mb-1">
-                            Invoice Prefix
-                          </label>
-                          <input
-                            id="settings-invoice-prefix"
-                            type="text"
-                            value={settingsForm.invoice_prefix}
-                            onChange={e => setSettingsForm({ ...settingsForm, invoice_prefix: e.target.value.toUpperCase() })}
-                            className={`${INPUT_CLASS} tnum`}
-                          />
-                        </div>
-                        <div>
-                          <label htmlFor="settings-receipt-prefix" className="block text-xs font-medium text-light-muted mb-1">
-                            Receipt Prefix
-                          </label>
-                          <input
-                            id="settings-receipt-prefix"
-                            type="text"
-                            value={settingsForm.receipt_prefix}
-                            onChange={e => setSettingsForm({ ...settingsForm, receipt_prefix: e.target.value.toUpperCase() })}
-                            className={`${INPUT_CLASS} tnum`}
-                          />
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label htmlFor="settings-gstin" className="block text-xs font-medium text-light-muted mb-1">
-                            GSTIN
-                          </label>
-                          <input
-                            id="settings-gstin"
-                            type="text"
-                            maxLength={15}
-                            value={settingsForm.gstin}
-                            onChange={e => setSettingsForm({ ...settingsForm, gstin: e.target.value.toUpperCase() })}
-                            placeholder="27AABCU9603R1ZM"
-                            className={`${INPUT_CLASS} tnum`}
-                          />
-                        </div>
-                        <div>
-                          <label htmlFor="settings-gst-rate" className="block text-xs font-medium text-light-muted mb-1">
-                            GST Rate (%)
-                          </label>
-                          <input
-                            id="settings-gst-rate"
-                            type="number"
-                            min="0"
-                            max="100"
-                            step="0.01"
-                            value={settingsForm.gst_rate_percent}
-                            onChange={e => setSettingsForm({ ...settingsForm, gst_rate_percent: e.target.value })}
-                            className={`${INPUT_CLASS} tnum`}
-                          />
-                        </div>
-                      </div>
-                      <p className="text-[11px] text-light-muted leading-snug">
-                        Add a GSTIN and every invoice adds GST at this rate automatically. Leave it blank and invoices carry no tax line at all.
-                      </p>
-
-                      <button
-                        type="submit"
-                        disabled={isSavingSettings}
-                        className="w-full min-h-[44px] bg-light hover:bg-light/90 disabled:opacity-50 text-deep font-semibold rounded-md text-xs"
-                      >
-                        {isSavingSettings ? "Saving Info..." : "Save Campus Details"}
-                      </button>
-                    </form>
-                  </div>
-
-                  {/* Card: Account security & full data export */}
-                  <div className="panel p-5 sm:p-6 space-y-4">
-                    <h3 className="text-xs font-semibold text-light uppercase tracking-wider flex items-center gap-2">
-                      <KeyRound className="w-4 h-4 text-light" />
-                      <span>Account &amp; Security</span>
-                    </h3>
-
-                    <form onSubmit={handleChangePassword} className="space-y-3">
-                      <div>
-                        <label htmlFor="settings-current-password" className="block text-xs font-medium text-light-muted mb-1">
-                          Current Password
-                        </label>
-                        <input
-                          id="settings-current-password"
-                          type="password"
-                          autoComplete="current-password"
-                          value={passwordForm.current_password}
-                          onChange={e => setPasswordForm({ ...passwordForm, current_password: e.target.value })}
-                          className={INPUT_CLASS}
-                          required
-                        />
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div>
-                          <label htmlFor="settings-new-password" className="block text-xs font-medium text-light-muted mb-1">
-                            New Password
-                          </label>
-                          <input
-                            id="settings-new-password"
-                            type="password"
-                            autoComplete="new-password"
-                            minLength={8}
-                            value={passwordForm.new_password}
-                            onChange={e => setPasswordForm({ ...passwordForm, new_password: e.target.value })}
-                            className={INPUT_CLASS}
-                            required
-                          />
-                        </div>
-                        <div>
-                          <label htmlFor="settings-confirm-password" className="block text-xs font-medium text-light-muted mb-1">
-                            Confirm New Password
-                          </label>
-                          <input
-                            id="settings-confirm-password"
-                            type="password"
-                            autoComplete="new-password"
-                            minLength={8}
-                            value={passwordForm.confirm_password}
-                            onChange={e => setPasswordForm({ ...passwordForm, confirm_password: e.target.value })}
-                            className={INPUT_CLASS}
-                            required
-                          />
-                        </div>
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={changingPassword}
-                        className="w-full min-h-[44px] bg-deep hover:bg-surface-2 text-light font-semibold rounded-md text-xs border border-light/20 disabled:opacity-50"
-                      >
-                        {changingPassword ? "Updating..." : "Update Password"}
-                      </button>
-
-                      <p className="text-[11px] text-light-subtle">
-                        Forgot it entirely? Sign out and use{" "}
-                        <a href="/forgot-password" className="underline font-medium text-light-muted hover:text-light">
-                          the reset link
-                        </a>{" "}
-                        on the login screen.
-                      </p>
-                    </form>
-
-                    <div className="border-t border-light/10 pt-4 space-y-2">
-                      <div className="text-xs font-semibold text-light">Full data export</div>
-                      <p className="text-[11px] text-light-muted leading-relaxed">
-                        One workbook with students, batches, staff, invoices, receipts, dispatch history and activity. Use it for an offline backup or when closing the account.
-                      </p>
-                      <a
-                        href="/api/institutes/export"
-                        download
-                        className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-surface-1 hover:bg-surface-2 text-light text-xs font-semibold rounded-md border border-light/20"
-                      >
-                        <Download className="w-3.5 h-3.5 text-light" />
-                        <span>Download all institute data</span>
-                      </a>
-                    </div>
-                  </div>
-
-                  {/* Setup checklist recovery: dismissal is not permanent */}
-                  <div className="panel p-5 sm:p-6 space-y-3">
-                    <h3 className="text-xs font-semibold text-light uppercase tracking-wider flex items-center gap-2">
-                      <Sparkles className="w-4 h-4 text-light" />
-                      <span>Setup Checklist</span>
-                    </h3>
-                    <p className="text-xs text-light-muted leading-relaxed">
-                      {institute?.onboarding_dismissed_at
-                        ? "The guided setup path is hidden. Bring it back to finish branding, WhatsApp verification, batches, students and invoicing."
-                        : "The guided setup path is currently visible on Overview."}
-                    </p>
-                    <button
-                      type="button"
-                      onClick={handleRestoreChecklist}
-                      disabled={restoringChecklist}
-                      className="inline-flex items-center gap-1.5 px-3 min-h-[44px] bg-deep hover:bg-surface-2 text-light text-xs font-semibold rounded-md border border-light/20 disabled:opacity-50"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5 text-light" />
-                      <span>{restoringChecklist ? "Restoring..." : "Show setup checklist"}</span>
-                    </button>
-                  </div>
-
-                  {/* Card 2: Automations (Fee Reminder Autopilot) */}
-                  <div className="panel p-5 sm:p-6 space-y-4">
-                    <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-2">
-                        <Sparkles className="w-4 h-4 text-light" />
-                        <h3 className="text-xs font-semibold text-light uppercase tracking-wider">
-                          Fee Reminder Autopilot
-                        </h3>
-                      </div>
-
-                      <ToggleSquash
-                        checked={feeAutopilot}
-                        onChange={handleToggleAutopilot}
-                        disabled={isUpdatingAutopilot}
-                        label="Fee reminder autopilot"
-                      />
-                    </div>
-
-                    <p className="text-xs text-light-muted leading-relaxed">
-                      Automatically dispatches WhatsApp fee reminders to guardians{" "}
-                      <strong className="text-light">7 days before</strong>,{" "}
-                      <strong className="text-light">2 days before</strong>, and{" "}
-                      <strong className="text-light">on the due date</strong> at 12:00 PM IST.
-                    </p>
-
-                    <div className="p-3 bg-deep rounded-md border border-light/10 text-xs text-light-muted flex items-center gap-2">
-                      <CheckCircle2 className={`w-4 h-4 shrink-0 ${feeAutopilot ? "text-light" : "text-light-subtle"}`} />
-                      <span>
-                        {feeAutopilot
-                          ? "Autopilot Active: Scheduled daily at 12:00 PM IST."
-                          : "Autopilot Paused: Manual 'Reminder' dispatch only."}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Column 2: 2-Slot White-Label Branding & WhatsApp Health */}
-                <div className="space-y-6">
-                  {/* Card 3: 2-Slot White-Label Branding */}
-                  <div className="panel p-5 sm:p-6 space-y-4">
-                    <h3 className="text-xs font-semibold text-light uppercase tracking-wider flex items-center gap-2">
-                      <Palette className="w-4 h-4 text-light" />
-                      <span>2-Slot White-Label Stationery</span>
-                    </h3>
-                    <p className="text-xs text-light-muted leading-relaxed">
-                      Configure your official crest logo and primary accent ink. Both propagate automatically to A4 fee receipts, academic report cards, and your public admission page.
-                    </p>
-
-                    {/* Live Letterhead Preview */}
-                    <div className="p-3.5 bg-deep border border-light/10 rounded-md">
-                      <div className="text-[11px] uppercase tracking-[0.12em] text-light-subtle mb-2">
-                        Live Letterhead Preview
-                      </div>
-                      <div
-                        className="sheet-scope rounded border border-black/10 border-t-4 bg-white p-3.5 text-[#0B0F0F] flex items-center justify-between gap-3"
-                        style={{ borderTopColor: bannerColor }}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          {logoPreview ? (
-                            <img
-                              src={logoPreview}
-                              alt="Institute Crest Preview"
-                              className="h-9 w-9 object-contain rounded border border-black/10 bg-white p-0.5 shrink-0"
-                            />
-                          ) : (
-                            <div
-                              className="h-9 w-9 rounded flex items-center justify-center font-extrabold tracking-[-0.02em] text-base shrink-0"
-                              style={{ backgroundColor: bannerColor, color: getContrastInk(bannerColor) }}
-                            >
-                              {(settingsForm.name || institute?.name || "I")[0].toUpperCase()}
-                            </div>
-                          )}
-                          <div className="min-w-0">
-                            <div className="truncate text-sm font-extrabold tracking-[-0.02em] text-[#0B0F0F]">
-                              {settingsForm.name || institute?.name || "Your Institute Name"}
-                            </div>
-                            <div className="truncate text-[11px] text-[#4B5350]">
-                              {settingsForm.address || "Campus Stationery Header"}
-                            </div>
-                          </div>
-                        </div>
-                        <span
-                          className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-semibold uppercase tracking-[0.06em]"
-                          style={{ backgroundColor: bannerColor, color: getContrastInk(bannerColor) }}
-                        >
-                          Receipt
-                        </span>
-                      </div>
-                    </div>
-
-                    <form onSubmit={handleSaveBranding} className="space-y-4">
-                      {/* Slot 1: Logo Dropzone & Preview */}
-                      <div>
-                        <label htmlFor="logo-upload" className="block text-xs font-medium text-light-muted mb-1.5">
-                          Slot 1: Institute Crest / Logo
-                        </label>
-                        <div className="flex items-center gap-4">
-                          <div
-                            className="w-16 h-16 rounded-md border-2 border-dashed flex items-center justify-center overflow-hidden bg-deep shrink-0"
-                            style={{ borderColor: bannerColor }}
-                          >
-                            {logoPreview ? (
-                              <img src={logoPreview} alt="Logo" className="w-full h-full object-contain p-1" />
-                            ) : (
-                              <ImageIcon className="w-6 h-6 text-light-subtle" />
-                            )}
-                          </div>
-
-                          <div className="flex-1">
-                            <input
-                              type="file"
-                              id="logo-upload"
-                              accept="image/png,image/jpeg,image/webp,image/svg+xml"
-                              onChange={handleLogoSelect}
-                              className="hidden"
-                            />
-                            <label
-                              htmlFor="logo-upload"
-                              className="inline-flex items-center gap-1.5 px-3.5 min-h-[44px] bg-deep hover:bg-surface-2 text-light text-xs font-semibold rounded-md border border-light/20 cursor-pointer"
-                            >
-                              <UploadCloud className="w-3.5 h-3.5 text-light" />
-                              <span>Select Logo Image</span>
-                            </label>
-                            <p className="text-[11px] text-light-subtle mt-1">PNG, JPG, WebP or SVG up to 2MB</p>
-                          </div>
-                        </div>
-                      </div>
-
-                      {/* Slot 2: Brand Accent Color */}
-                      <div>
-                        <label htmlFor="settings-banner-color-hex" className="block text-xs font-medium text-light-muted mb-1.5">
-                          Slot 2: Primary Accent Ink
-                        </label>
-                        <div className="flex flex-wrap items-center gap-3">
-                          <input
-                            type="color"
-                            aria-label="Pick primary accent color"
-                            value={bannerColor}
-                            onChange={e => setBannerColor(e.target.value)}
-                            className="w-11 h-11 rounded-md bg-transparent border border-light/10 cursor-pointer p-0.5"
-                          />
-                          <input
-                            id="settings-banner-color-hex"
-                            type="text"
-                            value={bannerColor}
-                            onChange={e => setBannerColor(e.target.value)}
-                            placeholder="#21CF44"
-                            className="field !w-32 tnum uppercase"
-                          />
-                          <span className="text-xs text-light-muted">
-                            Used on letterhead rules &amp; official badges
-                          </span>
-                        </div>
-                      </div>
-
-                      {brandingSuccess && (
-                        <div className="p-3 bg-accent-soft border border-accent/20 rounded-md text-xs text-light flex items-center gap-2">
-                          <CheckCircle2 className="w-4 h-4 shrink-0" />
-                          <span>{brandingSuccess}</span>
-                        </div>
-                      )}
-
-                      <button
-                        type="submit"
-                        disabled={isSavingBranding}
-                        className="w-full min-h-[44px] bg-light hover:bg-light/90 disabled:opacity-50 text-deep font-semibold rounded-md text-xs"
-                      >
-                        {isSavingBranding ? "Uploading & Applying..." : "Save Institute Branding"}
-                      </button>
-                    </form>
-                  </div>
-
-                  {/* Card 4: WhatsApp Connection Governance & Test Tool */}
-                  <div className="panel p-5 sm:p-6 space-y-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-xs font-semibold text-light uppercase tracking-wider flex items-center gap-2">
-                        <KeyRound className="w-4 h-4 text-light" />
-                        <span>WhatsApp Dispatch Service</span>
-                      </h3>
-                      <span className="text-[11px] px-2 py-0.5 rounded-md bg-accent-soft text-light font-semibold border border-accent/20">
-                        Managed Service
-                      </span>
-                    </div>
-
-                    <p className="text-xs text-light-muted leading-relaxed">
-                      Your dedicated WhatsApp Business channel, template approvals, and delivery routing are provisioned and managed for you automatically.
-                    </p>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowTemplateEditorModal(true)}
-                      className="w-full min-h-[44px] bg-deep hover:bg-surface-2 text-light text-xs font-semibold rounded-md border border-light/20 flex items-center justify-center gap-1.5"
-                    >
-                      <Sliders className="w-3.5 h-3.5 text-light" />
-                      <span>Customize Message Phrasing &amp; Dynamic Tags</span>
-                    </button>
-
-                    <div className="border-t border-light/10 pt-4 space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span
-                          className={
-                            institute?.whatsapp_verified_at
-                              ? "font-semibold text-light"
-                              : "font-semibold text-light-muted"
-                          }
-                        >
-                          {institute?.whatsapp_verified_at
-                            ? "Delivery verified"
-                            : "Not verified yet"}
-                        </span>
-                        {institute?.whatsapp_verified_at && (
-                          <button
-                            type="button"
-                            onClick={handleReverifyWhatsApp}
-                            disabled={reverifyingWhatsApp}
-                            className="inline-flex items-center gap-1 px-3 min-h-[44px] bg-deep hover:bg-surface-2 text-light border border-light/20 rounded-md text-[11px] font-semibold disabled:opacity-50"
-                          >
-                            <RefreshCw className="w-3 h-3" />
-                            <span>{reverifyingWhatsApp ? "Resetting..." : "Re-verify"}</span>
-                          </button>
-                        )}
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <label htmlFor="test-whatsapp-phone" className="text-xs font-semibold text-light">
-                          Test WhatsApp Connection
-                        </label>
-                        <span className="text-[11px] tnum text-light-subtle">Live API Ping</span>
-                      </div>
-
-                      <form onSubmit={handleTestWhatsApp} className="flex flex-col sm:flex-row gap-2">
-                        <input
-                          id="test-whatsapp-phone"
-                          type="text"
-                          aria-label="Test WhatsApp phone number"
-                          placeholder="e.g. 919876543210"
-                          value={testPhone}
-                          onChange={e => setTestPhone(e.target.value)}
-                          className={`${INPUT_CLASS} tnum flex-1`}
-                        />
-                        <button
-                          type="submit"
-                          disabled={testingConnection}
-                          className="px-4 min-h-[44px] bg-light hover:bg-light/90 text-deep text-xs font-semibold rounded-md disabled:opacity-50 shrink-0"
-                        >
-                          {testingConnection ? "Pinging..." : "Send Test Ping"}
-                        </button>
-                      </form>
-
-                      {testResult && (
-                        <div
-                          className={`p-3 rounded-md border text-xs flex items-start gap-2 ${
-                            testResult.success
-                              ? "bg-accent-soft border-accent/20 text-light"
-                              : "bg-danger-soft border-danger/25 text-danger"
-                          }`}
-                        >
-                          {testResult.success ? (
-                            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                          ) : (
-                            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                          )}
-                          <div className="min-w-0">
-                            <div className="font-semibold">
-                              {testResult.success ? "WhatsApp Channel is Healthy" : "Connection Test Failed"}
-                            </div>
-                            <div className="text-[11px] opacity-90 mt-0.5">
-                              {testResult.message || testResult.error}
-                            </div>
-                            {testResult.messageId && (
-                              <div className="text-[11px] tnum text-light-muted mt-1 break-all">
-                                Msg ID: {testResult.messageId}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Card 5: WhatsApp Template Approval Monitor */}
-                  <div className="panel p-5 sm:p-6 space-y-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-xs font-semibold text-light uppercase tracking-wider flex items-center gap-2">
-                        <MessageSquare className="w-4 h-4 text-light" />
-                        <span>WhatsApp Template Approvals</span>
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={fetchWaTemplates}
-                        disabled={loadingWaTemplates}
-                        className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-md bg-deep hover:bg-surface-2 text-light text-xs font-medium border border-light/20 disabled:opacity-50"
-                      >
-                        <RefreshCw className={`w-3.5 h-3.5 ${loadingWaTemplates ? "animate-spin text-light" : ""}`} />
-                        <span>{loadingWaTemplates ? "Checking..." : "Refresh"}</span>
-                      </button>
-                    </div>
-
-                    <p className="text-xs text-light-muted leading-relaxed">
-                      Approved utility templates ready for parent notifications across attendance, marks and fees.
-                    </p>
-
-                    {!waTemplatesFetched && (
-                      <div className="pt-1">
-                        <button
-                          type="button"
-                          onClick={fetchWaTemplates}
-                          disabled={loadingWaTemplates}
-                          className="w-full min-h-[44px] bg-deep hover:bg-surface-2 text-xs text-light font-semibold rounded-md border border-light/20"
-                        >
-                          {loadingWaTemplates ? "Checking Template Status..." : "Check Approved Templates"}
-                        </button>
-                      </div>
-                    )}
-
-                    {waTemplatesFetched && (
-                      <div className="border-t border-light/10 pt-3 space-y-2">
-                        {waTemplates.length === 0 ? (
-                          <div className="p-3 bg-deep rounded-md text-xs text-light-muted border border-light/10 text-center">
-                            WhatsApp service is awaiting setup by your account manager.
-                          </div>
-                        ) : (
-                          <div className="divide-y divide-light/10 max-h-56 overflow-y-auto">
-                            {waTemplates.map((tmpl, idx) => {
-                              const isApproved = tmpl.status === "APPROVED";
-                              const isPending = tmpl.status === "PENDING";
-                              return (
-                                <div key={idx} className="py-2.5 flex items-center justify-between text-xs gap-2">
-                                  <div className="min-w-0">
-                                    <div className="tnum text-light font-semibold truncate">{tmpl.name}</div>
-                                    <div className="text-[11px] text-light-subtle uppercase tnum">
-                                      {tmpl.category || "UTILITY"} · {tmpl.language || "en"}
-                                    </div>
-                                  </div>
-                                  <span
-                                    className={`px-2 py-0.5 rounded-md text-[11px] font-semibold uppercase tracking-wider shrink-0 ${
-                                      isApproved
-                                        ? "bg-accent-soft text-light border border-accent/20"
-                                        : isPending
-                                        ? "bg-surface-2 text-light-muted border border-light-muted/25"
-                                        : "bg-danger-soft text-danger border border-danger/25"
-                                    }`}
-                                  >
-                                    {tmpl.status}
-                                  </span>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Card 6: Activity trail */}
-                  <div className="panel p-5 sm:p-6 space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <h3 className="text-xs font-semibold text-light uppercase tracking-wider flex items-center gap-2">
-                        <ShieldAlert className="w-4 h-4 text-light" />
-                        <span>Recent Activity</span>
-                      </h3>
-                      <button
-                        type="button"
-                        onClick={fetchAuditLogs}
-                        disabled={loadingAudit}
-                        className="inline-flex items-center gap-1.5 px-3 min-h-[44px] rounded-md bg-deep hover:bg-surface-2 text-light text-xs font-medium border border-light/20 disabled:opacity-50"
-                      >
-                        <RefreshCw className={`w-3.5 h-3.5 ${loadingAudit ? "animate-spin text-light" : ""}`} />
-                        <span>Refresh</span>
-                      </button>
-                    </div>
-
-                    <p className="text-xs text-light-muted leading-relaxed">
-                      Who changed what: invoices, receipts, staff access, attendance and imports.
-                    </p>
-
-                    {auditLogs.length === 0 ? (
-                      <div className="p-3 bg-deep rounded-md text-xs text-light-muted border border-light/10 text-center">
-                        {loadingAudit ? "Loading activity..." : "No activity recorded yet."}
-                      </div>
-                    ) : (
-                      <div className="divide-y divide-light/10 max-h-72 overflow-y-auto">
-                        {auditLogs.map(log => (
-                          <div key={log.id} className="py-2.5 text-xs">
-                            <div className="flex items-start justify-between gap-2">
-                              <span className="tnum text-[11px] font-semibold text-light break-all">
-                                {log.action}
-                              </span>
-                              <span className="text-[11px] text-light-subtle tnum shrink-0">
-                                {formatDate(log.created_at)}
-                              </span>
-                            </div>
-                            <div className="text-light mt-0.5 break-words">
-                              {log.entity_name || log.entity_type || "Record"}
-                            </div>
-                            <div className="text-[11px] text-light-subtle break-all">
-                              {log.actor_email || "system"}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
+            <DashboardSettingsTab
+              institute={institute}
+              settingsForm={settingsForm}
+              setSettingsForm={setSettingsForm}
+              isSavingSettings={isSavingSettings}
+              onSaveSettings={handleSaveSettings}
+              passwordForm={passwordForm}
+              setPasswordForm={setPasswordForm}
+              changingPassword={changingPassword}
+              onChangePassword={handleChangePassword}
+              restoringChecklist={restoringChecklist}
+              onRestoreChecklist={handleRestoreChecklist}
+              feeAutopilot={feeAutopilot}
+              isUpdatingAutopilot={isUpdatingAutopilot}
+              onToggleAutopilot={handleToggleAutopilot}
+              bannerColor={bannerColor}
+              setBannerColor={setBannerColor}
+              logoPreview={logoPreview}
+              onLogoSelect={handleLogoSelect}
+              brandingSuccess={brandingSuccess}
+              isSavingBranding={isSavingBranding}
+              onSaveBranding={handleSaveBranding}
+              onOpenTemplateEditor={() => setShowTemplateEditorModal(true)}
+              reverifyingWhatsApp={reverifyingWhatsApp}
+              onReverifyWhatsApp={handleReverifyWhatsApp}
+              testPhone={testPhone}
+              setTestPhone={setTestPhone}
+              testingConnection={testingConnection}
+              onTestWhatsApp={handleTestWhatsApp}
+              testResult={testResult}
+              waTemplates={waTemplates}
+              waTemplatesFetched={waTemplatesFetched}
+              loadingWaTemplates={loadingWaTemplates}
+              onFetchWaTemplates={fetchWaTemplates}
+              auditLogs={auditLogs}
+              loadingAudit={loadingAudit}
+              onFetchAuditLogs={fetchAuditLogs}
+            />
           )}
     </PortalShell>
 
@@ -5939,10 +5446,20 @@ export default function InstituteAdminDashboard() {
                 >
                   <div className="flex items-center justify-between gap-2 font-semibold">
                     <span>
-                      Preview: {bulkPreview.eligibleCount} / {bulkPreview.totalStudents} eligible
+                      Preview: {bulkPreview.eligibleCount} new / {bulkPreview.totalStudents} checked
                     </span>
                     <span className="tnum">{formatCurrency(bulkPreview.totalAmountPaise)}</span>
                   </div>
+                  {bulkPreview.skippedDuplicateCount > 0 && (
+                    <p className="text-[11px] leading-snug text-light-muted">
+                      {bulkPreview.skippedDuplicateCount} already billed with this title &amp; due date (skipped):{" "}
+                      {(bulkPreview.skippedDuplicateNames || []).slice(0, 5).join(", ")}
+                      {bulkPreview.skippedDuplicateCount > 5
+                        ? ` and ${bulkPreview.skippedDuplicateCount - 5} more`
+                        : ""}
+                      .
+                    </p>
+                  )}
                   {bulkPreview.missingCount > 0 && (
                     <p className="text-[11px] leading-snug">
                       Missing fee amount or package for {bulkPreview.missingCount} student(s):{" "}
@@ -6038,6 +5555,14 @@ export default function InstituteAdminDashboard() {
         isOpen={profileModalOpen}
         onClose={() => setProfileModalOpen(false)}
         student={selectedStudentForProfile}
+      />
+
+      {/* Printable Reception Admission QR & Parent WhatsApp Guide Posters */}
+      <ReceptionPostersModal
+        isOpen={showPostersModal}
+        onClose={() => setShowPostersModal(false)}
+        institute={institute}
+        initialTab={postersInitialTab}
       />
 
       {/* Per student batch membership editor */}
