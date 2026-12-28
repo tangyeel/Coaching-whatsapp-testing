@@ -47,3 +47,8 @@ npm run build     # must exit 0 (stop the dev server first)
 ```
 Never commit `.env`, `.env.local`, keys or tokens. `.env.example` holds names only.
 Commit and push only when the user asks.
+
+## 5. Commit Identity
+- Author and committer must be `Aditya Goyal <adityagoyal016@gmail.com>`.
+- Commit messages must not include Freebuff or any AI attribution footers
+  (for example `Generated with Freebuff` or `Co-Authored-By: Freebuff`).
