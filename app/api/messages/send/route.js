@@ -1,7 +1,8 @@
+import {currentRecipient} from "@/lib/dispatchWorker";
 import { getAuthContext, assertBatchAccess, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checkRateLimit, checkSendCooldown, tooManyRequests } from "@/lib/rateLimit.mjs";
-import { ATTENDANCE_ALERT_TEMPLATE, MARKS_ALERT_TEMPLATE } from "@/lib/whatsappAlerts.mjs";
+import { buildFeeRecipients, ATTENDANCE_ALERT_TEMPLATE, MARKS_ALERT_TEMPLATE } from "@/lib/whatsappAlerts.mjs";
 import { dispatchTemplateBatch } from "@/lib/whatsappDispatch";
 import { dispatchAttendanceAlerts, dispatchMarksAlerts } from "@/lib/whatsappSend";
 import { guardRoute } from "@/lib/monitor.mjs";
@@ -45,6 +46,7 @@ function accepted(result) {
     job_id: result.jobId,
     provider: result.provider,
     total: result.total,
+    queuedCount: result.queuedCount || 0,
     successCount: result.successCount,
     failedCount: result.failedCount,
     usedThisMonth: result.usedThisMonth,
@@ -120,14 +122,17 @@ async function handleSend(request) {
   if (wantsAttendance) {
     // Verify teacher is assigned to the target batch before sending alerts.
     let targetBatchId = batch_id || null;
-    if (!targetBatchId && attendance_session_id) {
+    if (attendance_session_id) {
       const { data: sess } = await admin
         .from("attendance_sessions")
         .select("batch_id")
         .eq("id", attendance_session_id)
         .eq("institute_id", auth.instituteId)
         .maybeSingle();
-      targetBatchId = sess?.batch_id || null;
+      if (!sess?.batch_id || (batch_id && batch_id !== sess.batch_id)) {
+        return Response.json({ error: "Session not found for this batch" }, { status: 404 });
+      }
+      targetBatchId = sess.batch_id;
     }
     if (targetBatchId) {
       const access = await assertBatchAccess(admin, auth, targetBatchId);
@@ -170,10 +175,11 @@ async function handleSend(request) {
         .eq("id", assessment_id)
         .eq("institute_id", auth.instituteId)
         .maybeSingle();
-      if (assess?.batch_id) {
-        const access = await assertBatchAccess(admin, auth, assess.batch_id);
-        if (!access.ok) return Response.json({ error: access.error }, { status: access.status });
+      if (!assess?.batch_id || (batch_id && batch_id !== assess.batch_id)) {
+        return Response.json({ error: "Assessment not found for this batch" }, { status: 404 });
       }
+      const access = await assertBatchAccess(admin, auth, assess.batch_id);
+      if (!access.ok) return Response.json({ error: access.error }, { status: access.status });
       const cooldown = checkSendCooldown({
         instituteId: auth.instituteId,
         kind: "marks",
@@ -205,6 +211,9 @@ async function handleSend(request) {
     return Response.json({ error: "template_key and recipients array are required" }, { status: 400 });
   }
 
+  if (body.queue_overdue === true && process.env.DISPATCH_QUEUE !== "true") {
+    return Response.json({code:"QUEUE_DISABLED"},{status:409});
+  }
   if (!requestedJobId) {
     const recipientSignature = recipients
       .map((r) => String(r?.student_id || r?.guardian_phone || r?.phone || "").trim())
@@ -226,6 +235,41 @@ async function handleSend(request) {
     }
   }
 
+  let source = null;
+  let verified = recipients;
+  if (template_key === "fee_reminder" || template_key === "fee_paid") {
+    const kind = template_key === "fee_paid" ? "receipt" : "manual_reminder";
+    const bulk = body.queue_overdue === true && kind === "manual_reminder";
+
+    if (recipients.length > (bulk ? 1000 : 100) || recipients.some(row=>!row?.ref || !row?.student_id)) {
+      return Response.json({error:"Refresh the ledger to verify the selected records."},{status:409});
+    }
+    source = {kind,revision:requestedJobId || crypto.randomUUID()};
+    verified = [];
+    if (bulk) {
+      const selected=new Map(recipients.map(row=>[row.ref,row.student_id]));
+      if(selected.size!==recipients.length || requestedJobId) return Response.json({error:"Invalid selection"},{status:400});
+      for (let i=0;i<recipients.length;i+=100) {
+        const ids=recipients.slice(i,i+100).map(row=>row.ref);
+        const {data,error}=await admin.from("fee_invoices")
+          .select("id,student_id,invoice_no,amount_due,amount_paid,due_date,student:students(full_name,institute_id,guardian_name,guardian_phone,is_active,deleted_at)")
+          .eq("institute_id",institute.id).in("id",ids).in("status",["unpaid","partial"]);
+        if(error) throw error;
+        const current=buildFeeRecipients({invoices:data.filter(row=>row.student?.is_active && !row.student.deleted_at &&
+          row.student.institute_id===institute.id && row.student_id===selected.get(row.id) && row.student.guardian_phone)});
+        if(current.length!==ids.length) return Response.json({error:"The ledger changed. Refresh before sending."},{status:409});
+        verified.push(...current);
+      }
+    } else for (let i=0;i<recipients.length;i+=10) {
+      const current = await Promise.all(recipients.slice(i,i+10).map(row=>currentRecipient(admin,institute,{
+        source_kind:kind,source_id:row.ref,student_id:row.student_id,
+      })));
+      if (current.some(item=>!item?.guardian_phone)) {
+        return Response.json({error:"The ledger or recipient changed. Refresh before sending."},{status:409});
+      }
+      verified.push(...current);
+    }
+  }
   // Only global admins may override provider credentials on a dispatch call.
   const providerOverrides = auth.isGlobalAdmin
     ? { accessToken: custom_token, phoneNumberId: custom_phone_id }
@@ -235,8 +279,8 @@ async function handleSend(request) {
     admin,
     institute,
     templateKey: template_key,
-    templateName: (custom_template_name || template_key).trim(),
-    recipients,
+    templateName: (auth.isGlobalAdmin && custom_template_name || template_key).trim(),
+    recipients:verified,source,
     createdBy: auth.user.id,
     providerOverrides,
     resumeJobId: requestedJobId || null,

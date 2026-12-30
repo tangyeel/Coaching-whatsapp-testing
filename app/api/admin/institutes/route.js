@@ -429,6 +429,7 @@ async function handlePATCH(request) {
   }
 
   if (auth.isGlobalAdmin) {
+    if (typeof body.dispatch_paused === "boolean") updates.dispatch_paused = body.dispatch_paused;
     if (is_active !== undefined) updates.is_active = is_active;
     if (whatsapp_provider !== undefined) {
       updates.whatsapp_provider = whatsapp_provider === "meta" ? "meta" : "gupshup";

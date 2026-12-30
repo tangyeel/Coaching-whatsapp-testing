@@ -152,3 +152,7 @@ Use this guide whenever submitting templates to:
   * Utility templates (`attendance_*`, `marks_update`, `fee_*`): `20` paise
   * `test_message` / `broadcast`: `100` paise
 * **In-app preview templates (`lib/templates.js`):** Note that `DEFAULT_TEMPLATES` in `lib/templates.js` is only for in-app preview/interpolation; always use the `{{1}}..{{n}}` wire order in this file when registering templates with Meta or Gupshup.
+
+## Runtime contract
+
+The six ordered parameter lists live in `lib/templateRegistry.mjs`. The invoice notice and one nudge at seven days overdue share `fee_reminder`. Confirm provider approval and locale before enabling a sender. Announcements remain paused.

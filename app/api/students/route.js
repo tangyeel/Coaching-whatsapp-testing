@@ -134,7 +134,7 @@ async function handleListStudents(request) {
     .select(select, { count: "exact", head: countOnly })
     .eq("institute_id", auth.instituteId);
 
-  if (!includeArchived) query = query.is("deleted_at", null).eq("is_active", true);
+  if (auth.isTeacher || !includeArchived) query = query.is("deleted_at", null).eq("is_active", true);
   if (batchId) query = query.eq("student_batches.batch_id", batchId);
   if (unassignedOnly) query = query.is("batch_id", null);
   if (q) query = query.or(`full_name.ilike.%${q}%,guardian_phone.ilike.%${q}%,roll_no.ilike.%${q}%`);
@@ -165,7 +165,16 @@ async function handleListStudents(request) {
 
   // Teachers never see fee data.
   if (auth.isTeacher) {
-    rows = rows.map(({ monthly_fee_paise, fee_package_id, ...safeStudent }) => safeStudent);
+    rows = rows.map(row => {
+      const visible = row.batch_ids.filter(id=>assignedIds.includes(id));
+      return {
+        id:row.id,full_name:row.full_name,roll_no:row.roll_no,guardian_name:row.guardian_name,
+        guardian_phone:row.guardian_phone,is_active:row.is_active,enrollment_date:row.enrollment_date,
+        batch_ids:visible,batch_names:row.batch_names.filter((_,index)=>assignedIds.includes(row.batch_ids[index])),
+        batch_id:assignedIds.includes(row.batch_id)?row.batch_id:visible[0],
+        batches:assignedIds.includes(row.batch_id)?row.batches:null,
+      };
+    });
   }
 
   // Flag students whose guardian phone replied STOP on WhatsApp (fail-open).
@@ -558,13 +567,7 @@ async function handleCreateStudents(request) {
         .eq("id", row.student_id)
         .eq("institute_id", auth.instituteId);
       if (error) failedUpdates += 1;
-      else if (row.move_batch && row.batch_id) {
-        await addStudentToBatches(admin, {
-          instituteId: auth.instituteId,
-          studentId: row.student_id,
-          batchIds: [row.batch_id],
-        });
-      }
+
     });
 
     const insertedIds = [];
@@ -595,16 +598,6 @@ async function handleCreateStudents(request) {
         .select("id, batch_id");
       if (error) return Response.json({ error: error.message, summary }, { status: 500 });
       insertedIds.push(...(insertedRows || []).map((row) => row.id));
-      const memberships = (insertedRows || []).map((row) => ({
-        institute_id: auth.instituteId,
-        student_id: row.id,
-        batch_id: row.batch_id,
-      }));
-      if (memberships.length > 0) {
-        await admin
-          .from("student_batches")
-          .upsert(memberships, { onConflict: "student_id,batch_id", ignoreDuplicates: true });
-      }
     }
 
     await logAudit({
@@ -758,15 +751,7 @@ async function handleDeleteStudent(request) {
 
   if (error) return Response.json({ error: error.message }, { status: 500 });
 
-  // A roster entry is a membership, not history. An archived student must not
-  // keep a seat in a batch count. Attendance, marks and invoices keep their
-  // batch ids, so nothing is lost from the record.
-  await admin
-    .from("student_batches")
-    .delete()
-    .eq("institute_id", auth.instituteId)
-    .eq("student_id", data.id);
-
+  // The activity trigger removes memberships in the archive transaction.
   await logAudit({
     institute_id: auth.instituteId,
     actor_id: auth.user.id,

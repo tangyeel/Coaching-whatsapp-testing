@@ -1,3 +1,5 @@
+import {subjectStats} from "@/lib/marksStats.mjs";
+import { reportPeriod, inPeriod, allReportRows, learningSummary } from "@/lib/attendanceStats.mjs";
 import { NextResponse } from "next/server";
 import { getAuthContext, assertBatchAccess } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -43,9 +45,10 @@ async function handleGET(request) {
       }
     }
 
-    // 1. Fetch sessions for the last 30 days
+    const period = reportPeriod(searchParams);
+    if (!period) return NextResponse.json({error:"Invalid period"},{status:400});
     const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 29);
     const startDateStr = thirtyDaysAgo.toISOString().split("T")[0];
 
     let sessionQuery = admin
@@ -60,19 +63,26 @@ async function handleGET(request) {
       `)
       .eq("institute_id", instituteId)
       .eq("is_holiday", false)
-      .gte("date", startDateStr)
+
       .order("date", { ascending: true });
 
+    if (!period.from && !period.to) period.from = startDateStr;
+    if (!period.to) period.to = new Date().toISOString().slice(0,10);
+    sessionQuery = inPeriod(sessionQuery,"date",period);
     if (batchId) {
       sessionQuery = sessionQuery.eq("batch_id", batchId);
     } else if (allowedBatchIds) {
       sessionQuery = sessionQuery.in("batch_id", allowedBatchIds);
     }
 
-    const { data: sessions, error } = await sessionQuery;
-    if (error) {
-      return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-    }
+    let tests = admin.from("assessments")
+      .select("id,batch_id,date,title,subject,max_marks,batches(name),results:assessment_results(student_id,marks_obtained,student:students(full_name,roll_no))")
+      .eq("institute_id",instituteId);
+    if (batchId) tests = tests.eq("batch_id",batchId);
+    else if (allowedBatchIds) tests = tests.in("batch_id",allowedBatchIds);
+    const [sessions,assessments] = await Promise.all([
+      allReportRows(sessionQuery),allReportRows(inPeriod(tests,"date",period)),
+    ]);
 
     // 2. Aggregate daily trend data
     const dailyMap = {};
@@ -80,6 +90,7 @@ async function handleGET(request) {
     const studentAbsenceMap = {};
 
     (sessions || []).forEach((session) => {
+      if (!session.records?.length) return;
       const date = session.date;
       const batchName = session.batches?.name || "Unassigned";
 
@@ -87,17 +98,17 @@ async function handleGET(request) {
         dailyMap[date] = { date, present: 0, absent: 0, total: 0 };
       }
 
-      if (!batchMap[batchName]) {
-        batchMap[batchName] = { batch_name: batchName, present: 0, total: 0 };
+      if (!batchMap[session.batch_id]) {
+        batchMap[session.batch_id] = { batch_name: batchName, present: 0, total: 0 };
       }
 
       (session.records || []).forEach((rec) => {
         dailyMap[date].total += 1;
-        batchMap[batchName].total += 1;
+        batchMap[session.batch_id].total += 1;
 
         if (rec.status === "present") {
           dailyMap[date].present += 1;
-          batchMap[batchName].present += 1;
+          batchMap[session.batch_id].present += 1;
         } else if (rec.status === "absent") {
           dailyMap[date].absent += 1;
 
@@ -138,6 +149,9 @@ async function handleGET(request) {
 
     return NextResponse.json({
       success: true,
+      period:{from:period.from,to:period.to || new Date().toISOString().slice(0,10)},
+      subjects:subjectStats(assessments),
+      students:learningSummary(sessions,assessments),
       dailyTrend,
       batchComparison,
       atRiskStudents,

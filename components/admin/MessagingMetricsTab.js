@@ -409,6 +409,24 @@ export default function MessagingMetricsTab() {
 
   return (
     <div className="space-y-6">
+      {metrics?.dispatch && <div className="panel p-4 text-sm">
+        {metrics.dispatch.pending ?? "Unknown"} pending · {metrics.dispatch.held ?? "Unknown"} held for provider review
+        {metrics.dispatch.oldest && <p>Earliest scheduled attempt {new Date(metrics.dispatch.oldest).toLocaleString()}</p>}
+        <details className="my-2"><summary>Institute dispatch controls</summary>
+          {metrics.dispatch.institutes?.map(org=><div className="flex justify-between gap-3 py-2" key={org.id}>
+            <span>{org.name} · Last completed fee scan {org.scan ? new Date(org.scan).toLocaleString() : "unavailable"}</span>
+            <button className="btn-secondary" onClick={async ()=>{
+              try {
+                const response=await fetch("/api/admin/institutes",{method:"PATCH",headers:{"Content-Type":"application/json"},
+                  body:JSON.stringify({id:org.id,dispatch_paused:!org.paused})});
+                if (!response.ok) throw new Error("Could not change dispatch state");
+                await fetchMetrics();
+              } catch(error) {toast.error(error.message);}
+            }}>{org.paused?"Resume":"Pause"}</button>
+          </div>)}
+        </details>
+        <p>Worker last seen {metrics.dispatch.heartbeat ? new Date(metrics.dispatch.heartbeat).toLocaleString() : "No heartbeat"}</p>
+      </div>}
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>

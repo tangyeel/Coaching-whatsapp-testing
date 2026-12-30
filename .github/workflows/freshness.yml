@@ -1,0 +1,29 @@
+name: Verify scheduled operations
+on:
+  schedule:
+    - cron: "25 */3 * * *"
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  freshness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check latest successful health run and encrypted backup artifact
+        run: node scripts/check-operations.mjs freshness
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Notify operator of missing coverage
+        if: failure()
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [[ -n "$TOKEN" && -n "$CHAT" ]]; then
+            curl -fsS -o /dev/null "https://api.telegram.org/bot$TOKEN/sendMessage" \
+              --data-urlencode "chat_id=$CHAT" \
+              --data-urlencode "text=Check backup and health coverage at $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          fi

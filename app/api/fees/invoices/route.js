@@ -1,3 +1,4 @@
+import { createServerSupabase } from "@/lib/supabase/server";
 import { getAuthContext, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logAudit } from "@/lib/audit";
@@ -83,13 +84,13 @@ async function handleGET(request) {
   const page = Math.max(0, parseInt(searchParams.get("page") || "0", 10) || 0);
   const pageSize = Math.min(100, Math.max(1, parseInt(searchParams.get("page_size") || "25", 10) || 25));
 
-  const admin = createAdminClient();
+  const admin = createServerSupabase(request);
   let query = admin
     .from("fee_invoices")
     .select(
       `
       *,
-      student:students(id, full_name, roll_no, guardian_name, guardian_phone, batches(name), fee_packages(name)),
+      student:students(id, full_name, roll_no, guardian_name, guardian_phone, batches(name)),
       payments:fee_payments(id, receipt_no, amount, payment_mode, payment_date, reference_no)
     `,
       page > 0 ? { count: "exact" } : undefined
@@ -153,11 +154,14 @@ async function handleCancelInvoice(request) {
   const { data, error } = await admin
     .from("fee_invoices")
     .update({ status: "cancelled" })
+    .eq("amount_paid", 0)
+    .neq("status", "cancelled")
     .eq("id", invoice.id)
     .eq("institute_id", auth.instituteId)
     .select()
     .single();
 
+  if (error?.code==="PGRST116") return Response.json({error:"Invoice changed. Refresh before retrying."},{status:409});
   if (error) return Response.json({ error: error.message }, { status: 500 });
 
   await logAudit({
@@ -581,6 +585,9 @@ async function handleUpdateInvoice(request) {
   const { data, error } = await admin
     .from("fee_invoices")
     .update(updates)
+    .eq("amount_paid", invoice.amount_paid)
+    .eq("status",invoice.status)
+    .eq("amount_due",invoice.amount_due)
     .eq("id", invoice.id)
     .eq("institute_id", auth.instituteId)
     .select(`
@@ -589,6 +596,7 @@ async function handleUpdateInvoice(request) {
     `)
     .single();
 
+  if (error?.code==="PGRST116") return Response.json({error:"Invoice changed. Refresh before retrying."},{status:409});
   if (error) return Response.json({ error: error.message }, { status: 500 });
 
   await logAudit({

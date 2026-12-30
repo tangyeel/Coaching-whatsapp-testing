@@ -79,9 +79,14 @@ function getInvoiceBadge(status) {
 
 export default function StudentPortalPage() {
   const router = useRouter();
+  const [child,setChild] = useState("");
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState("overview");
+  useEffect(()=>{
+    const tab=new URLSearchParams(window.location.search).get("tab");
+    if(["fees","report-card","attendance","overview"].includes(tab)) setActiveTab(tab);
+  },[]);
   const [errorMsg, setErrorMsg] = useState("");
   const [receiptModalState, setReceiptModalState] = useState(null);
 
@@ -97,7 +102,7 @@ export default function StudentPortalPage() {
       }
 
       try {
-        const res = await fetch("/api/student/profile", {
+        const res = await fetch("/api/student/profile?student_id="+encodeURIComponent(child), {
           headers: { Authorization: `Bearer ${session.access_token}` },
         });
 
@@ -116,7 +121,7 @@ export default function StudentPortalPage() {
     }
 
     loadStudentData();
-  }, [router]);
+  }, [router,child]);
 
   async function handleSignOut() {
     const supabase = createClient();
@@ -180,7 +185,22 @@ export default function StudentPortalPage() {
     );
   }
 
+  if (!data.student && data.children?.length) return (
+    <main className="min-h-screen bg-deep text-light p-6">
+      <section className="panel p-6 max-w-md mx-auto space-y-4">
+        <h1 className="text-xl font-bold">Choose a student</h1>
+        <select className="field" aria-label="Student" defaultValue="" onChange={event=>{
+          setLoading(true);setChild(event.target.value);
+        }}>
+          <option disabled value="">Select a child</option>
+          {data.children.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+        <button onClick={handleSignOut}>Sign out</button>
+      </section>
+    </main>
+  );
   const { student, attendance, invoices, payments = [], assessments } = data;
+  const attendanceLabel = attendance.percentage == null ? "No attendance recorded" : attendance.percentage+"%";
   const institute = student.institute || {};
   const accentColor = institute.banner_color || "#21CF44";
   const crestInk = getContrastInk(accentColor);
@@ -264,6 +284,10 @@ export default function StudentPortalPage() {
         <div className="h-1 w-full" style={{ backgroundColor: accentColor }} />
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 border-b border-black/10 px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
+            {data.children?.length>1 && <select className="bg-surface text-light" aria-label="Student" value={student.id}
+              onChange={e=>{setLoading(true);setErrorMsg("");setReceiptModalState(null);setChild(e.target.value);}}>
+              {data.children.map(row=><option key={row.id} value={row.id}>{row.name}</option>)}
+            </select>}
             {institute.logo_url ? (
               <img
                 src={institute.logo_url}
@@ -323,6 +347,15 @@ export default function StudentPortalPage() {
         tabIndex={-1}
         className="max-w-6xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 flex-1 print-wrapper"
       >
+        {data.monthlyReports?.length>0&&<section className="panel p-4">
+          <h2 className="mb-3 text-xl font-bold">Monthly reports</h2>
+          <p className="text-sm text-light-muted">Recorded results at month close. For subsequent corrections, check the live record.</p>
+          {data.monthlyReports.map(report=><details className="mt-3 border-t border-light/10 pt-3" key={report.period}>
+            <summary className="min-h-[44px] cursor-pointer font-bold">{report.period.slice(0,7)} · {report.sessions?report.present+"/"+report.sessions+" present ("+Math.round(100*report.present/report.sessions)+"%)":"No attendance recorded"}</summary>
+            {report.scores.length===0&&<p>No recorded tests.</p>}
+            {report.scores.map((item,i)=><p className="tnum py-1" key={i}>{item.subject} · {item.title} · {item.score}/{item.max}</p>)}
+          </details>)}
+        </section>}
         {/* Tabs: 2x2 on mobile, 4 across on desktop */}
         <div
           role="tablist"
@@ -372,7 +405,7 @@ export default function StudentPortalPage() {
               items={[
                 {
                   label: "Attendance",
-                  value: `${attendance.percentage}%`,
+                  value: attendanceLabel,
                   hint: `${attendance.present} of ${attendance.effective_sessions ?? attendance.total} sessions`,
                 },
                 {
@@ -549,11 +582,11 @@ export default function StudentPortalPage() {
                 </h2>
                 <p className="text-xs text-light-muted mt-0.5 tnum">
                   {attendance.present} present across {attendance.effective_sessions ?? attendance.total} recorded sessions (
-                  {attendance.percentage}% overall)
+                  {attendanceLabel} overall)
                 </p>
               </div>
               <span className="inline-flex items-center self-start sm:self-auto px-3 py-1 rounded border border-accent/25 bg-accent-soft text-light text-xs font-semibold tnum">
-                {attendance.percentage}% Present
+                {attendanceLabel}
               </span>
             </div>
 
@@ -751,7 +784,7 @@ export default function StudentPortalPage() {
                     </span>
                   </div>
                   <div className="text-3xl font-bold text-light tnum">
-                    {attendance.percentage}%
+                    {attendanceLabel}
                   </div>
                 </div>
 
@@ -890,7 +923,7 @@ export default function StudentPortalPage() {
                       ? recordedRemarks.map((r) => r.remarks.trim()).join(" ")
                       : gradedCount === 0
                       ? "Assessment evaluations for the current term will appear here once graded by faculty."
-                      : attendance.percentage >= 85 && overallScorePct >= 75
+                      : attendance.percentage == null ? "No attendance recorded." : attendance.percentage >= 85 && overallScorePct >= 75
                       ? "Demonstrates consistent classroom attendance and strong conceptual mastery across assessments."
                       : attendance.percentage < 75
                       ? "Attendance is below the recommended threshold. Regular class participation is advised to support examination readiness."

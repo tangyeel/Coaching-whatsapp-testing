@@ -1,18 +1,14 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { parseIntent, buildInboundReply } from "@/lib/replyHandler.mjs";
+import {parentMenu} from "@/lib/parentMenu.mjs";
+import {deliveryEnabled} from "@/lib/features.mjs";
+import { parseIntent } from "@/lib/replyHandler.mjs";
 import { isVerifiedAdminNumber, respondToAdminMessage } from "@/lib/adminWhatsAppBot.mjs";
 import {
   getSharedSenderConfig,
   resolveProviderConfig,
-  sendWhatsAppDocumentReply,
   sendWhatsAppTextReply,
 } from "@/lib/whatsapp";
-import {
-  buildReportCardUrl,
-  resolvePublicBaseUrl,
-  resolveReportSecret,
-} from "@/lib/reportCardLink.mjs";
 import { findInstituteForSharedInbound } from "@/lib/inboundRouting.mjs";
 import { last10Digits } from "@/lib/senderMode.mjs";
 import { safeCompare, verifyWebhookSignature } from "@/lib/whatsappSignature.mjs";
@@ -63,7 +59,7 @@ async function rememberMessage(admin, id) {
 }
 
 async function sendTextSafe({ providerConfig, recipientPhone, text, context = "Inbound WhatsApp reply" }) {
-  if (!providerConfig?.configured || !recipientPhone || !text) return false;
+  if (!deliveryEnabled() || !providerConfig?.configured || !recipientPhone || !text) return false;
   try {
     const res = await sendWhatsAppTextReply({ providerConfig, recipientPhone, text });
     if (res && !res.ok) {
@@ -141,156 +137,27 @@ function readInboundMessage(msg) {
 /**
  * Persist STOP opt-out or START re-opt-in in whatsapp_opt_outs.
  */
-async function persistOptOutChange(admin, { scopeKey, instituteId, senderPhone, optedOut }) {
-  const tail = last10Digits(senderPhone);
-  if (!tail || tail.length < 10) return;
-
-  try {
-    if (optedOut) {
-      await admin.from("whatsapp_opt_outs").upsert(
-        {
-          scope_key: scopeKey,
-          phone_tail: tail,
-          institute_id: instituteId || null,
-          opted_out_at: new Date().toISOString(),
-          reason: "STOP",
-        },
-        { onConflict: "scope_key,phone_tail" }
-      );
-    } else {
-      await admin
-        .from("whatsapp_opt_outs")
-        .delete()
-        .eq("scope_key", scopeKey)
-        .eq("phone_tail", tail);
-    }
-  } catch (err) {
-    console.warn("[WhatsApp webhook] Opt-out persistence failed:", err.message);
-  }
+async function applyConsent(admin,eventId,scopeKey,instituteId,senderPhone,intent){
+  const tail=last10Digits(senderPhone);
+  if(!eventId || tail.length!==10) return "ignored";
+  const {data,error}=await admin.rpc("apply_consent_event",{
+    event_key:"consent:"+eventId,scope:scopeKey,org:instituteId,tail,blocked:intent==="optout",
+  });
+  if(error) throw new Error("Consent storage unavailable");
+  return data?"changed":"duplicate";
 }
 
-async function handleInboundText(admin, institute, senderPhone, textContent, requestUrl = "", { onSharedNumber = false } = {}) {
+async function handleInboundText(admin, institute, senderPhone, textContent) {
   if (!institute || institute.is_active === false || institute.billing_status === "stopped") return;
 
   const tail = last10Digits(senderPhone);
   if (!tail || tail.length < 10) return;
 
-  const intent = parseIntent(textContent);
-  const scopeKey = onSharedNumber ? "shared" : String(institute.id);
   const providerConfig = resolveProviderConfig(institute);
 
-  if (intent === "optout") {
-    await persistOptOutChange(admin, {
-      scopeKey,
-      instituteId: institute.id,
-      senderPhone,
-      optedOut: true,
-    });
-  } else if (intent === "optin") {
-    await persistOptOutChange(admin, {
-      scopeKey,
-      instituteId: institute.id,
-      senderPhone,
-      optedOut: false,
-    });
-  }
-
-  // Indexed phone-tail lookup when available, falling back cleanly.
-  let student = null;
-  if (typeof admin.rpc === "function") {
-    const { data: rpcRows, error: rpcErr } = await admin.rpc("find_students_by_phone_tail", {
-      p_tail: tail,
-      p_institute_id: institute.id,
-    });
-    if (!rpcErr && Array.isArray(rpcRows) && rpcRows.length > 0) {
-      student = rpcRows[0];
-    }
-  }
-  if (!student) {
-    const { data: matchedStudents } = await admin
-      .from("students")
-      .select("id, full_name, guardian_phone, student_phone, batch_id")
-      .eq("institute_id", institute.id)
-      .or(`guardian_phone.ilike.%${tail}%,student_phone.ilike.%${tail}%`)
-      .is("deleted_at", null)
-      .limit(1);
-    student = matchedStudents?.[0] || null;
-  }
-
-  let invoices = [];
-  let attendanceRecords = [];
-  let assessmentResults = [];
-
-  if (student && intent !== "optout" && intent !== "optin") {
-    if (intent === "balance" || intent === "receipt") {
-      const { data: invs } = await admin
-        .from("fee_invoices")
-        .select("*")
-        .eq("student_id", student.id)
-        .order("due_date", { ascending: true });
-      invoices = invs || [];
-    }
-
-    if (intent === "attendance") {
-      // Join attendance_sessions for date (attendance_records has no created_at column).
-      const { data: atts } = await admin
-        .from("attendance_records")
-        .select("status, session:attendance_sessions!inner(date, is_holiday)")
-        .eq("student_id", student.id)
-        .eq("session.is_holiday", false)
-        .limit(60);
-      attendanceRecords = [...(atts || [])]
-        .sort((a, b) => String(b.session?.date || "").localeCompare(String(a.session?.date || "")))
-        .slice(0, 30);
-    }
-
-    if (intent === "report") {
-      const { data: results } = await admin
-        .from("assessment_results")
-        .select("marks_obtained, grade, assessment:assessments(id, title, subject, max_marks, date)")
-        .eq("student_id", student.id);
-      assessmentResults = [...(results || [])].sort((a, b) =>
-        String(b.assessment?.date || "").localeCompare(String(a.assessment?.date || ""))
-      );
-    }
-  }
-
-  if (intent === "report" && student && assessmentResults.length > 0 && providerConfig.configured) {
-    const link = buildReportCardUrl({
-      baseUrl: resolvePublicBaseUrl(process.env, requestUrl),
-      studentId: student.id,
-      instituteId: institute.id,
-      secret: resolveReportSecret(process.env),
-    });
-    if (link) {
-      try {
-        const filename = `report-card-${String(student.full_name || "student")
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, "-")
-          .replace(/^-+|-+$/g, "") || "student"}.pdf`;
-        const docResponse = await sendWhatsAppDocumentReply({
-          providerConfig,
-          recipientPhone: senderPhone,
-          link,
-          filename,
-          caption: `Report card for ${student.full_name} from ${institute.name || "your institute"}.`,
-        });
-        if (docResponse && docResponse.ok) return;
-      } catch (docErr) {
-        await reportFailure("Report card document reply failed", docErr, { severity: "warning" });
-      }
-    }
-  }
-
-  const replyText = buildInboundReply({
-    intent,
-    student,
-    institute,
-    invoices,
-    attendanceRecords,
-    assessmentResults,
-  });
-
+  // Always require an authenticated child selection for private information.
+  if(!deliveryEnabled() || institute.dispatch_paused) return;
+  const replyText=parentMenu(textContent,process.env.NEXT_PUBLIC_APP_URL||process.env.NEXT_PUBLIC_SITE_URL);
   await sendTextSafe({
     providerConfig,
     recipientPhone: senderPhone,
@@ -460,14 +327,14 @@ async function handlePOST(request) {
 
         if (body.type === "message") {
           const msgId = body.payload?.id;
-          if (!(await rememberMessage(admin, msgId))) {
-            const senderPhone = body.payload?.sender?.phone || body.payload?.source;
-            const textContent = body.payload?.payload?.text || body.payload?.text || "";
-            if (inst && senderPhone && textContent) {
-              await handleInboundText(admin, inst, senderPhone, textContent, request.url, {
-                onSharedNumber: false,
-              });
-            }
+          const senderPhone = body.payload?.sender?.phone || body.payload?.source;
+          const textContent = body.payload?.payload?.text || body.payload?.text || "";
+          if(inst && senderPhone && textContent){
+            const intent=parseIntent(textContent);
+            const fresh=["optout","optin"].includes(intent)
+              ? await applyConsent(admin,msgId,String(inst.id),inst.id,senderPhone,intent)==="changed"
+              : !(await rememberMessage(admin,msgId));
+            if(fresh) await handleInboundText(admin,inst,senderPhone,textContent);
           }
         } else if (body.type === "message-event") {
           const ev = body.payload || {};
@@ -554,6 +421,15 @@ async function handlePOST(request) {
           for (const msg of value.messages || []) {
             const inbound = readInboundMessage(msg);
             if (!inbound) continue;
+            const intent=parseIntent(inbound.text);
+            if(["optout","optin"].includes(intent)){
+              if(!onSharedNumber && !institute) continue;
+              const state=await applyConsent(admin,msg.id,onSharedNumber?"shared":String(institute.id),
+                onSharedNumber?null:institute.id,msg.from,intent);
+              if(state==="changed") await sendTextSafe({providerConfig:onSharedNumber?sharedConfig:resolveProviderConfig(institute),
+                recipientPhone:msg.from,text:parentMenu(inbound.text)});
+              continue;
+            }
             if (await rememberMessage(admin, msg.id)) continue;
 
             // Admin WhatsApp bot only runs on the HMAC-verified shared Meta number
@@ -570,53 +446,14 @@ async function handlePOST(request) {
               continue;
             }
 
-            // Always honor STOP / START on the shared number even if a parent has
-            // children at multiple institutes (never drop an opt-out due to ambiguity).
-            const quickIntent = parseIntent(inbound.text);
-            if (onSharedNumber && (quickIntent === "optout" || quickIntent === "optin")) {
-              const targetInstitute = await resolveSharedInstitute(admin, msg.from);
-              if (targetInstitute) {
-                await handleInboundText(admin, targetInstitute, msg.from, inbound.text, request.url, {
-                  onSharedNumber: true,
-                });
-              } else {
-                await persistOptOutChange(admin, {
-                  scopeKey: "shared",
-                  instituteId: null,
-                  senderPhone: msg.from,
-                  optedOut: quickIntent === "optout",
-                });
-                const sharedProvider = {
-                  ...sharedConfig,
-                  provider: "meta",
-                  senderMode: "shared",
-                };
-                const confirmText =
-                  quickIntent === "optout"
-                    ? "You have been opted out of automated WhatsApp alerts from this number. Reply *START* anytime to re-enable alerts."
-                    : "Automated WhatsApp alerts from this number have been re-enabled. Reply *STOP* anytime to opt out again.";
-                await sendTextSafe({
-                  providerConfig: sharedProvider,
-                  recipientPhone: msg.from,
-                  text: confirmText,
-                  context: "Shared opt-out confirmation",
-                });
-              }
-              continue;
-            }
-
             const targetInstitute = onSharedNumber
               ? await resolveSharedInstitute(admin, msg.from)
               : institute;
 
             if (targetInstitute) {
-              await handleInboundText(admin, targetInstitute, msg.from, inbound.text, request.url, {
-                onSharedNumber,
-              });
+              await handleInboundText(admin,targetInstitute,msg.from,inbound.text);
             } else if (onSharedNumber) {
-              console.warn(
-                `[WhatsApp webhook] Shared number: no single institute owns ${msg.from}`
-              );
+              await sendTextSafe({providerConfig:sharedConfig,recipientPhone:msg.from,text:"Sign in to your parent portal or contact your institute."});
             }
           }
         }
@@ -626,6 +463,7 @@ async function handlePOST(request) {
     return new Response("EVENT_RECEIVED", { status: 200 });
   } catch (err) {
     await reportFailure("WhatsApp webhook failed", err, { severity: "critical" });
+    if(err.message==="Consent storage unavailable") return new Response("Retry later",{status:503});
     // Return 200 after alerting so Meta does not retry-storm a deterministic error.
     return new Response("EVENT_RECEIVED", { status: 200 });
   }

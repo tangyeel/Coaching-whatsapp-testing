@@ -80,6 +80,12 @@ async function handlePOST(request) {
       return NextResponse.json({ success: false, error: "Institute not found" }, { status: 404 });
     }
 
+    if (!phoneDigits) return NextResponse.json({error:"Invalid phone number"},{status:400});
+    if (batch_id) {
+      const {data:batch} = await admin.from("batches").select("id").eq("id",batch_id)
+        .eq("institute_id",institute.id).eq("is_active",true).is("deleted_at",null).maybeSingle();
+      if (!batch) return NextResponse.json({error:"Invalid batch"},{status:400});
+    }
     const { data: lead, error: insertErr } = await admin
       .from("admissions")
       .insert({
@@ -87,7 +93,7 @@ async function handlePOST(request) {
         student_name: clipped(student_name, FIELD_LIMITS.short),
         student_dob: student_dob || null,
         parent_name: clipped(parent_name, FIELD_LIMITS.short),
-        parent_phone: clipped(parent_phone, 20),
+        parent_phone: phoneDigits,
         parent_email: clipped(parent_email, FIELD_LIMITS.short),
         address: clipped(address, FIELD_LIMITS.long),
         batch_id: batch_id || null,

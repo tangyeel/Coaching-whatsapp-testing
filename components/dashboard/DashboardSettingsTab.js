@@ -1,4 +1,5 @@
 "use client";
+import {REMINDER_DESCRIPTION} from "@/lib/whatsappAlerts.mjs";
 
 import {
   AlertCircle,
@@ -379,10 +380,7 @@ export default function DashboardSettingsTab({
             </div>
 
             <p className="text-xs text-light-muted leading-relaxed">
-              Automatically dispatches WhatsApp fee reminders to guardians{" "}
-              <strong className="text-light">7 days before</strong>,{" "}
-              <strong className="text-light">2 days before</strong>, and{" "}
-              <strong className="text-light">on the due date</strong> at 12:00 PM IST.
+              {REMINDER_DESCRIPTION}.
             </p>
 
             <div className="p-3 bg-deep rounded-md border border-light/10 text-xs text-light-muted flex items-center gap-2">

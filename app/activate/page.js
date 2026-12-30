@@ -15,19 +15,20 @@ function ActivateContent() {
   const [errorMsg, setErrorMsg] = useState("");
 
   async function handleActivate() {
-    if (!tokenHash) {
+    const staff=new URLSearchParams(window.location.hash.slice(1)).get("staff");
+    if (!staff && !tokenHash) {
       throw new Error("This activation link is incomplete. Ask your administrator for a fresh link.");
     }
     setErrorMsg("");
     const supabase = createClient();
     const { error } = await supabase.auth.verifyOtp({
-      token_hash: tokenHash,
-      type,
+      token_hash: staff || tokenHash,
+      type:staff?"invite":type,
     });
     if (error) {
       throw new Error("This activation link has expired or was already used. Request a fresh link or use Forgot Password.");
     }
-    router.push("/setup-password");
+    router.replace(staff?"/setup-password?staff=1":"/setup-password");
   }
 
   return (

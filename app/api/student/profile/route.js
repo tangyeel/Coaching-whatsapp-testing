@@ -1,3 +1,4 @@
+import { allReportRows, attendancePercent, reportPeriod, inPeriod, studentHolidays } from "@/lib/attendanceStats.mjs";
 import { NextResponse } from "next/server";
 import { getAuthContext } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -29,49 +30,49 @@ async function resolveStudentForRequest(admin, authContext, requestedStudentId) 
       const { data: assignments } = await admin
         .from("teacher_batch_assignments")
         .select("batch_id")
-        .eq("teacher_id", authContext.user.id);
+        .eq("teacher_id", authContext.user.id)
+        .eq("institute_id", authContext.instituteId);
       const assignedIds = new Set((assignments || []).map((a) => String(a.batch_id)));
 
       const { data: memberships } = await admin
         .from("student_batches")
         .select("batch_id")
-        .eq("student_id", targetStudent.id);
+        .eq("student_id", targetStudent.id)
+        .eq("institute_id", authContext.instituteId);
 
-      const studentBatchIds = new Set(
-        [targetStudent.batch_id, ...(memberships || []).map((m) => m.batch_id)]
-          .filter(Boolean)
-          .map(String)
-      );
-
-      const allowed = [...studentBatchIds].some((bid) => assignedIds.has(bid));
-      if (!allowed) {
+      const batchIds = (memberships || []).map(m => m.batch_id).filter(id => assignedIds.has(id));
+      if (!batchIds.length) {
         return { error: "Forbidden: student is not in your assigned batches", status: 403 };
       }
+      if (!batchIds.includes(targetStudent.batch_id)) targetStudent.batches = null;
+      return { student: targetStudent, batchIds };
     }
 
     return { student: targetStudent };
   }
 
-  const userEmail = authContext.user.email?.toLowerCase();
+  if (authContext.role !== "student") return { error: "Student selection required", status: 403 };
   const userId = authContext.user.id;
 
-  const { data: s1 } = await admin
-    .from("students")
-    .select(STUDENT_SELECT)
-    .eq("auth_user_id", userId)
-    .is("deleted_at", null)
-    .maybeSingle();
-
-  if (s1) return { student: s1 };
-
-  if (userEmail) {
-    const { data: s2 } = await admin
-      .from("students")
-      .select(STUDENT_SELECT)
-      .eq("email", userEmail)
-      .is("deleted_at", null)
-      .maybeSingle();
-    if (s2) return { student: s2 };
+  const {data:links,error} = await admin.from("guardian_students")
+    .select("student_id,accepted_at,expires_at,student:students("+STUDENT_SELECT+")")
+    .eq("guardian_id",userId).eq("institute_id",authContext.instituteId).is("revoked_at",null);
+  if (error) throw error;
+  const active = links.filter(link => link.student?.is_active && !link.student.deleted_at &&
+    link.student.institute_id === authContext.instituteId && (link.accepted_at || Date.parse(link.expires_at)>Date.now()));
+  if (!requestedStudentId && active.length>1) return {
+    choose:true,children:active.map(({student})=>({id:student.id,name:student.full_name})),
+  };
+  const selected = requestedStudentId ? active.find(link=>link.student_id===requestedStudentId) : active[0];
+  if (selected) {
+    if (!selected.accepted_at) {
+      const now = new Date().toISOString();
+      const {data} = await admin.from("guardian_students").update({accepted_at:now})
+        .eq("guardian_id",userId).eq("student_id",selected.student_id).is("revoked_at",null)
+        .gt("expires_at",now).select("student_id").maybeSingle();
+      if (!data) return {error:"Invitation expired",status:403};
+    }
+    return {student:selected.student,children:active.map(({student})=>({id:student.id,name:student.full_name}))};
   }
 
   return {
@@ -104,18 +105,31 @@ async function handleGET(request) {
       );
     }
 
+    if (resolved.choose) return NextResponse.json({success:true,children:resolved.children});
     const student = resolved.student;
+    let monthlyReports=[];
+    if(authContext.role==="student"){
+      const {data,error}=await admin.from("monthly_reports").select("period,present,sessions,scores")
+        .eq("institute_id",authContext.instituteId).eq("student_id",student.id).order("period",{ascending:false}).limit(12);
+      if(error) throw error;
+      monthlyReports=data;
+    }
+    const period = reportPeriod(searchParams);
+    if (!period) return NextResponse.json({error:"Invalid report period"},{status:400});
+    const batch = searchParams.get("batch_id");
+    if (batch && resolved.batchIds && !resolved.batchIds.includes(batch)) return NextResponse.json({error:"Batch unavailable"},{status:403});
+    if (batch) resolved.batchIds = [batch];
 
     // Fetch multi-batch names if available
     let batchNames = student.batches?.name ? [student.batches.name] : [];
     try {
       const { data: memberships } = await admin
         .from("student_batches")
-        .select("batch:batches(name, deleted_at, is_active)")
+        .select("batch:batches(id, name, deleted_at, is_active)")
         .eq("student_id", student.id);
       const liveNames = (memberships || [])
         .map((m) => m.batch)
-        .filter((b) => b && !b.deleted_at && b.is_active !== false && b.name)
+        .filter((b) => b && !b.deleted_at && b.is_active !== false && b.name && (!resolved.batchIds || resolved.batchIds.includes(b.id)))
         .map((b) => b.name);
       if (liveNames.length > 0) batchNames = [...new Set(liveNames)];
     } catch {
@@ -123,14 +137,15 @@ async function handleGET(request) {
     }
 
     // 1. Fetch attendance records using verified schema columns (session.date, no created_at)
-    const { data: attendanceRows, error: attErr } = await admin
+    let attendanceQuery = admin
       .from("attendance_records")
-      .select("id, status, session:attendance_sessions(id, date, is_holiday, holiday_title)")
+      .select("id, status, session:attendance_sessions!inner(id, batch_id, date, is_holiday, holiday_title)")
       .eq("student_id", student.id);
+    if (resolved.batchIds) attendanceQuery = attendanceQuery.in("session.batch_id", resolved.batchIds);
+    const attendanceRows = await allReportRows(inPeriod(attendanceQuery.eq("session.is_holiday",false),"session.date",period));
 
-    if (attErr) throw attErr;
-
-    const sortedAttendance = [...(attendanceRows || [])].sort((a, b) =>
+    const holidays = await studentHolidays(admin,student.institute_id,student.id,period,resolved.batchIds);
+    const sortedAttendance = [...(attendanceRows || []),...holidays.map(session=>({id:session.id,session}))].sort((a, b) =>
       String(b.session?.date || "").localeCompare(String(a.session?.date || ""))
     );
 
@@ -139,16 +154,15 @@ async function handleGET(request) {
     const totalAttendance = nonHolidayAttendance.length;
     const presentAttendance = nonHolidayAttendance.filter((a) => a.status === "present").length;
     const absentAttendance = Math.max(0, totalAttendance - presentAttendance);
-    const attendancePct =
-      totalAttendance > 0 ? Math.round((presentAttendance / totalAttendance) * 100) : 100;
+    const attendancePct = attendancePercent(presentAttendance,totalAttendance);
 
     // 2. Fetch assessment marks using verified schema columns (assessment.date, no is_absent / created_at)
-    const { data: resultsRows, error: resErr } = await admin
+    let resultsQuery = admin
       .from("assessment_results")
-      .select("id, marks_obtained, grade, remarks, assessment:assessments(id, title, subject, max_marks, date)")
+      .select("id, marks_obtained, grade, remarks, assessment:assessments!inner(id, batch_id, title, subject, max_marks, date)")
       .eq("student_id", student.id);
-
-    if (resErr) throw resErr;
+    if (resolved.batchIds) resultsQuery = resultsQuery.in("assessment.batch_id", resolved.batchIds);
+    const resultsRows = await allReportRows(inPeriod(resultsQuery,"assessment.date",period));
 
     const sortedResults = [...(resultsRows || [])].sort((a, b) =>
       String(b.assessment?.date || "").localeCompare(String(a.assessment?.date || ""))
@@ -158,28 +172,33 @@ async function handleGET(request) {
     let invoices = [];
     let payments = [];
     if (!hideFinancials) {
-      const { data: invRows } = await admin
+      const { data: invRows,error:invError } = await admin
         .from("fee_invoices")
         .select(
           "id, invoice_no, title, amount_due, amount_paid, due_date, status, created_at, subtotal_paise, gst_rate_percent, gst_paise, gstin"
         )
         .eq("student_id", student.id)
+        .eq("institute_id", student.institute_id)
         .order("due_date", { ascending: false });
+      if (invError) throw invError;
       invoices = invRows || [];
 
-      const { data: payRows } = await admin
+      const { data: payRows,error:payError } = await admin
         .from("fee_payments")
         .select(
-          "id, invoice_id, receipt_no, amount, payment_mode, reference_no, payment_date, notes, created_at"
+          "id, invoice_id, receipt_no, amount, payment_mode, reference_no, payment_date, created_at"
         )
         .eq("student_id", student.id)
+        .eq("institute_id", student.institute_id)
         .order("payment_date", { ascending: false })
         .order("created_at", { ascending: false });
+      if (payError) throw payError;
       payments = payRows || [];
     }
 
     return NextResponse.json({
       success: true,
+      period, monthlyReports, children: resolved.children,
       student: {
         id: student.id,
         name: student.full_name,

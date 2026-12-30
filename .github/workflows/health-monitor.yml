@@ -10,27 +10,15 @@ jobs:
   ping:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
     steps:
+      - uses: actions/checkout@v4
       - name: Ping production health endpoint
         env:
-          APP_URL: ${{ secrets.APP_URL }}
+          APP_URL: ${{ secrets.APP_URL || vars.APP_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
-        run: |
-          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
-            echo "APP_URL and CRON_SECRET GitHub secrets must be configured."
-            exit 1
-          fi
-          TARGET="${APP_URL%/}/api/ping"
-          HTTP_CODE=$(curl -sS -o response.json -w "%{http_code}" \
-            -H "Authorization: Bearer ${CRON_SECRET}" \
-            --max-time 25 \
-            "$TARGET")
-          cat response.json
-          echo ""
-          echo "HTTP status: $HTTP_CODE"
-          if [ "$HTTP_CODE" -ne 200 ]; then
-            exit 1
-          fi
+        run: node scripts/check-operations.mjs ping
 
       - name: Alert Telegram on health check failure
         if: failure()
@@ -39,8 +27,7 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
-            BODY=$(head -c 300 response.json 2>/dev/null || echo "No response body")
-            curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            curl -fsS -o /dev/null -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
               --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
-              --data-urlencode "text=🚨 Production health/cron ping failed (${GITHUB_REPOSITORY} run #${GITHUB_RUN_NUMBER}): ${BODY}"
+              --data-urlencode "text=Production health check failed. See ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           fi

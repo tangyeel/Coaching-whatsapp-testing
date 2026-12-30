@@ -1,7 +1,8 @@
+import { allReportRows,studentHolidays } from "@/lib/attendanceStats.mjs";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { resolveReportSecret, verifyReportToken } from "@/lib/reportCardLink.mjs";
-import { renderReportCardPdf } from "@/lib/reportCardPdf.mjs";
+import { printReport } from "@/lib/printReport.mjs";
 import { resolveReportCardLogo } from "@/lib/reportCardLogo.mjs";
 import { checkDurableRateLimit, getClientIp, tooManyRequests } from "@/lib/rateLimit.mjs";
 import { guardRoute } from "@/lib/monitor.mjs";
@@ -63,22 +64,23 @@ async function handleGET(request, { params }) {
     return NextResponse.json({ error: "Report card not found." }, { status: 404 });
   }
 
-  const [{ data: institute }, { data: attendanceRows }, { data: resultRows }] = await Promise.all([
+  const [{ data: institute }, attendanceRows, resultRows] = await Promise.all([
     admin
       .from("institutes")
       .select("id, name, address, contact_phone, banner_color, logo_url")
+      .eq("is_active",true)
       .eq("id", check.instituteId)
       .maybeSingle(),
-    admin
+    allReportRows(admin
       .from("attendance_records")
       .select("status, session:attendance_sessions(date, is_holiday)")
-      .eq("student_id", student.id),
-    admin
+      .eq("student_id", student.id)),
+    allReportRows(admin
       .from("assessment_results")
       .select(
         "marks_obtained, grade, remarks, assessment:assessments(id, title, subject, max_marks, date)"
       )
-      .eq("student_id", student.id),
+      .eq("student_id", student.id)),
   ]);
 
   if (!institute) {
@@ -86,7 +88,7 @@ async function handleGET(request, { params }) {
   }
 
   const attendanceList = attendanceRows || [];
-  const holidays = attendanceList.filter((row) => row.session?.is_holiday).length;
+  const holidays = (await studentHolidays(admin,check.instituteId,student.id)).length;
   const activeRows = attendanceList.filter((row) => !row.session?.is_holiday);
   const present = activeRows.filter((row) => row.status === "present").length;
 
@@ -94,7 +96,7 @@ async function handleGET(request, { params }) {
     supabaseUrl: process.env.NEXT_PUBLIC_SUPABASE_URL,
   });
 
-  const pdf = renderReportCardPdf({
+  const pdf = await printReport({
     institute: { ...institute, logo },
     student: {
       full_name: student.full_name,

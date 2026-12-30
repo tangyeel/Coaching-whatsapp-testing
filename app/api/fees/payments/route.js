@@ -1,9 +1,9 @@
+import {deliveryEnabled} from "@/lib/features.mjs";
+import { createServerSupabase } from "@/lib/supabase/server";
 import { getAuthContext, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { logAudit } from "@/lib/audit";
 import { trialWriteBlock, trialBlockResponse } from "@/lib/trial.mjs";
 import { guardRoute } from "@/lib/monitor.mjs";
-import { nextDocumentNumbers } from "@/lib/documentNumbers.mjs";
 import { dispatchTemplateBatch } from "@/lib/whatsappDispatch";
 import { formatPaymentModeLabel } from "@/lib/feeReceipt.mjs";
 import { formatCurrency, formatDate } from "@/lib/utils";
@@ -11,7 +11,7 @@ import { formatCurrency, formatDate } from "@/lib/utils";
 async function handleGET(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
-  const forbidden = requireInstituteAdmin(auth, "Teachers cannot access fee payments");
+  const forbidden = auth.role==="accountant" ? null : requireInstituteAdmin(auth, "Teachers cannot access fee payments");
   if (forbidden) return forbidden;
 
   const { searchParams } = new URL(request.url);
@@ -20,7 +20,7 @@ async function handleGET(request) {
   const page = Math.max(0, parseInt(searchParams.get("page") || "0", 10) || 0);
   const pageSize = Math.min(100, Math.max(1, parseInt(searchParams.get("page_size") || "25", 10) || 25));
 
-  const admin = createAdminClient();
+  const admin = createServerSupabase(request);
   let query = admin
     .from("fee_payments")
     .select(
@@ -81,13 +81,10 @@ async function handleReversePayment(request) {
 
   if (fetchErr || !payment) return Response.json({ error: "Payment not found in your institute" }, { status: 404 });
 
-  const { error } = await admin
-    .from("fee_payments")
-    .delete()
-    .eq("id", payment.id)
-    .eq("institute_id", auth.instituteId);
-
-  if (error) return Response.json({ error: error.message }, { status: 500 });
+  const { data: reversed, error } = await admin.rpc("reverse_fee_payment", {
+    org: auth.instituteId, payment: payment.id, actor: auth.user.id, reason,
+  });
+  if (error || !reversed) return Response.json({ error: "Could not reverse this receipt. Refresh the ledger." }, { status: 409 });
 
   const { data: invoice } = await admin
     .from("fee_invoices")
@@ -95,22 +92,7 @@ async function handleReversePayment(request) {
     .eq("id", payment.invoice_id)
     .single();
 
-  await logAudit({
-    institute_id: auth.instituteId,
-    actor_id: auth.user.id,
-    actor_email: auth.user.email,
-    action: "payment.reversed",
-    entity_type: "payment",
-    entity_id: payment.id,
-    entity_name: payment.receipt_no,
-    metadata: {
-      amount: payment.amount,
-      payment_mode: payment.payment_mode,
-      invoice_id: payment.invoice_id,
-      student_id: payment.student_id,
-      reason: reason?.trim() || null,
-    },
-  });
+
 
   return Response.json({
     success: true,
@@ -122,7 +104,7 @@ async function handleReversePayment(request) {
 async function handlePOST(request) {
   const auth = await getAuthContext(request);
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
-  const forbidden = requireInstituteAdmin(auth, "Only institute admins can record payments");
+  const forbidden = auth.role==="accountant" ? null : requireInstituteAdmin(auth, "Only institute admins can record payments");
   if (forbidden) return forbidden;
   if (!auth.isGlobalAdmin) {
     const block = trialWriteBlock(auth.institute);
@@ -141,17 +123,26 @@ async function handlePOST(request) {
     idempotency_key,
   } = body;
 
+  if (auth.role==="accountant" && send_whatsapp) return Response.json({error:"Director required for messaging"},{status:403});
   if (!invoice_id || !amount || !payment_mode) {
     return Response.json({ error: "Invoice ID, amount, and payment mode are required" }, { status: 400 });
   }
 
+  if (typeof idempotency_key !== "string" || !/^[a-zA-Z0-9_-]{16,120}$/.test(idempotency_key) ||
+      typeof payment_mode !== "string" || !["string","number"].includes(typeof amount) ||
+      (reference_no != null && typeof reference_no !== "string") || (notes != null && typeof notes !== "string") ||
+      typeof send_whatsapp !== "boolean" || !/^\d+(?:\.\d{1,2})?$/.test(String(amount)) ||
+      (payment_date && (!/^\d{4}-\d{2}-\d{2}$/.test(payment_date) || !Number.isFinite(Date.parse(payment_date)) ||
+        new Date(payment_date).toISOString().slice(0,10) !== payment_date))) {
+    return Response.json({ error: "Check payment details or refresh to start a payment." }, { status: 400 });
+  }
   const validModes = ["cash", "upi", "bank_transfer", "cheque", "online"];
   if (!validModes.includes(payment_mode.toLowerCase())) {
     return Response.json({ error: `Invalid payment mode. Must be one of: ${validModes.join(", ")}` }, { status: 400 });
   }
 
   const amountInPaise = Math.round(Number(amount) * 100);
-  if (isNaN(amountInPaise) || amountInPaise <= 0) {
+  if (!Number.isSafeInteger(amountInPaise) || amountInPaise > 2147483647 || amountInPaise <= 0) {
     return Response.json({ error: "Amount must be a positive number" }, { status: 400 });
   }
 
@@ -164,7 +155,8 @@ async function handlePOST(request) {
 
   // Atomic RPC locks the invoice FOR UPDATE, blocks overpayment/cancelled invoices,
   // enforces idempotency_key, allocates the receipt number, and inserts the row.
-  const { data: rpcRows, error: rpcErr } = await admin.rpc("record_fee_payment", {
+  const queueReceipt = deliveryEnabled() && send_whatsapp === true && process.env.DISPATCH_QUEUE === "true";
+  const { data: rpcRows, error: rpcErr } = await admin.rpc(queueReceipt ? "record_payment_with_receipt" : "record_fee_payment", {
     p_institute_id: auth.instituteId,
     p_invoice_id: invoice_id,
     p_amount: amountInPaise,
@@ -180,69 +172,14 @@ async function handlePOST(request) {
   if (!rpcErr && Array.isArray(rpcRows) && rpcRows[0]) {
     const res = rpcRows[0];
     if (!res.ok) {
-      const status = res.code === "NOT_FOUND" ? 404 : 400;
+      const status = res.code === "NOT_FOUND" ? 404 : res.code === "CONFLICT" ? 409 : 400;
       return Response.json({ error: res.error || "Could not record payment", code: res.code }, { status });
     }
     paymentId = res.payment_id;
     receiptNo = res.receipt_no;
     isDuplicate = Boolean(res.duplicate);
   } else {
-    // Fallback if record_fee_payment migration has not yet been applied
-    const { data: invoice, error: invErr } = await admin
-      .from("fee_invoices")
-      .select("id, student_id, amount_due, amount_paid, status")
-      .eq("id", invoice_id)
-      .eq("institute_id", auth.instituteId)
-      .single();
-
-    if (invErr || !invoice) {
-      return Response.json({ error: "Invoice not found in your institute" }, { status: 404 });
-    }
-    if (invoice.status === "cancelled") {
-      return Response.json({ error: "Cannot record a payment against a cancelled invoice." }, { status: 400 });
-    }
-    const remaining = Math.max(0, Number(invoice.amount_due || 0) - Number(invoice.amount_paid || 0));
-    if (remaining <= 0 || invoice.status === "paid") {
-      return Response.json({ error: "This invoice is already fully paid." }, { status: 400 });
-    }
-    if (amountInPaise > remaining) {
-      return Response.json(
-        { error: `Payment exceeds remaining balance of ${formatCurrency(remaining)}.` },
-        { status: 400 }
-      );
-    }
-
-    const year = new Date().getFullYear();
-    const [nextNo] = await nextDocumentNumbers(admin, {
-      instituteId: auth.instituteId,
-      kind: "receipt",
-      prefix,
-      year,
-      count: 1,
-    });
-    receiptNo = nextNo;
-
-    const { data: inserted, error: payErr } = await admin
-      .from("fee_payments")
-      .insert([
-        {
-          institute_id: auth.instituteId,
-          invoice_id,
-          student_id: invoice.student_id,
-          receipt_no: receiptNo,
-          amount: amountInPaise,
-          payment_mode: payment_mode.toLowerCase(),
-          reference_no: reference_no?.trim() || null,
-          payment_date: paymentDateVal,
-          collected_by: auth.user.id,
-          notes: notes?.trim() || null,
-        },
-      ])
-      .select("id")
-      .single();
-
-    if (payErr) return Response.json({ error: payErr.message }, { status: 500 });
-    paymentId = inserted.id;
+    return Response.json({ error: "Payment status unknown. Retry the same attempt to reconcile." }, { status: 503 });
   }
 
   const { data: payment, error: loadErr } = await admin
@@ -259,26 +196,8 @@ async function handlePOST(request) {
     return Response.json({ error: loadErr?.message || "Payment recorded but failed to load" }, { status: 500 });
   }
 
-  if (!isDuplicate) {
-    await logAudit({
-      institute_id: auth.instituteId,
-      actor_id: auth.user.id,
-      actor_email: auth.user.email,
-      action: "payment.recorded",
-      entity_type: "payment",
-      entity_id: payment.id,
-      entity_name: receiptNo,
-      metadata: {
-        amount: payment.amount,
-        payment_mode: payment.payment_mode,
-        invoice_id: payment.invoice_id,
-        student_id: payment.student_id,
-      },
-    });
-  }
-
-  let whatsapp = null;
-  if (Boolean(send_whatsapp) && !isDuplicate) {
+  let whatsapp = queueReceipt && !isDuplicate ? {queued:true,attempted:false} : null;
+  if (!queueReceipt && send_whatsapp === true && !isDuplicate) {
     const guardianPhone = payment.student?.guardian_phone;
     if (!guardianPhone) {
       whatsapp = {
@@ -301,9 +220,11 @@ async function handlePOST(request) {
             admin,
             institute: fullInstitute,
             templateKey: "fee_paid",
+            source: { kind: "receipt", id: payment.id },
             templateName: "fee_paid",
             recipients: [
               {
+                ref: payment.id,
                 student_id: payment.student_id,
                 student_name: payment.student?.full_name || "Student",
                 guardian_name: payment.student?.guardian_name || "Parent",
@@ -340,6 +261,7 @@ async function handlePOST(request) {
     success: true,
     data: payment,
     receipt_no: receiptNo,
+    duplicate: isDuplicate,
     whatsapp,
     message: "Payment recorded successfully",
   });

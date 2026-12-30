@@ -13,6 +13,7 @@ async function handleGET(request) {
 
   const admin = createAdminClient();
 
+  const academicTemplates = ["attendance_absent","attendance_present","attendance_summary","marks_update"];
   // Optional per-student delivery timeline lookup (lean capped query).
   if (studentId) {
     const studentLimit = Math.min(20, Math.max(1, parseInt(searchParams.get("limit") || "10", 10) || 10));
@@ -64,7 +65,7 @@ async function handleGET(request) {
       .select("id, institute_id, created_by")
       .eq("id", singleJobId)
       .eq("institute_id", auth.instituteId);
-    if (auth.isTeacher) jobQuery = jobQuery.eq("created_by", auth.user.id);
+    if (auth.isTeacher) jobQuery = jobQuery.eq("created_by", auth.user.id).in("template_key",academicTemplates);
     const { data: job } = await jobQuery.maybeSingle();
     if (!job) return Response.json({ error: "Job not found" }, { status: 404 });
 
@@ -98,7 +99,7 @@ async function handleGET(request) {
 
   // Teachers only see their own dispatches.
   if (auth.isTeacher) {
-    jobsQuery = jobsQuery.eq("created_by", auth.user.id);
+    jobsQuery = jobsQuery.eq("created_by", auth.user.id).in("template_key",academicTemplates);
   }
 
   const broadcastsPromise = auth.isTeacher
@@ -119,8 +120,10 @@ async function handleGET(request) {
 
   const normalizedJobs = (jobs || []).map((job) => ({
     ...job,
+    ...(auth.isTeacher ? {estimated_cost_paise:undefined} : {}),
     kind: "job",
-    can_retry: !auth.isTeacher,
+    can_retry: !auth.isTeacher && job.status !== "cancelled",
+    can_cancel: auth.isInstituteAdmin && ["pending","processing"].includes(job.status) && job.recipients?.some(row=>["pending","leased"].includes(row.status)),
   }));
 
   const normalizedBroadcasts = broadcastErr

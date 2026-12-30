@@ -1,22 +1,29 @@
 # Maintenance notes
 
+## Recovery and monitoring
+
+1. In GitHub Actions settings, set the repository variable or secret `APP_URL` to the verified HTTPS production origin. A secret overrides a variable. Keep `CRON_SECRET` synchronized with the deployment. The probe sends the bearer header, rejects redirects and requires healthy JSON including an empty stale-cron list. Test the workflow manually after deployment.
+2. Set the Actions secret `SUPABASE_BACKUP_URL` to the project's reachable TLS session connection. Use the session pooler on port 5432 when the runner cannot route to the direct IPv6 address. Keep the application transaction pooler separate. The workflow falls back to `SUPABASE_DB_URL` only when the backup URL is absent. Keep `BACKUP_ENCRYPTION_KEY` recoverable outside Actions and retain old keys for the corresponding archives.
+3. The backup streams a matching-major PostgreSQL dump into GPG and reads the decrypted archive with pg_restore before uploading it for 30 days. CI restores synthetic data on a disposable PostgreSQL service. Neither establishes recoverability of deployed Supabase Auth, storage assets or role grants.
+4. After the first successful production upload and regularly thereafter, restore a copy into an isolated compatible target with external integrations disabled. Verify decryption, archive contents, extension versions and managed schemas before restoring. Use pg_restore with exit-on-error, no-owner and no-privileges against the empty disposable target only. Reapply reviewed grants, check RLS, compare tenant counts, payment sums, active rosters, sample reports and linked accounts against the backup snapshot. Verify logos from a separate storage copy. Record artifact ID, key version, elapsed time, discrepancies and operator. Keep decrypted data off shared disks.
+5. The freshness workflow checks successful health runs within 12 hours and encrypted artifacts within 30 hours every three hours. It depends on Actions itself. Keep an independent external monitor for Actions outages. Never put credentials in monitor URLs.
+
+## Local release checks
+
+Run `npm run db:check`, `npm test`, `npm run test:db`, `npm run lint`, `npm run build`, then `npm run test:api`. The last command uses the compiled routes. Database tests run embedded PostgreSQL with synthetic Auth and Storage objects. Validate against managed staging separately. Check for legacy accounts relying on email matching and explicitly link them before deploying the student access change.
+
 Short runbook for the things that are easy to get wrong. Anything a route or a
 screen relies on is listed under "Where the logic lives" so a fix happens in one
 place instead of five.
 
 ## Applying migrations
 
-`supabase/setup_all.sql` is the full bundle. For an existing project, run new
-files in `supabase/migrations/` in filename order. The newest files cover the
-yearly credit plans (`20261221_yearly_credit_plans.sql`), production hardening
-(`20261223_production_hardening.sql`) and function search path hardening
-(`20261225_function_search_path_hardening.sql`). These are already applied to
-the live project as of 27 Dec 2026.
-
-Every file is written to be re-runnable (`CREATE ... IF NOT EXISTS`,
-`DROP POLICY IF EXISTS`, and a `DROP TRIGGER IF EXISTS` before each trigger), so a
-failed run can be repeated instead of hand-repaired. After a new migration, run
-`npm run db:bundle`.
+Use `supabase/setup_all.sql` only for an empty installation. For existing projects,
+compare applied migrations to the explicit order in `scripts/bundle-sql.mjs`.
+Apply only pending files in that order. Check the function hardening migration
+before `20261226_workspace_access.sql`. The latter adds restrictive authenticated
+policies and requires active profiles and institutes, except for active global
+operators. Register new migrations in the script, then run `npm run db:bundle`.
 
 `20261202_document_numbers.sql` adds two unique indexes:
 
@@ -90,11 +97,7 @@ every call is a quiet no-op, and a failed alert never breaks the request.
 Alerts with the same title and first line are folded for one minute, so a retry
 loop cannot flood the chat.
 
-**When the deployment itself is down, nothing inside it can report.** Point a
-free external monitor (UptimeRobot, BetterStack, any provider) at
-`https://<your-domain>/api/ping?key=<CRON_SECRET>` on a one minute interval and
-give that monitor its own Telegram or email alert. That is the only check that
-survives a dead host, a bad deploy or an expired domain.
+The existing GitHub health workflow checks the deployment every six hours using an Authorization bearer header. A simultaneous deployment and Actions outage remains a blind spot. Never put credentials in a monitoring URL.
 
 ## Checks
 
@@ -107,3 +110,7 @@ npm run build     # must exit 0
 The build prints `Dynamic server usage` lines from `guardRoute` for every
 authenticated API route. That is expected: those routes are dynamic, and the log
 line is the guard reporting the static render attempt.
+
+## Queue and portal rollout
+
+See [release checklist](RELEASE_CHECKLIST.md) for the migration sequence, dispatch pause, lease recovery, browser fixtures and production gates.

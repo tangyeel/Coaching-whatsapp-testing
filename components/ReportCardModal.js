@@ -1,4 +1,5 @@
 "use client";
+import ReportPeriod from "@/components/ReportPeriod";
 import { useEffect } from "react";
 import { createPortal } from "react-dom";
 import { formatDate, getContrastInk } from "@/lib/utils";
@@ -11,7 +12,7 @@ export default function ReportCardModal({
   student,
   institute,
   attendanceStats,
-  assessmentResults,
+  assessmentResults, period, onPeriod,
 }) {
   useDialogKeys(isOpen, onClose);
 
@@ -33,7 +34,7 @@ export default function ReportCardModal({
   const crestInk = getContrastInk(accentColor);
   const netActive = Math.max(0, (attendanceStats?.total || 0) - (attendanceStats?.holidays || 0));
   const attendancePct =
-    netActive > 0 ? Math.round(((attendanceStats?.present || 0) / netActive) * 100) : 100;
+    netActive > 0 ? Math.round(((attendanceStats?.present || 0) / netActive) * 100) : null;
 
   let totalMax = 0;
   let totalObtained = 0;
@@ -89,6 +90,7 @@ export default function ReportCardModal({
         </div>
 
         {/* Printable Document Body */}
+        {onPeriod && <ReportPeriod value={period} onApply={onPeriod}/>}
         <div className="sheet-scope overflow-y-auto bg-surface-1 p-6 text-light sm:p-8 printable-area">
           <div
             className="mb-6 flex flex-col items-start justify-between gap-4 border-b-2 pb-5 sm:flex-row"
@@ -129,7 +131,7 @@ export default function ReportCardModal({
                 className="tnum inline-block rounded border border-l-[3px] bg-surface-2 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-light"
                 style={{ borderColor: accentColor }}
               >
-                Progress Report Card
+                Progress Report Card {period && Array.from(new URLSearchParams(period).values()).join(" – ")}
               </span>
               <div className="tnum mt-1.5 text-xs text-light-muted">
                 Issued: {formatDate(new Date())}
@@ -180,7 +182,7 @@ export default function ReportCardModal({
                   {attendanceStats?.holidays || 0} holidays excluded
                 </span>
               </div>
-              <div className="tnum text-3xl font-bold text-light">{attendancePct}%</div>
+              <div className="tnum text-3xl font-bold text-light">{attendancePct === null ? "—" : attendancePct+"%"}</div>
             </div>
 
             <div className="flex items-center justify-between rounded-md border border-light/10 border-l-[3px] border-l-light bg-surface-2 p-4">
@@ -257,7 +259,7 @@ export default function ReportCardModal({
                 Faculty Margin Note
               </span>
               <p className="text-sm font-medium leading-relaxed text-light">
-                {attendancePct >= 85 && overallPct >= 75
+                {attendancePct === null ? "No attendance recorded." : attendancePct >= 85 && overallPct >= 75
                   ? "Demonstrates steady attendance and strong conceptual mastery across assessments."
                   : attendancePct < 75
                   ? "Attendance is below target. Consistent class presence is advised to support test scores."

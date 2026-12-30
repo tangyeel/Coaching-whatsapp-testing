@@ -1,3 +1,4 @@
+import { createServerSupabase } from "@/lib/supabase/server";
 import { getAuthContext, assertBatchAccess } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { guardRoute } from "@/lib/monitor.mjs";
@@ -10,7 +11,7 @@ async function handleGET(request) {
   const batchId = searchParams.get("batch_id");
   if (!batchId) return Response.json({ error: "batch_id is required" }, { status: 400 });
 
-  const admin = createAdminClient();
+  const admin = createServerSupabase(request);
   const access = await assertBatchAccess(admin, auth, batchId);
   if (!access.ok) return Response.json({ error: access.error }, { status: access.status });
 

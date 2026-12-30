@@ -138,17 +138,9 @@ Resend also needs the domain verified before `RESEND_FROM_EMAIL` can use it.
 | `permission denied for table ...` as an admin | Signed in with the anon key but no profile row; check step 5 |
 | Invite links point at localhost | `NEXT_PUBLIC_APP_URL` not set on the host |
 
-## Free tier limits worth knowing
+## Free project operations
 
-- A project **pauses after 7 days without activity**. A pre-launch project goes
-  dark and every request fails until you resume it from the dashboard. Ping it
-  weekly, or upgrade before you sell.
-- 500 MB database, 1 GB storage, 5 GB egress a month. A few thousand students
-  sit far below that; uploaded documents are the thing that grows.
-- Two free projects per account.
-- **No automated backups on the free tier.** Pro adds daily backups. Until then,
-  `npm run backup` with `SUPABASE_DB_URL` is the only copy you have, and it needs
-  `pg_dump` from the Postgres client tools installed on the machine that runs it.
+Check project inactivity, database and transfer allowances before rollout. See [capacity evidence](LOCAL_PROGRESS.md). Measure retained history and report, message and backup volume. Use the encrypted GitHub backup workflow and separately verify restore and storage recovery. An institute count is not a capacity guarantee.
 
 ## Keeping the bundle current
 
@@ -159,3 +151,7 @@ Resend also needs the domain verified before `RESEND_FROM_EMAIL` can use it.
 
 The script refuses to finish if a statement touches a table created later, or if
 the code selects a table or calls an RPC that the bundle never creates.
+
+## Existing installations
+
+Follow the [ordered upgrade and recovery checks](RELEASE_CHECKLIST.md) before enabling guardian links or queued dispatch.

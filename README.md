@@ -124,7 +124,7 @@ The database is built from `supabase/setup_all.sql`, the generated bundle of `su
 ### 1. Database Setup
 1. Create a project on [Supabase](https://supabase.com).
 2. Open **SQL Editor** in your Supabase dashboard.
-3. Paste the contents of `supabase/setup_all.sql` and click **Run**. It is safe to rerun. After editing a migration, regenerate the bundle with `npm run db:bundle`.
+3. For a fresh project, run `supabase/setup_all.sql` once. For existing projects follow [the migration and recovery guide](docs/MAINTENANCE.md). Regenerate the bundle with `npm run db:bundle`.
 4. Create your account in Supabase Auth, then promote it in the SQL Editor:
    ```sql
    UPDATE public.profiles SET role = 'global_admin', institute_id = NULL WHERE email = 'you@example.com';
@@ -181,15 +181,19 @@ npm run start
 1. Push this repository to GitHub.
 2. Import the project into [Vercel](https://vercel.com).
 3. Add the environment variables from `.env.example`: Supabase keys, `CRON_SECRET`, the shared sender credentials, and the webhook secrets.
-4. Deploy! The included `vercel.json` configures two serverless cron jobs (within Vercel Hobby's 2-cron limit):
+4. Confirm deployment eligibility before rollout. Vercel Hobby is restricted to personal or non-commercial use. See [deployment gates](docs/PRODUCT_ROADMAP.md). The repository schedules two daily jobs.
    * **Fee Reminder Autopilot**: Daily at 12:00 PM IST (06:30 UTC) (`/api/cron/fee-reminders`) to auto-dispatch due-date fee notices and 7-day overdue nudges.
    * **Daily Maintenance**: Daily at 12:30 PM IST (07:00 UTC) (`/api/cron/daily`) to run monthly/custom quota cycle rollover (`reset-quota`) and 90/365-day retention pruning + stale-cron Telegram heartbeat checks (`prune`). Those endpoints (`/api/cron/reset-quota`, `/api/cron/prune`) remain individually callable too.
    * `/api/ping` is available as a keep-alive endpoint, but it is not scheduled; add a cron entry if your Supabase plan pauses idle projects. It also pages the operator over Telegram when the database is unreachable, so an external uptime monitor can watch it.
 
 ### 5. Backups
-Supabase Free has no automatic backups. Run `npm run backup` on a machine with the Postgres client tools and `SUPABASE_DB_URL` set; it writes a compressed dump to `backups/` (gitignored). Directors can also download a full workbook of their own institute from Settings, Account & Security.
+Configure and verify the existing encrypted backup workflow and restore drill in [maintenance](docs/MAINTENANCE.md). A local database dump does not include uploaded documents.
 
 ---
 
 ## 📄 License
 This project is proprietary and confidential. Built for coaching centers, schools, and academic academies.
+
+## Portal upgrade
+
+See the [project map](PROJECT_MAP.md), [implementation status](IMPLEMENTATION_PLAN.md) and [release checklist](docs/RELEASE_CHECKLIST.md). Use the checklist before enabling queued delivery.

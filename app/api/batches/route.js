@@ -28,7 +28,7 @@ async function handleGET(request) {
     .eq("institute_id", targetInstituteId)
     .order("name", { ascending: true });
 
-  if (!includeArchived) {
+  if (auth.isTeacher || !includeArchived) {
     query = query.is("deleted_at", null).eq("is_active", true);
   }
 
@@ -46,7 +46,10 @@ async function handleGET(request) {
   const { data, error } = await query;
   if (error) return Response.json({ error: error.message }, { status: 500 });
 
-  const formatted = (data || []).map(b => ({
+  const formatted = (data || []).map(b => auth.isTeacher ? {
+    id:b.id,name:b.name,academic_year:b.academic_year,subject_tags:b.subject_tags,
+    student_count:b.student_batches?.[0]?.count || 0,is_active:b.is_active,
+  } : ({
     ...b,
     // Counted from the roster join table so a student in Science and Maths is
     // counted once in each of their batches.

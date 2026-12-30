@@ -1,4 +1,7 @@
-import { getAuthContext, assertBatchAccess, assertStudentsInInstitute } from "@/lib/auth";
+import {deliveryEnabled} from "@/lib/features.mjs";
+import { createServerSupabase } from "@/lib/supabase/server";
+import { assertRoster } from "@/lib/academicAccess.mjs";
+import { getAuthContext, assertBatchAccess } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { dispatchMarksAlerts } from "@/lib/whatsappSend";
 import { checkSendCooldown } from "@/lib/rateLimit.mjs";
@@ -22,7 +25,7 @@ async function handleGET(request, { params }) {
   if (auth.error) return Response.json({ error: auth.error }, { status: auth.status });
 
   const assessmentId = params.id;
-  const admin = createAdminClient();
+  const admin = createServerSupabase(request);
 
   const { data: assessment, error: aErr } = await admin
     .from("assessments")
@@ -82,9 +85,10 @@ async function handleSaveResults(request, { params }) {
   const access = await assertBatchAccess(admin, auth, assessment.batch_id);
   if (!access.ok) return Response.json({ error: access.error }, { status: access.status });
 
-  const studentCheck = await assertStudentsInInstitute(
+  const studentCheck = await assertRoster(
     admin,
     auth.instituteId,
+    assessment.batch_id,
     results.map((r) => r?.student_id)
   );
   if (!studentCheck.ok) {
@@ -97,7 +101,10 @@ async function handleSaveResults(request, { params }) {
   const records = [];
   for (const r of results) {
     const marksObtained = Number(r.marks_obtained);
-    if (isNaN(marksObtained)) continue;
+    if (r.marks_obtained == null || !["string","number"].includes(typeof r.marks_obtained) ||
+        String(r.marks_obtained).trim()==="" || !Number.isFinite(marksObtained)) {
+      return Response.json({error:"Enter a numeric score or omit the ungraded student."},{status:400});
+    }
 
     if (marksObtained < 0 || marksObtained > maxMarks) {
       return Response.json({
@@ -114,6 +121,13 @@ async function handleSaveResults(request, { params }) {
     });
   }
 
+  if (records.length && deliveryEnabled() && process.env.DISPATCH_QUEUE==="true") {
+    const {data,error}=await admin.rpc("save_marks_and_queue",{
+      org:assessment.institute_id || auth.instituteId,exam:assessmentId,actor:auth.user.id,entries:records,
+    });
+    if (error) return Response.json({error:"Could not save grades and alerts. Refresh the roster."},{status:409});
+    return Response.json({success:true,savedCount:records.length,alerts:{ok:true,queuedCount:data,successCount:0}});
+  }
   if (records.length > 0) {
     const { error: upsertErr } = await admin
       .from("assessment_results")
@@ -121,6 +135,8 @@ async function handleSaveResults(request, { params }) {
 
     if (upsertErr) return Response.json({ error: upsertErr.message }, { status: 500 });
   }
+
+  if(!deliveryEnabled()) return Response.json({success:true,savedCount:records.length,alerts:{ok:true,disabled:true}});
 
   // Every test notifies parents once. Callers may pass `defer_alerts: true` so
   // the Save button returns immediately (< 200ms) while the browser triggers

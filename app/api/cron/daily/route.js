@@ -13,7 +13,7 @@ async function handleGET(request) {
 
   const admin = createAdminClient();
   const summary = await runDailyMaintenanceJob(admin);
-  return NextResponse.json(summary);
+  return NextResponse.json(summary,{status:summary.success?200:503});
 }
 
 export const GET = guardRoute("Daily maintenance cron failed", handleGET);

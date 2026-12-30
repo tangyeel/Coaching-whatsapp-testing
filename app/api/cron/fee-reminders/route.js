@@ -1,3 +1,5 @@
+import {deliveryEnabled} from "@/lib/features.mjs";
+import {scanFees} from "@/lib/dispatchWorker";
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { OVERDUE_NUDGE_DAYS, splitFeeQueue } from "@/lib/whatsappAlerts.mjs";
@@ -27,6 +29,15 @@ export async function GET(request) {
     }
 
     const admin = createAdminClient();
+    if(!deliveryEnabled()){
+      await markCronRun(admin,"fee-reminders");
+      return NextResponse.json({success:true,disabled:true});
+    }
+    if (process.env.DISPATCH_QUEUE === "true") {
+      const result = await scanFees(admin);
+      await markCronRun(admin,"fee-reminders");
+      return NextResponse.json({success:true,...result});
+    }
     const today = new Date().toISOString().split("T")[0];
     const nudgeCutoff = new Date(Date.now() - OVERDUE_NUDGE_DAYS * DAY_MS)
       .toISOString()

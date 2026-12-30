@@ -50,3 +50,7 @@ White-label pages and print use white paper with dark ink. See `DESIGN.md`.
 - No new login methods. No parent app.
 - Keep `/teacher` free of financial data.
 - Keep existing API field names, routes and RLS. For details see `AGENTS.md`.
+
+## Portal changes awaiting pilot
+
+Directors can review applications and grant guardian access. Teachers can inspect each assigned batch and open a pupil’s report for a month, April–March academic year or custom range. Attendance divides present records by recorded teaching sessions. Missing attendance stays unrecorded. Marks use total earned over total possible and retain zero scores.

@@ -42,7 +42,7 @@ async function handleGET(request) {
   try {
     const auth = await getAuthContext(request);
     if (auth.error) return new Response(auth.error, { status: auth.status });
-    const forbidden = requireInstituteAdmin(auth, "Teachers cannot export fee records");
+    const forbidden = auth.role==="accountant" ? null : requireInstituteAdmin(auth, "Teachers cannot export fee records");
     if (forbidden) return forbidden;
 
     const { searchParams } = new URL(request.url);

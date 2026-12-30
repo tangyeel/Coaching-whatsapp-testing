@@ -30,7 +30,10 @@ async function handleGET(request) {
     let staleCrons = [];
     if (checkCrons) {
       const heartbeat = await checkStaleCrons(admin, CRON_HEARTBEAT_KEYS);
-      staleCrons = heartbeat?.stale || [];
+      if (!heartbeat.checked) {
+        return Response.json({ ok: false, status: "heartbeat_unavailable" }, { status: 503 });
+      }
+      staleCrons = heartbeat.stale;
     }
 
     const ok = staleCrons.length === 0;

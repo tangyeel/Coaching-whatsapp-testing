@@ -33,3 +33,6 @@ backups/
 
 # Supabase CLI temp metadata
 supabase/.temp/
+
+/test-results/
+/playwright-report/

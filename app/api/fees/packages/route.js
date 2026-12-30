@@ -1,3 +1,4 @@
+import { createServerSupabase } from "@/lib/supabase/server";
 import { getAuthContext, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { logAudit } from "@/lib/audit";
@@ -11,7 +12,7 @@ async function handleGET(request) {
   const forbidden = requireInstituteAdmin(auth, "Teachers cannot access fee packages");
   if (forbidden) return forbidden;
 
-  const admin = createAdminClient();
+  const admin = createServerSupabase(request);
   const { data, error } = await admin
     .from("fee_packages")
     .select("*")

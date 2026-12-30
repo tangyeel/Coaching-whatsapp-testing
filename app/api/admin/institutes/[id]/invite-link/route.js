@@ -22,7 +22,7 @@ async function handlePOST(request, { params }) {
     const admin = createAdminClient();
     const { data: inst } = await admin
       .from("institutes")
-      .select("id, name, contact_whatsapp, contact_phone, contact_email, profiles(id, email, full_name, role)")
+      .select("id, name, contact_whatsapp, contact_phone, contact_email, profiles(id, email, full_name, role, is_active)")
       .eq("id", id)
       .single();
 
@@ -30,8 +30,9 @@ async function handlePOST(request, { params }) {
       return NextResponse.json({ success: false, error: "Institute not found" }, { status: 404 });
     }
 
-    const adminProfile = inst.profiles?.find((p) => p.role === "institute_admin");
-    const targetEmail = adminProfile?.email || inst.contact_email;
+    const candidates=(inst.profiles||[]).filter(p=>p.role==="institute_admin" && p.is_active);
+    const adminProfile=candidates.length===1?candidates[0]:candidates.find(p=>p.id===body.admin_id);
+    const targetEmail=adminProfile?.email;
     if (!targetEmail) {
       return NextResponse.json({ success: false, error: "No admin email found for this institute" }, { status: 400 });
     }

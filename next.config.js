@@ -5,6 +5,13 @@ const nextConfig = {
   // the file is ignored and unhandled promise rejections stay silent.
   experimental: {
     instrumentationHook: true,
+    serverComponentsExternalPackages:["pdfkit"],
+    outputFileTracingIncludes:{
+      "/api/report-card/*":[
+        "./node_modules/@fontsource/noto-sans/files/noto-sans-latin-400-normal.woff",
+        "./node_modules/@fontsource/noto-sans-devanagari/files/noto-sans-devanagari-devanagari-400-normal.woff",
+      ],
+    },
   },
   async headers() {
     const csp = [

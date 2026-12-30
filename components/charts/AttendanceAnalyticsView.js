@@ -1,31 +1,37 @@
 "use client";
 import { useState, useEffect } from "react";
 import { CheckCircle2 } from "lucide-react";
+import ReportPeriod from "@/components/ReportPeriod";
+import {attendancePercent} from "@/lib/attendanceStats.mjs";
 import LedgerStrip from "@/components/portal/LedgerStrip";
 
-export default function AttendanceAnalyticsView({ batches }) {
+export default function AttendanceAnalyticsView({ batches, onStudent }) {
+  const [period,setPeriod] = useState("");
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [selectedBatchId, setSelectedBatchId] = useState("");
 
   useEffect(() => {
+    const controller=new AbortController();
     async function loadAnalytics() {
       setLoading(true);
       try {
-        const url = `/api/analytics/attendance${selectedBatchId ? `?batch_id=${selectedBatchId}` : ""}`;
-        const res = await fetch(url);
+        const url = "/api/analytics/attendance?batch_id="+encodeURIComponent(selectedBatchId)+"&"+period;
+        const res = await fetch(url,{signal:controller.signal});
         const json = await res.json();
+        if (!json.success) {setData(null);return;}
         if (json.success) {
           setData(json);
         }
       } catch (err) {
-        console.error("Failed to load attendance analytics:", err);
+        if(!controller.signal.aborted) setData(null);
       } finally {
-        setLoading(false);
+        if(!controller.signal.aborted) setLoading(false);
       }
     }
     loadAnalytics();
-  }, [selectedBatchId]);
+    return ()=>controller.abort();
+  }, [selectedBatchId,period]);
 
   if (loading) {
     return (
@@ -50,10 +56,7 @@ export default function AttendanceAnalyticsView({ batches }) {
 
   const totalDays = dailyTrend.length;
   const totalSessions = data?.totalSessionsAnalyzed ?? totalDays;
-  const avgAttendance =
-    totalDays > 0
-      ? Math.round(dailyTrend.reduce((sum, day) => sum + Number(day.pct || 0), 0) / totalDays)
-      : 0;
+  const avgAttendance = attendancePercent(dailyTrend.reduce((n,d)=>n+d.present,0),dailyTrend.reduce((n,d)=>n+d.total,0));
   const bestBatch = batchComparison.reduce(
     (best, batch) => (!best || batch.avg_pct > best.avg_pct ? batch : best),
     null
@@ -61,6 +64,9 @@ export default function AttendanceAnalyticsView({ batches }) {
 
   return (
     <div className="space-y-7 fade-in">
+      <ReportPeriod value={period} onApply={setPeriod}/>
+      <p>{period ? Array.from(new URLSearchParams(period).values()).join(" – ") : "Last 30 days"}</p>
+      {!data && <p role="alert">Could not load this period.</p>}
       <div className="flex flex-col items-start justify-between gap-3 border-b border-light/10 pb-5 sm:flex-row sm:items-end">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
@@ -70,7 +76,7 @@ export default function AttendanceAnalyticsView({ batches }) {
             Attendance trends
           </h2>
           <p className="mt-2 max-w-xl text-sm text-light-muted">
-            30-day session consistency, batch averages, and frequent absentees.
+            Session consistency, batch averages, and frequent absentees.
           </p>
         </div>
 
@@ -97,10 +103,40 @@ export default function AttendanceAnalyticsView({ batches }) {
         </div>
       </div>
 
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <caption className="text-left pb-3 font-semibold">Recorded attendance and marks by student</caption>
+          <thead><tr>{["Student","Batch","Attendance","Marks","Tests"].map(name=><th key={name} className="p-2">{name}</th>)}</tr></thead>
+          <tbody>{data?.students?.map(row=><tr className="border-t border-light/10" key={row.batchId+row.studentId}>
+            <td className="p-2">{onStudent ? <button className="underline" onClick={()=>onStudent({
+              id:row.studentId,full_name:row.name,roll_no:row.roll,batch_names:[row.batch],reportBatch:row.batchId
+            },period || new URLSearchParams(data.period).toString(),row.batchId)}>{row.name}</button> : row.name}</td>
+            <td className="p-2">{row.batch}</td>
+            <td className="p-2">{row.attendance==null?"Unrecorded":row.present+"/"+row.total+" ("+row.attendance+"%)"}</td>
+            <td className="p-2">{row.score==null?"Ungraded":Number(row.earned.toFixed(2))+"/"+Number(row.possible.toFixed(2))+" ("+row.score+"%)"}</td>
+            <td className="p-2">{row.tests}</td>
+          </tr>)}</tbody>
+        </table>
+        {!data?.students?.length && <p>No recorded results for this period.</p>}
+      </div>
+      {data?.subjects?.length>0&&<section className="space-y-3">
+        <h3 className="text-xl font-bold">Subject performance</h3>
+        <p className="text-light-muted">Each student’s score uses total earned marks divided by total possible marks on recorded tests.</p>
+        {data.subjects.map(group=><details className="panel p-4" key={group.batchId+":"+group.subject}>
+          <summary className="min-h-[44px] cursor-pointer">
+            <strong>{group.subject} · {group.batch}</strong> · {group.learners.length} graded
+            <span className="tnum block text-light-muted">Average {group.average}% · Median {group.median}% · Range {group.lowest}% to {group.highest}%</span>
+          </summary>
+          {group.learners.map(person=><details key={person.id} className="mt-2 border-t border-light/10 pt-3">
+            <summary className="tnum min-h-[44px] cursor-pointer">{person.name} · {person.percentage}% · {person.results.length} tests</summary>
+            {person.results.map((test,i)=><p key={i} className="tnum py-1">{test.date} · {test.title} · {test.score}/{test.maximum} ({Math.round(100*test.score/test.maximum)}%)</p>)}
+          </details>)}
+        </details>)}
+      </section>}
       <LedgerStrip
         items={[
-          { label: "Sessions in 30 days", value: totalSessions },
-          { label: "Average attendance", value: `${avgAttendance}%` },
+          { label: "Sessions in period", value: totalSessions },
+          { label: "Average attendance", value: avgAttendance == null ? "No attendance recorded" : avgAttendance+"%" },
           { label: "Best batch", value: bestBatch ? `${bestBatch.avg_pct}%` : "-", hint: bestBatch?.batch_name || "No sessions yet" },
           { label: "Frequent absentees", value: atRiskStudents.length, tone: atRiskStudents.length > 0 ? "danger" : undefined, hint: "3 or more absences" },
         ]}
@@ -110,14 +146,14 @@ export default function AttendanceAnalyticsView({ batches }) {
         <section className="space-y-3 lg:col-span-7">
           <div className="flex items-center justify-between">
             <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
-              30-day session turnout
+              Session turnout
             </h3>
             <span className="tnum text-xs text-light-muted">{dailyTrend.length} sessions</span>
           </div>
 
           {dailyTrend.length === 0 ? (
             <p className="border-y border-light/10 py-10 text-center text-sm text-light-muted">
-              No attendance sessions recorded in the last 30 days.
+              No attendance sessions recorded in this period.
             </p>
           ) : (
             <div className="space-y-2 border-y border-light/10 py-4">
@@ -182,7 +218,7 @@ export default function AttendanceAnalyticsView({ batches }) {
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-[11px] font-semibold uppercase tracking-[0.12em] text-light-muted">
-            Frequent absentees · 3 or more absences in 30 days
+            Frequent absentees · 3 or more absences in period
           </h3>
           <span className="tnum text-xs font-semibold text-danger">
             {atRiskStudents.length} flagged
@@ -192,7 +228,7 @@ export default function AttendanceAnalyticsView({ batches }) {
         {atRiskStudents.length === 0 ? (
           <p className="flex items-center justify-center gap-2 border-y border-light/10 py-6 text-sm text-light-muted">
             <CheckCircle2 className="h-4 w-4 text-accent" aria-hidden="true" />
-            <span>No students have 3 or more absences in the last 30 days.</span>
+            <span>No students have 3 or more absences in this period.</span>
           </p>
         ) : (
           <div className="overflow-x-auto border-y border-light/10">

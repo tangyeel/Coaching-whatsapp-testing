@@ -8,13 +8,17 @@ async function handleGET(request) {
     return Response.json({ error: auth.error }, { status: auth.status });
   }
 
+  const institute = publicInstitute(auth.institute);
+  const { id, name, logo_url, banner_color, address, contact_phone } = institute || {};
   return Response.json({
     user: {
       id: auth.user.id,
       email: auth.user.email,
     },
     profile: auth.profile,
-    institute: publicInstitute(auth.institute),
+    institute: !auth.isInstituteAdmin && !auth.isGlobalAdmin
+      ? { id, name, logo_url, banner_color, address, contact_phone }
+      : institute,
     role: auth.role,
   });
 }

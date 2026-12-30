@@ -21,6 +21,8 @@ export default function Navbar({ profile, institute, fullWidth = false, search =
   const roleLabels = {
     global_admin: { label: "Platform Admin" },
     institute_admin: { label: "Director" },
+    accountant: { label:"Accountant" },
+    receptionist: { label:"Receptionist" },
     teacher: { label: "Faculty" },
     student: { label: "Student" },
   };

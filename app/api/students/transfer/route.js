@@ -2,7 +2,7 @@ import { getAuthContext, requireInstituteAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { trialWriteBlock } from "@/lib/trial.mjs";
 import { guardRoute } from "@/lib/monitor.mjs";
-import { addStudentToBatches } from "@/lib/studentBatches.mjs";
+
 
 async function handlePOST(request) {
   const auth = await getAuthContext(request);
@@ -58,41 +58,11 @@ async function handlePOST(request) {
     return Response.json({ error: "Target batch not found in your institute" }, { status: 404 });
   }
 
-  // 3. Update student's batch
-  const { error: updateErr } = await admin
-    .from("students")
-    .update({ batch_id: to_batch_id, updated_at: new Date().toISOString() })
-    .eq("id", student_id);
-
-  if (updateErr) return Response.json({ error: updateErr.message }, { status: 500 });
-
-  // A transfer replaces the old subject batch, it does not add a second one.
-  await addStudentToBatches(admin, {
-    instituteId: auth.instituteId,
-    studentId: student.id,
-    batchIds: [to_batch_id],
+  const {data:moved,error} = await admin.rpc("transfer_primary",{
+    org:auth.instituteId,child:student.id,expected:fromBatchId,destination:to_batch_id,
+    actor:auth.user.id,reason:reason || "Batch transfer by administrator",
   });
-  if (fromBatchId) {
-    await admin
-      .from("student_batches")
-      .delete()
-      .eq("institute_id", auth.instituteId)
-      .eq("student_id", student.id)
-      .eq("batch_id", fromBatchId);
-  }
-
-  // 4. Log the transfer in student_batch_transfers
-  await admin.from("student_batch_transfers").insert([
-    {
-      institute_id: auth.instituteId,
-      student_id: student.id,
-      from_batch_id: fromBatchId,
-      to_batch_id: to_batch_id,
-      transferred_by: auth.user.id,
-      transfer_reason: reason || "Batch transfer by administrator",
-    },
-  ]);
-
+  if (error || !moved) return Response.json({error:"Transfer failed. Refresh the roster."},{status:409});
   return Response.json({
     success: true,
     message: `${student.full_name} transferred successfully to ${destBatch.name}`,

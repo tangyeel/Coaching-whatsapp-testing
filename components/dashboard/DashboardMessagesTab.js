@@ -20,8 +20,15 @@ export default function DashboardMessagesTab({
   retryingJobId,
   onChangeJobPage,
   onRetryJob,
+  onCancelJob,
   onOpenUpgrade,
 }) {
+  const cancelButton=job=>job.can_cancel && (
+    <button type="button" onClick={()=>onCancelJob(job)}
+      className="min-h-[44px] rounded-md border border-danger/30 px-3 text-xs text-danger hover:bg-danger-soft">
+      Cancel queued
+    </button>
+  );
   return (
     <div className="space-y-6 fade-in">
       <PageHeader
@@ -180,6 +187,7 @@ export default function DashboardMessagesTab({
                 Dispatched by:{" "}
                 <span className="text-light font-medium">{job.creator?.full_name || "Admin"}</span>
               </div>
+              {cancelButton(job)}
               {job.failed_count > 0 && job.can_retry !== false && (
                 <button
                   type="button"
@@ -250,7 +258,8 @@ export default function DashboardMessagesTab({
                       {job.creator?.full_name || "Admin"}
                     </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap">
-                      {job.failed_count > 0 && job.can_retry !== false ? (
+                      {cancelButton(job)}
+              {job.failed_count > 0 && job.can_retry !== false ? (
                         <button
                           type="button"
                           onClick={() => onRetryJob(job)}
@@ -264,9 +273,9 @@ export default function DashboardMessagesTab({
                           </span>
                         </button>
                       ) : job.failed_count > 0 ? (
-                        <span className="text-[11px] text-danger">Partial broadcast</span>
+                        <span className="text-[11px] text-danger">{job.status==="cancelled"?"Cancelled":"Check failures"}</span>
                       ) : (
-                        <span className="text-[11px] text-light-subtle">All delivered</span>
+                        <span className="text-[11px] text-light-subtle">{job.status==="completed"?"Processed":job.status}</span>
                       )}
                     </td>
                   </tr>

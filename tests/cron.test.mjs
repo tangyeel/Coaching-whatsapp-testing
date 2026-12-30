@@ -41,6 +41,7 @@ function makeFakeAdmin({ failResetQuery = false } = {}) {
       lt() {
         return obj;
       },
+      order(){return obj;},
       limit() {
         return obj;
       },
@@ -51,7 +52,7 @@ function makeFakeAdmin({ failResetQuery = false } = {}) {
       },
       delete() {
         state.op = "delete";
-        return Promise.resolve({ count: 0, error: null });
+        return obj;
       },
       upsert(rows) {
         if (table === "cron_runs") {
@@ -104,6 +105,7 @@ function makeFakeAdmin({ failResetQuery = false } = {}) {
   };
 
   return {
+    async rpc(name){if(name==='publish_monthly_reports')return {data:0};assert.equal(name,'issue_due_fees');return {data:{issued:0,held:0,stopped:0}};},
     from(table) {
       return chain(table);
     },
@@ -112,7 +114,7 @@ function makeFakeAdmin({ failResetQuery = false } = {}) {
   };
 }
 
-test("vercel.json fits within Vercel Hobby 2-cron limit with valid routes", () => {
+test("vercel.json retains the two expected daily routes", () => {
   const vercelPath = path.resolve(process.cwd(), "vercel.json");
   const config = JSON.parse(fs.readFileSync(vercelPath, "utf8"));
   assert.ok(Array.isArray(config.crons));
@@ -160,4 +162,15 @@ test("runDailyMaintenanceJob isolates step failures so remaining jobs still run"
   assert.equal(summary.quotaReset, null);
   assert.ok(summary.prune);
   assert.ok(admin.heartbeats.includes("prune"));
+});
+
+test("daily billing drains full pages, reports held invoices and continues pruning",async()=>{
+  const admin=makeFakeAdmin();
+  let pages=0;
+  admin.rpc=async name=>name==='publish_monthly_reports'?{data:0}:({data:++pages===1?{issued:100,held:0,stopped:0}:{issued:2,held:1,stopped:0}});
+  const result=await runDailyMaintenanceJob(admin);
+  assert.equal(pages,2);
+  assert.deepEqual(result.billing,{issued:102,held:1,stopped:0});
+  assert.equal(result.success,false);
+  assert.ok(result.prune);
 });

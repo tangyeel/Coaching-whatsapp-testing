@@ -273,9 +273,15 @@ async function handleGET(request) {
       (i) => (senderModeMap.get(i.id) || "shared") === "shared"
     ).length;
 
+    const [pending,held,worker] = await Promise.all([
+      admin.from("message_recipients").select("available_at",{count:"exact"}).in("status",["pending","leased","sending"]).order("available_at").limit(1),
+      admin.from("message_recipients").select("id",{count:"exact",head:true}).eq("status","held"),
+      admin.from("cron_runs").select("last_run_at").eq("key","dispatch").maybeSingle(),
+    ]);
     return NextResponse.json({
       success: true,
       metrics: {
+        dispatch:{institutes:(instRes.data || []).map(i=>({id:i.id,name:i.name,paused:i.dispatch_paused,scan:i.fee_scan_completed_at})),pending:pending.count,held:held.count,oldest:pending.data?.[0]?.available_at,heartbeat:worker.data?.last_run_at},
         asOfIstDate: todayKey,
         todayStartIso,
         sharedSentLast24h,

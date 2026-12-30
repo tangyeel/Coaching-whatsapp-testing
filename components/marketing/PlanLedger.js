@@ -45,7 +45,7 @@ const LEDGER_ROWS = [
     pro: "Included",
   },
   {
-    feature: "Fee reminder autopilot (7d, 2d, due)",
+    feature: "Invoice notice and overdue reminder",
     starter: "Manual fee reminders",
     growth: "Automated daily cron",
     pro: "Automated + bulk invoicing",

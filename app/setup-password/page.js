@@ -81,6 +81,10 @@ export default function SetupPasswordPage() {
     const { error: updateErr } = await supabase.auth.updateUser({ password });
     if (updateErr) throw updateErr;
 
+    if(new URLSearchParams(window.location.search).get("staff")==="1"){
+      const accepted=await fetch("/api/staff/accept",{method:"POST",headers:{Authorization:"Bearer "+session.access_token}});
+      if(!accepted.ok) throw new Error("Invitation expired or unavailable. Contact your institute admin.");
+    }
     const res = await fetch("/api/auth/profile", {
       method: "PATCH",
       headers: {
